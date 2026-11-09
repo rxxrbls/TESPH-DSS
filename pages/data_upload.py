@@ -465,7 +465,9 @@ with st.container(border=True):
     )
     if uploaded_files:
         file_names = [f.name for f in uploaded_files]
-        register_selected_upload(", ".join(file_names) if len(file_names) <= 2 else f"{len(file_names)} files selected")
+        register_selected_upload(file_names)
+        selection_summary = ", ".join(file_names[:3]) + (f" +{len(file_names) - 3} more" if len(file_names) > 3 else "")
+        st.caption(f"{len(file_names)} file(s) selected: {selection_summary}")
         for f in uploaded_files:
             if f.size > 100 * 1024 * 1024:
                 st.warning(f"'{f.name}' exceeds 100 MB. Processing is in memory and may take longer than usual.")

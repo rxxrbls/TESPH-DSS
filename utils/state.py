@@ -384,8 +384,22 @@ def set_etl_active_step(step_index: int | None) -> None:
     st.session_state["etl_active_step"] = step_index
 
 
-def register_selected_upload(file_name: str | None) -> None:
-    """Keep the selected filename available to the shell and ETL hook."""
+def register_selected_upload(file_name: str | list[str] | tuple[str, ...] | None) -> None:
+    """Persist the selected upload names without losing the real file list."""
+    if file_name is None:
+        st.session_state["selected_upload_name"] = None
+        return
+
+    if isinstance(file_name, (list, tuple)):
+        cleaned = [name for name in file_name if name]
+        if not cleaned:
+            st.session_state["selected_upload_name"] = None
+            return
+        st.session_state["selected_upload_name"] = ", ".join(cleaned[:3]) + (
+            f" +{len(cleaned) - 3} more" if len(cleaned) > 3 else ""
+        )
+        return
+
     st.session_state["selected_upload_name"] = file_name
 
 
