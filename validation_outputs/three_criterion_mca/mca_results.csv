@@ -1,0 +1,60 @@
+SKU,Sales Velocity,Forecasted Demand,Recorded Return/Refund Quantity Rate,Normalized Sales Velocity,Normalized Forecasted Demand,Normalized Recorded Return/Refund Quantity Rate,Weighted Sales Velocity,Weighted Forecasted Demand,Weighted Recorded Return/Refund Quantity Rate,SKU Priority Score,Priority Rank,Priority Level,Weight Scenario,Approval Status
+SNRIOHK,6.333333333333333,0.0,0.0,1.0,0.5,0.5,0.3333333333333333,0.1666666666666666,0.1666666666666666,0.6666666666666666,1,High,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+SNRIOKR,6.0,0.0,0.0,0.9473684210526316,0.5,0.5,0.3157894736842105,0.1666666666666666,0.1666666666666666,0.6491228070175438,2,High,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+SNRIOML,2.0,0.0,0.0,0.3157894736842105,0.5,0.5,0.1052631578947368,0.1666666666666666,0.1666666666666666,0.4385964912280702,3,High,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+KUTOLESS1,1.6666666666666667,0.0,0.0,0.2631578947368421,0.5,0.5,0.087719298245614,0.1666666666666666,0.1666666666666666,0.4210526315789473,4,High,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+BNI-Aiah,1.0,0.0,0.0,0.1578947368421052,0.5,0.5,0.0526315789473684,0.1666666666666666,0.1666666666666666,0.3859649122807017,5,High,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+BNI-Jhoanna,1.0,0.0,0.0,0.1578947368421052,0.5,0.5,0.0526315789473684,0.1666666666666666,0.1666666666666666,0.3859649122807017,6,High,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+BNI-Maloi,1.0,0.0,0.0,0.1578947368421052,0.5,0.5,0.0526315789473684,0.1666666666666666,0.1666666666666666,0.3859649122807017,7,High,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+SNRIOCN,1.0,0.0,0.0,0.1578947368421052,0.5,0.5,0.0526315789473684,0.1666666666666666,0.1666666666666666,0.3859649122807017,8,High,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+B1t1Tawas,0.6666666666666666,0.0,0.0,0.1052631578947368,0.5,0.5,0.0350877192982456,0.1666666666666666,0.1666666666666666,0.3684210526315789,9,High,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+Pllr,0.6666666666666666,0.0,0.0,0.1052631578947368,0.5,0.5,0.0350877192982456,0.1666666666666666,0.1666666666666666,0.3684210526315789,10,High,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+2173366569-1626621914824-0,0.3333333333333333,0.0,0.0,0.0526315789473684,0.5,0.5,0.0175438596491228,0.1666666666666666,0.1666666666666666,0.3508771929824561,11,High,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+KUTOLESS,0.3333333333333333,0.0,0.0,0.0526315789473684,0.5,0.5,0.0175438596491228,0.1666666666666666,0.1666666666666666,0.3508771929824561,12,High,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+Mongol12,0.3333333333333333,0.0,0.0,0.0526315789473684,0.5,0.5,0.0175438596491228,0.1666666666666666,0.1666666666666666,0.3508771929824561,13,High,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+rzr,0.3333333333333333,0.0,0.0,0.0526315789473684,0.5,0.5,0.0175438596491228,0.1666666666666666,0.1666666666666666,0.3508771929824561,14,High,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+1102351352,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,15,High,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+11035412,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,16,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+176436346,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,17,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+2030board,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,18,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+24214124sfdCOLOR,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,19,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+3040board,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,20,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+3dh,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,21,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+3dsss,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,22,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+4058529192-1692029494882-0,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,23,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+40rwqrqwrq4124dcccccccc,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,24,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+44COLOR,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,25,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+64COLORS,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,26,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+961415cccccccccc,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,27,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+ALIVER,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,28,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+BLBRY,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,29,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+DIY-1pc DIY Random,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,30,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+GLOVE-1pc G,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,31,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+GLOVE-B1T1 G,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,32,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+LBLSSUNSCREEN-1pc Sunscreen C.,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,33,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+LBLSSUNSCREEN-Buy 2 Take 3 Suns C.,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,34,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+MANUAL,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,35,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+MBEE-B1T1 M. Bee,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,36,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+MCRBBLUE,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,37,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+MCRBGRAY,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,38,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+MCRBGREEN,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,39,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+MCRBPINK,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,40,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+MIRACLETAWAS-1pc M. Tawas,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,41,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+MIRACLETAWAS-2pcs M. Tawas,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,42,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+MIRACLETAWAS-5pcs M. Tawas,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,43,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+NIASOAP,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,44,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+NIASOAP1,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,45,Medium,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+NIASOAP2,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,46,Low,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+OGLUE-B1T1 Oily,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,47,Low,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+SLCLAY-1pc Sealant Clay,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,48,Low,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+SLCLAY-B1T1 Sealant Clay,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,49,Low,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+STRP,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,50,Low,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+SpnCont,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,51,Low,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+Tawas1,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,52,Low,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+TrashBag-Medium 25pcs / Roll,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,53,Low,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+TrashBag-Small 25pcs / Roll,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,54,Low,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+TrashBag-XXL - 10pcs / Roll,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,55,Low,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+WhteJR,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,56,Low,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+minitaw,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,57,Low,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+mtB1t1Tawas,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,58,Low,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
+mtTawas1,0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.1666666666666666,0.1666666666666666,0.3333333333333333,59,Low,equal_thirds,TA-approved equal-weight baseline; historical validation accepted
