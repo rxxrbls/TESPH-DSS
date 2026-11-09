@@ -339,3 +339,95 @@ def test_demand_forecast_page_auto_generates_missing_forecast(monkeypatch):
     app.run()
     assert not app.exception
     assert generation_calls == [True]
+
+
+def test_zero_demand_forecast_and_no_demand_risk_messages_render(monkeypatch):
+    monkeypatch.setattr(shared_state, "ensure_derived_outputs_for_active_dataset", lambda *args, **kwargs: None)
+    monkeypatch.setattr(shared_state, "has_valid_forecast_for_active_dataset", lambda: True)
+
+    app = AppTest.from_file(str(APP_PATH.parent / "pages" / "demand_forecast.py"), default_timeout=30)
+    for key, value in {
+        "authenticated": True,
+        "data_status": DataStatus.DATA_READY.value,
+        "prepared_transactions": pd.DataFrame({"Order ID": ["O-1"]}),
+        "active_dataset_id": "ui-test-dataset",
+        "_runtime_authority_loaded": True,
+        "_bootstrapped": True,
+        "forecast_results": {
+            "category_eligibility": pd.DataFrame([{
+                "Category": "A",
+                "Eligible": True,
+                "Eligibility Rank": 1,
+                "Selected": True,
+                "Demand Contribution": 0.0,
+                "Revenue Contribution": 0.0,
+                "Contribution": 0.0,
+            }]),
+            "forecast_output": pd.DataFrame([{
+                "SKU": "S-1",
+                "Product": "Product 1",
+                "Category": "A",
+                "Time": pd.Timestamp("2026-04-01"),
+                "Forecast": 0.0,
+                "Method": "Moving Average",
+            }]),
+            "validation_metrics": pd.DataFrame([{
+                "SKU": "S-1",
+                "Category": "A",
+                "Method": "Moving Average",
+                "MAE": 0.0,
+                "RMSE": 0.0,
+                "MAPE": 0.0,
+                "R2": 0.0,
+            }]),
+            "best_methods": pd.DataFrame([{
+                "SKU": "S-1",
+                "Category": "A",
+                "Method": "Moving Average",
+            }]),
+            "selection_status": pd.DataFrame([{
+                "Status": "Ready",
+                "Forecast SKU Count": 1,
+            }]),
+        },
+        "risk_results": pd.DataFrame([{
+            "SKU": "S-1",
+            "Product": "Product 1",
+            "Current Stock": 10,
+            "Forecast Demand": 0.0,
+            "Stock-Out Risk": "No Forecast Demand",
+        }]),
+    }.items():
+        app.session_state[key] = value
+    app.run()
+    assert not app.exception
+    texts = "\n".join(str(element.value) for element in app.markdown)
+    assert "April 2026 forecast horizon" in texts
+    assert "no-demand result" in texts.lower()
+
+    risk_app = AppTest.from_file(str(APP_PATH.parent / "pages" / "stock_out_risk.py"), default_timeout=30)
+    for key, value in {
+        "authenticated": True,
+        "data_status": DataStatus.DATA_READY.value,
+        "prepared_transactions": pd.DataFrame({"Order ID": ["O-1"]}),
+        "active_dataset_id": "ui-test-dataset",
+        "_runtime_authority_loaded": True,
+        "_bootstrapped": True,
+        "risk_results": pd.DataFrame([{
+            "SKU": "S-1",
+            "Product": "Product 1",
+            "Current Stock": 10,
+            "Forecast Demand": 0.0,
+            "Stock-Out Risk": "No Forecast Demand",
+        }]),
+        "mca_results": pd.DataFrame([{
+            "SKU": "S-1",
+            "Priority Level": "Low",
+        }]),
+    }.items():
+        risk_app.session_state[key] = value
+    risk_app.run()
+    assert not risk_app.exception
+    risk_text = "\n".join(str(element.value) for element in risk_app.markdown)
+    assert "No Forecast Demand" in risk_text
+    assert "April 2026" in risk_text

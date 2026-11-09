@@ -146,11 +146,14 @@ else:
             "Replenishment Recommendations",
             "Review the current SKU-level replenishment recommendations generated from the active dataset.",
         )
-        info_message(
-            "Replenishment Planning Context: Order recommendations compare current warehouse inventory (as of Sep 09, 2026) against the 7-day model-projected demand run rate, applying approved safety stock and supplier lead-time buffers."
-        )
 
         counts = _summary_counts(recommendations)
+
+        if counts.get("Monitor", 0) == _products_reviewed(recommendations):
+            st.info(
+                "All reviewed products are currently in monitoring status because the accepted April 2026 forecast demand remains zero. "
+                "Recommended quantity stays at 0 until nonzero demand or a refreshed stock snapshot changes the forecast and stock target logic."
+            )
 
         for column, (label, value) in zip(
             st.columns(4, gap="small"),
@@ -163,6 +166,9 @@ else:
         st.markdown(
             "<div style='height: 1.5rem;'></div>",
             unsafe_allow_html=True,
+        )
+        st.caption(
+            "Forecast-based replenishment decisions are based on the April 2026 demand horizon. Current-stock values are a separate September 2026 inventory snapshot and should not be mixed with the forecast period."
         )
 
         st.dataframe(

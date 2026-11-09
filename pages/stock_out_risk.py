@@ -36,6 +36,7 @@ DISPLAY_COLUMNS = [
     "Stock-Out Risk",
     "Priority",
 ]
+RISK_FILTER_OPTIONS = ("All", "High", "Medium", "Low", "No Forecast Demand")
 RISK_COLORS = {
     "Critical": "#8F3329",
     "High": "#B84F3F",
@@ -334,12 +335,12 @@ def _render_overview_kpi(title: str, value: int) -> None:
 
 
 def _render_distribution(counts: pd.Series) -> None:
-    order = ["High", "Medium", "Low"]
+    order = ["High", "Medium", "Low", "No Forecast Demand"]
     data = pd.DataFrame(
         {
             "Risk": order,
             "Products": [int(counts.get(level, 0)) for level in order],
-            "Color": [RISK_COLORS[level] for level in order],
+            "Color": [RISK_COLORS.get(level, "#81786D") for level in order],
         }
     )
     chart = {
@@ -387,13 +388,13 @@ def _render_distribution(counts: pd.Series) -> None:
 def _risk_filter() -> str:
     with st.container(key="risk_filter_controls"):
         st.markdown('<div class="risk-filter-row">', unsafe_allow_html=True)
-        columns = st.columns(4, gap="small")
+        columns = st.columns(len(RISK_FILTER_OPTIONS), gap="small")
         current = st.session_state.get(RISK_FILTER_KEY, "All")
-        for index, label in enumerate(("All", "High", "Medium", "Low")):
+        for index, label in enumerate(RISK_FILTER_OPTIONS):
             with columns[index]:
                 if st.button(
                     label,
-                    key=f"risk_filter_{label.lower()}",
+                    key=f"risk_filter_{label.lower().replace(' ', '_')}",
                     type="primary" if current == label else "secondary",
                     width="stretch",
                 ):
@@ -515,10 +516,6 @@ if risk_output is None or risk_output.empty:
         info_message("Current-stock risk is not available for the active dataset.")
     st.stop()
 
-info_message(
-    "Planning Horizon & Stock Context: Current warehouse stock (inventory export dated Sep 09, 2026) is evaluated against the 7-day model-projected demand run rate to assess forward-looking Days of Inventory (DOI) and stock-out exposure without misrepresenting physical stock dates."
-)
-
 analytics_results = get_analytics_results()
 mca_results = _frame(get_mca_results())
 base = _risk_base(risk_output, analytics_results, mca_results)
@@ -535,13 +532,25 @@ with overview_content_column:
         "View the distribution of stock-out risk levels across products based on current inventory and forecasted demand.",
     )
     st.markdown('<span class="risk-overview-marker"></span>', unsafe_allow_html=True)
-    overview_columns = st.columns(3, gap="medium", vertical_alignment="top")
+    overview_columns = st.columns(4, gap="medium", vertical_alignment="top")
     with overview_columns[0]:
         _render_overview_kpi("High Risk", int(risk_counts.get("High", 0)))
     with overview_columns[1]:
         _render_overview_kpi("Medium Risk", int(risk_counts.get("Medium", 0)))
     with overview_columns[2]:
         _render_overview_kpi("Low Risk", int(risk_counts.get("Low", 0)))
+    with overview_columns[3]:
+        _render_overview_kpi("No Forecast Demand", int(risk_counts.get("No Forecast Demand", 0)))
+    all_no_forecast = int(risk_counts.get("No Forecast Demand", 0)) == len(distinct_base)
+    if all_no_forecast:
+        st.markdown(
+            "All evaluated products are currently classified as No Forecast Demand because the accepted April 2026 forecast demand is zero. "
+            "This is a legitimate no-demand outcome, not a stock-out calculation error. The separate September 2026 inventory snapshot is a current-stock view, not the forecast window."
+        )
+    elif "No Forecast Demand" in risk_counts and risk_counts.get("No Forecast Demand", 0):
+        st.caption(
+            "Some products have no positive forecast demand for the active April 2026 forecast period; they remain in monitoring status until demand or current-stock assumptions change."
+        )
 
 with distribution_column:
     st.markdown(
@@ -561,7 +570,7 @@ with header_right:
     selected_filter = _risk_filter()
 
 filtered = base.copy()
-if selected_filter in {"High", "Medium", "Low"}:
+if selected_filter != "All":
     filtered = filtered.loc[filtered["Stock-Out Risk"].astype(str).eq(selected_filter)]
 
 display = _display_table(filtered)

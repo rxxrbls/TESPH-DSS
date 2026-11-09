@@ -123,7 +123,7 @@ def _frame(value: object) -> pd.DataFrame:
 
 
 def _weight_percent(weight: float) -> str:
-    return f"{weight * 100:.2f}%".rstrip("0").rstrip(".") + "%"
+    return f"{weight * 100:.2f}".rstrip("0").rstrip(".") + "%"
 
 
 def _product_lookup(recommendations: pd.DataFrame, risk: pd.DataFrame) -> dict[str, dict[str, str]]:

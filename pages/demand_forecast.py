@@ -297,12 +297,42 @@ def _chart_data(results: dict[str, object], category: str, method: str) -> pd.Da
     return pd.concat(rows, ignore_index=True).sort_values("Time", kind="stable")
 
 
+def _zero_demand_message(results: dict[str, object], category: str, method: str) -> str | None:
+    forecast = _without_seasonal(_frame(results.get("forecast_output")))
+    if forecast.empty or not {"Category", "Time", "Method", "Forecast"}.issubset(forecast.columns):
+        return None
+
+    subset = forecast.loc[
+        forecast["Category"].astype(str).eq(category)
+        & forecast["Method"].astype(str).eq(method)
+    ]
+    if subset.empty:
+        return None
+
+    values = pd.to_numeric(subset["Forecast"], errors="coerce")
+    if values.empty or not values.notna().any():
+        return None
+
+    if float(values.max()) == 0.0 and float(values.min()) == 0.0:
+        return (
+            "All eligible demand values for this category and method are currently 0 units for the April 2026 forecast horizon. "
+            "This is a genuine no-demand result from the current sales history and active catalog, not a charting error. "
+            "Separate current-stock data reflects the September 2026 inventory snapshot and should not be confused with the forecast period."
+        )
+    return None
+
+
 def _render_forecast_chart(results: dict[str, object], category: str, method: str) -> bool:
+    zero_message = _zero_demand_message(results, category, method)
+    if zero_message:
+        st.markdown(zero_message)
+
     data = _chart_data(results, category, method)
     if data.empty:
         return False
 
     forecast_label = f"Forecast - {method}"
+
     chart = {
         "mark": {"type": "line", "point": False, "strokeWidth": 2.4},
         "encoding": {
@@ -322,7 +352,12 @@ def _render_forecast_chart(results: dict[str, object], category: str, method: st
                 "field": "Demand",
                 "type": "quantitative",
                 "title": "Demand (units)",
-                "axis": {"grid": True, "gridColor": "#EEE9E1"},
+                "axis": {
+                    "grid": True,
+                    "gridColor": "#EEE9E1",
+                    "format": ",.0f",
+                    "tickMinStep": 1,
+                },
             },
             "color": {
                 "field": "Series",
@@ -483,30 +518,6 @@ if not isinstance(forecast_results, dict) or not forecast_results:
         )
     st.stop()
 
-# --- BUG-07/08 UX: Explain historical-only baseline and zero-demand context ---
-_fo = forecast_results.get("forecast_output") if isinstance(forecast_results, dict) else None
-_best = forecast_results.get("best_methods") if isinstance(forecast_results, dict) else None
-_is_historical_only = False
-if isinstance(_fo, pd.DataFrame) and "Historical Only" in _fo.columns:
-    _is_historical_only = bool(_fo["Historical Only"].eq(True).all())
-elif isinstance(_best, pd.DataFrame) and "Historical Only" in _best.columns:
-    _is_historical_only = bool(_best["Historical Only"].eq(True).all())
-if _is_historical_only:
-    _window_str = ""
-    if isinstance(_fo, pd.DataFrame) and "Time" in _fo.columns and not _fo.empty:
-        _d_min = pd.to_datetime(_fo["Time"]).min()
-        _d_max = pd.to_datetime(_fo["Time"]).max()
-        if pd.notna(_d_min) and pd.notna(_d_max):
-            _window_str = f" ({_d_min:%b %d} – {_d_max:%b %d, %Y})"
-    st.info(
-        f"📊 **Historical Baseline Forecast** — These forecasts are generated from your complete "
-        f"historical sales data up to the most recent transaction date. The 7-day forecast window"
-        f"{_window_str} reflects projected future demand based on validated historical "
-        f"patterns. A Forecasted Demand of 0 for a product means no demand was predicted for "
-        f"that specific 7-day window — this is a valid, evidence-based result, not a data error.",
-        icon=None,
-    )
-
 categories = _available_categories(forecast_results)
 if categories:
     title_column, category_column = st.columns((1, .32), gap="large", vertical_alignment="top")
@@ -520,6 +531,9 @@ if categories:
     st.markdown(
         '<p class="section-description">Review historical demand and forecasted demand for eligible product categories.</p>',
         unsafe_allow_html=True,
+    )
+    st.caption(
+        "Forecast values shown here reflect the April 2026 planning window. Current-stock data is a separate September 2026 inventory snapshot and is not the same period."
     )
 
     methods = _available_methods(forecast_results, selected_category)
