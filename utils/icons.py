@@ -72,6 +72,9 @@ def icon_svg(
             '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>'
             '<polyline points="22 4 12 14.01 9 11.01"></polyline>'
         ),
+        "check": (
+            '<polyline points="20 6 9 17 4 12"></polyline>'
+        ),
         "alert_triangle": (
             '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>'
             '<line x1="12" y1="9" x2="12" y2="13"></line>'
@@ -157,6 +160,75 @@ def icon_svg(
         "arrow_right": (
             '<path d="M5 12h14"></path>'
             '<path d="m12 5 7 7-7 7"></path>'
+        ),
+        "home": (
+            '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>'
+            '<polyline points="9 22 9 12 15 12 15 22"></polyline>'
+        ),
+        "bar_chart": (
+            '<line x1="12" y1="20" x2="12" y2="10"></line>'
+            '<line x1="18" y1="20" x2="18" y2="4"></line>'
+            '<line x1="6" y1="20" x2="6" y2="16"></line>'
+        ),
+        "trending_up": (
+            '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>'
+            '<polyline points="17 6 23 6 23 12"></polyline>'
+        ),
+        "shopping_cart": (
+            '<circle cx="8" cy="21" r="1"></circle>'
+            '<circle cx="19" cy="21" r="1"></circle>'
+            '<path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path>'
+        ),
+        "package": (
+            '<path d="m7.5 4.27 9 5.15"></path>'
+            '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>'
+            '<path d="m3.3 7 8.7 5 8.7-5"></path>'
+            '<path d="M12 22V12"></path>'
+        ),
+        "tag": (
+            '<path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"></path>'
+            '<line x1="7" y1="7" x2="7.01" y2="7"></line>'
+        ),
+        "wallet": (
+            '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"></path>'
+            '<path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"></path>'
+        ),
+        "calendar": (
+            '<rect width="18" height="18" x="3" y="4" rx="2" ry="2"></rect>'
+            '<line x1="16" y1="2" x2="16" y2="6"></line>'
+            '<line x1="8" y1="2" x2="8" y2="6"></line>'
+            '<line x1="3" y1="10" x2="21" y2="10"></line>'
+        ),
+        "target": (
+            '<circle cx="12" cy="12" r="10"></circle>'
+            '<circle cx="12" cy="12" r="6"></circle>'
+            '<circle cx="12" cy="12" r="2"></circle>'
+        ),
+        "ban": (
+            '<circle cx="12" cy="12" r="10"></circle>'
+            '<line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>'
+        ),
+        "cloud": (
+            '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>'
+        ),
+        "eye": (
+            '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"></path>'
+            '<circle cx="12" cy="12" r="3"></circle>'
+        ),
+        "alert_circle": (
+            '<circle cx="12" cy="12" r="10"></circle>'
+            '<line x1="12" y1="8" x2="12" y2="12"></line>'
+            '<line x1="12" y1="16" x2="12.01" y2="16"></line>'
+        ),
+        "star": (
+            '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>'
+        ),
+        "binoculars": (
+            '<path d="M10 10H4a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h2.4"></path>'
+            '<path d="M14 10h6a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2.4"></path>'
+            '<path d="M12 7v3"></path>'
+            '<circle cx="7" cy="17" r="3"></circle>'
+            '<circle cx="17" cy="17" r="3"></circle>'
         ),
     }
 

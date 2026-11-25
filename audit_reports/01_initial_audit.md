@@ -1,0 +1,25 @@
+# Initial source audit
+
+## Architecture and actual workflow
+The entry point is `app.py`, a Streamlit authenticated multipage application, not a separate HTTP API frontend/backend. Pages call `utils/state.py` and Python pipelines directly. Uploads use `etl_streamlit.py`, `etl.py`, `etl_inventory.py`; runtime sales snapshots and ingestion records use `runtime_data_store.py` and `star_schema_db.py` (SQLite, atomic replacement). Operational SQLite stores accounts, stock snapshots, refund evidence and recommendation bundles. `analytics_pipeline.py` covers all transactions; `category_scope.py` selects eligible categories from complete history; `sku_forecasting.py` forecasts governed catalog SKUs; `prescriptive_pipeline.py` joins stock, forecasts and sales, then MCA and restock; `mca_refresh.py` handles dated refund evidence. Existing documentation describes stock-linked forecast eligibility, equal-third MCA, and 7-day daily forecasts. No separate public REST endpoints or frontend build is present. Assets and source workbooks are included; no live database or actual secrets file was present in the ZIP. Existing tests and QA scripts are extensive; previous reports are not evidence of new execution.
+
+| ID | Page/file | Original issue | Severity | Impact | Planned correction |
+|---|---|---|---|---|---|
+| A01 | `utils/forecast_table.py` | Counts unique dates only; duplicate daily rows, nonconsecutive days, nonfinite/negative values and conflicting metadata can reach summary | High | Inflated or invalid displayed demand | Validate each complete saved SKU series before aggregating |
+| A02 | `pages/demand_forecast.py` | Historical cutoff is not a forecast-period filter; missing demand/price can be converted to zero; empty forecast table can lack expected columns | High | Misleading results or empty-state crash | Saved horizon selection, fail-closed summary and exact SKU |
+| A03 | `utils/display_filters.py` and five analytical pages | Search is substring only; no dependent exact product selector; state identity omits inventory snapshot and version; reset may leave stale page | High | Ambiguous SKU, stale selection | Add exact identity selector after applied category/search; reset on scope changes |
+| A04 | Dashboard | Reuses cached all-data results if selected row count is unchanged even if cutoff differs; invalid dates can pass to stale summary | Medium | Inconsistent coverage | Use selected cutoff for filtered analytics and handle unavailable coverage |
+| A05 | Risk/restock | Stock snapshot date labeled assessment date; options can include out-of-scope or nonexistent statuses | Medium | Misleading filter and provenance | Label actual stock date and use saved scoped result values |
+| A06 | MCA | Missing stored rank is synthesized from row order | High | Fabricated priority rank | Require saved ranks; do not re-rank subset |
+| A07 | `utils/forecast_view.py` | SKU price uses all transaction history rather than explicit saved historical cutoff, when an earlier forecast exists | Medium | Future leakage in estimated sales | Restrict price evidence to recorded cutoff when available |
+| A08 | `prescriptive_pipeline.py` | Nonfinite supplier lead times are not rejected | High | Invalid risk/replenishment math | Reject infinite/nonpositive supplied lead time; keep missing fallback |
+| A09 | Deployment | Streamlit/pyarrow absent in current execution environment; dependency installation unavailable | High (verification) | Browser and parquet tests may be blocked | Execute available backend tests and record limitations |
+
+Existing scope, SKU mapping, missing-stock classification, versioned bundle persistence, refund coverage requirements and calculation rules are already implemented. Do not remove the stock-linked catalog gate: the repository explicitly documents it. Historical assessment storage is not exposed as a selectable immutable snapshot history; no new timestamps or retrospective rankings should be invented. Further authorization is needed for changing forecast eligibility or historical stock/forecast alignment.
+
+## Additional findings from data-file inspection
+| ID | File / component | Identified issue | Severity | Impact | Correction |
+|---|---|---|---|---|---|
+| A10 | `final_outputs/*.csv`, current stock CSV | Archive contained Git LFS pointer text rather than the referenced datasets | Critical | Baseline and stock-dependent analysis cannot start reliably | Reconstruct from included source exports and verify governed contracts before publishing |
+| A11 | `prepared_return_refund_backend.csv`, `mca_refresh.py` | Actual refund evidence absent; pointer text is not confirmed evidence | Critical | False MCA availability or pipeline failure | Validate evidence schema and content; leave MCA unavailable until restored or confirmed upload |
+| A12 | `etl.py`, `active_inventory.py`, `prescriptive_calculations.py`, `utils/state.py` | CSV default NA parsing may destroy identifiers; fallback dimensions may be unavailable or stale | High | Wrong SKU mapping and dataset identity | Preserve literal identifiers, construct dimensions from active prepared rows, use proper reader |

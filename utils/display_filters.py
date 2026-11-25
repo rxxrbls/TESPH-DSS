@@ -1,0 +1,303 @@
+"""Shared display filters and product-scope help for analytical pages."""
+
+from datetime import date
+from html import escape
+
+import pandas as pd
+import streamlit as st
+
+from category_scope import selected_categories
+from utils.search_suggestions import filter_product_search
+from utils.filter_identity import product_choices, exact_product_rows
+
+
+ALL_CATEGORIES = "All Categories"
+
+
+def approved_categories(results):
+    return sorted(selected_categories(results.get("category_eligibility")))
+
+
+def coverage_title(title, description, categories=()):
+    if categories:
+        description += " Eligible categories: " + ", ".join(categories) + "."
+    st.html("""
+    <style>
+    .products-title {display:inline-flex;align-items:center;flex-wrap:wrap;gap:.35rem .85rem}
+    .products-help {color:#63522f;font-size:.75rem;font-weight:600;letter-spacing:normal;
+        line-height:1.4;cursor:help}
+    .products-tooltip {display:none;position:fixed;inset:auto;margin:0;border:0;
+        box-sizing:border-box;width:320px;max-width:calc(100vw - 16px);
+        padding:.6rem .75rem;border-radius:.5rem;background:#17243b;color:white;
+        font-size:.8rem;font-weight:600;line-height:1.4;text-align:left;
+        white-space:normal;overflow-wrap:anywhere;overflow:auto;box-shadow:0 4px 12px #17243b33}
+    .products-tooltip:popover-open {display:block}
+    </style>
+    <script>
+    (() => {
+        if (document.documentElement.dataset.productsTooltip) return;
+        document.documentElement.dataset.productsTooltip = "ready";
+        let active, closeTimer;
+
+        function close() {
+            clearTimeout(closeTimer);
+            if (active?.matches(":popover-open")) active.hidePopover();
+            active = null;
+        }
+
+        function position() {
+            if (!active?.isConnected) return close();
+            const icon = active.parentElement.querySelector(".products-help-icon");
+            const anchor = icon.getBoundingClientRect();
+            const gap = 8;
+            const viewportWidth = document.documentElement.clientWidth;
+            const viewportHeight = document.documentElement.clientHeight;
+            const top = anchor.bottom + gap;
+            if (anchor.bottom < 0 || top >= viewportHeight) return close();
+
+            // Keep the popover in the top layer to escape the heading's overflow clipping.
+            // Shift left only when the icon is too close to the viewport's right edge.
+            const width = active.getBoundingClientRect().width;
+            active.style.left = Math.max(gap, Math.min(anchor.left, viewportWidth - width - gap)) + "px";
+            active.style.top = top + "px";
+            active.style.maxHeight = viewportHeight - top + "px";
+        }
+
+        function show(event) {
+            const trigger = event.target.closest?.(".products-help");
+            if (!trigger) return;
+            const tooltip = trigger.querySelector(".products-tooltip");
+            if (!tooltip?.showPopover) return;
+            clearTimeout(closeTimer);
+            if (tooltip !== active) {
+                close();
+                active = tooltip;
+                tooltip.setAttribute("popover", "manual");
+                tooltip.showPopover();
+            }
+            position();
+        }
+
+        function leave(event) {
+            const trigger = event.target.closest?.(".products-help");
+            if (!trigger || active?.parentElement !== trigger || trigger.contains(event.relatedTarget)) return;
+            closeTimer = setTimeout(() => {
+                if (!trigger.matches(":hover, :focus-within")) close();
+            }, 150);
+        }
+
+        document.addEventListener("pointerover", show);
+        document.addEventListener("pointerout", leave);
+        document.addEventListener("focusin", show);
+        document.addEventListener("focusout", leave);
+        document.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
+        window.addEventListener("resize", () => { if (active) position(); });
+        document.addEventListener("scroll", () => { if (active) position(); }, true);
+    })();
+    </script>
+    """, unsafe_allow_javascript=True)
+    return (
+        f'<span class="products-title">{escape(title)}'
+        '<span class="products-help" tabindex="0" aria-describedby="product-coverage">'
+        '<span class="products-help-icon" aria-hidden="true">&#9432;</span> Which products are included?'
+        f'<span class="products-tooltip" id="product-coverage" role="tooltip">'
+        f'{escape(description)}</span></span></span>'
+    )
+
+
+def filter_panel(page, fields, *, scope=(), render_header=None):
+    """Render form fields and return their last submitted values."""
+    state_key = f"{page}_display_filters"
+    identity = (st.session_state.get("authenticated_username"),
+                st.session_state.get("active_dataset_id"),
+                st.session_state.get("inventory_snapshot_id") if page not in ("dashboard", "sales") else None,
+                scope, fields)
+    defaults = [default for _, _, default, _ in fields]
+    if st.session_state.get(state_key + "_identity") != identity:
+        st.session_state[state_key + "_identity"] = identity
+        st.session_state[state_key] = defaults
+        st.session_state.pop(f"{page}_exact_product", None)
+        st.session_state[f"{page}_page"] = 1
+        for index, default in enumerate(defaults):
+            st.session_state[f"{state_key}_{index}"] = default
+    applied = st.session_state[state_key]
+
+    def reset():
+        st.session_state[state_key] = defaults
+        st.session_state.pop(f"{page}_exact_product", None)
+        st.session_state[f"{page}_page"] = 1
+        for index, default in enumerate(defaults):
+            st.session_state[f"{state_key}_{index}"] = default
+        if page == "sales":
+            st.session_state["sp_review_page"] = 1
+
+    st.html("""
+    <style>
+    [class*="st-key-display_panel_"] {
+        box-sizing:border-box;min-width:0;max-width:100%;
+        padding:1rem;border:1px solid #e9ddc5;border-radius:14px;background:#fffaf0;
+    }
+    /* Wrap against the form's available width, including when the sidebar is open. */
+    [class*="st-key-display_panel_"] [data-testid="stHorizontalBlock"] {
+        box-sizing:border-box;width:100%;min-width:0;
+        flex-wrap:wrap;align-items:flex-end;gap:.75rem;
+    }
+    [class*="st-key-display_panel_"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+        --filter-basis:11rem;
+        flex:1 1 min(100%, var(--filter-basis));width:auto;min-width:0;max-width:100%;
+    }
+    [class*="st-key-display_panel_"] [data-testid="stColumn"]:has([data-testid="stDateInput"]) {
+        --filter-basis:13rem;
+    }
+    [class*="st-key-display_panel_"] [data-testid="stColumn"]:has([data-testid="stTextInput"]) {
+        --filter-basis:12rem;
+    }
+    [class*="st-key-display_panel_"] [data-testid="stColumn"]:has(button[kind="primaryFormSubmit"]) {
+        --filter-basis:8.5rem;
+    }
+    [class*="st-key-display_panel_"] [data-testid="stColumn"]:has(button[kind="secondaryFormSubmit"]) {
+        --filter-basis:6rem;
+    }
+    [class*="st-key-display_panel_"] :is([data-testid="stForm"], [data-testid="stVerticalBlock"],
+        [data-testid="stElementContainer"], [data-testid="stFormSubmitButton"]) {
+        box-sizing:border-box;min-width:0;max-width:100%;
+    }
+    [class*="st-key-display_panel_"] [data-testid="stWidgetLabel"] {
+        white-space:normal;overflow-wrap:anywhere;
+    }
+    [class*="st-key-display_panel_"] [data-baseweb="input"],
+    [class*="st-key-display_panel_"] [data-baseweb="select"] > div {
+        box-sizing:border-box;min-width:0;min-height:2.75rem;background:white;border-radius:10px;
+    }
+    [class*="st-key-display_panel_"] [data-testid="stFormSubmitButton"] > button {
+        box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:2.75rem;
+        padding-inline:.55rem;white-space:normal;overflow-wrap:anywhere;
+    }
+    [class*="st-key-display_panel_"] button[kind="primaryFormSubmit"] {
+        background:#e9b342;color:#17243b;border-color:#d49b2b}
+    </style>
+    """)
+    with st.container(key=f"display_panel_{page}"), st.form(f"{state_key}_form", border=False):
+        if render_header is None:
+            st.markdown("**:material/filter_alt: Filter Results**")
+        else:
+            render_header()
+        columns = st.columns(len(fields) + 2, gap="small", vertical_alignment="bottom")
+        draft = []
+        for index, ((label, kind, _, options), column) in enumerate(zip(fields, columns)):
+            key = f"{state_key}_{index}"
+            st.session_state.setdefault(key, applied[index])
+            with column:
+                if kind == "range":
+                    value = st.date_input(label, min_value=options[0],
+                                          max_value=options[1], key=key)
+                elif kind == "date":
+                    value = st.date_input(label, value=None, min_value=date(1900, 1, 1),
+                                          max_value=date(2100, 12, 31), key=key)
+                elif kind == "search":
+                    value = st.text_input(label, key=key, placeholder="Search product or SKU")
+                elif kind == "multi":
+                    value = st.multiselect(label, options, key=key, placeholder=ALL_CATEGORIES)
+                else:
+                    value = st.selectbox(label, options, key=key, disabled=len(options) == 1)
+                draft.append(value)
+        with columns[-2]:
+            submitted = st.form_submit_button("Apply Filters", type="primary",
+                                              icon=":material/filter_alt:", width="stretch")
+        with columns[-1]:
+            st.form_submit_button("Reset", icon=":material/refresh:", width="stretch", on_click=reset)
+
+    if submitted:
+        if any(kind == "range" and (not isinstance(value, (tuple, list)) or len(value) != 2 or value[0] > value[1])
+               for (_, kind, _, _), value in zip(fields, draft)):
+            st.warning("Select both dates, then apply the filters.")
+        else:
+            if draft != applied:
+                st.session_state.pop(f"{page}_exact_product", None)
+            st.session_state[state_key] = draft
+            st.session_state[f"{page}_page"] = 1
+            if page == "sales":
+                st.session_state["sp_review_page"] = 1
+            applied = draft
+    return applied
+
+
+def sales_filters(page, transactions, *, search=False, sales_status=False, render_header=None):
+    dates = pd.to_datetime(transactions["order_date"], errors="coerce")
+    if not dates.notna().any():
+        st.info("Date filters are unavailable because there are no valid order dates.")
+        return transactions, None
+    bounds = (dates.min().date(), dates.max().date())
+    categories = tuple(sorted(transactions["final_category"].dropna().astype(str).unique()))
+    fields = [("Date range", "range", bounds, bounds),
+              ("Category", "multi", [], categories)]
+    if search:
+        fields.append(("Product / SKU search", "search", "", ()))
+    if sales_status:
+        fields.append(("Sales status", "select", "All", ("All", "With Sales", "Zero Sales")))
+    period, category_filter, *additional = filter_panel(page, fields, render_header=render_header)
+    query = additional[0] if search else ""
+    mask = dates.ge(pd.Timestamp(period[0])) & dates.lt(pd.Timestamp(period[1]) + pd.Timedelta(days=1))
+    if category_filter:
+        mask &= transactions["final_category"].astype(str).isin(category_filter)
+    if query.strip():
+        matches = pd.Series(False, index=transactions.index)
+        for column in ("SKU Reference No.", "final_base_product_name", "Product Name"):
+            if column in transactions:
+                matches |= transactions[column].astype("string").str.contains(
+                    query.strip(), case=False, regex=False, na=False
+                )
+        mask &= matches
+    selected = transactions.loc[mask]
+    if sales_status and additional[-1] != "All" and not selected.empty:
+        from sales_processing import completed_sales_quantity
+
+        sold = completed_sales_quantity(
+            selected["Order Status"], pd.to_numeric(selected["Quantity"], errors="coerce"),
+            dates.loc[mask],
+        )
+        has_sales = sold.groupby(selected["product_key"], dropna=False).transform("sum").gt(0)
+        selected = selected.loc[has_sales if additional[-1] == "With Sales" else ~has_sales]
+    if search:
+        selected = exact_product_filter(page, selected, key_column="product_key",
+                                        name_column="final_base_product_name", sku_column="SKU Reference No.")
+    return selected, period[1]
+
+
+def exact_product_filter(page, frame, *, key_column="SKU", name_column="Product", sku_column="SKU"):
+    """Choose a stable identifier from the already scoped, filtered output."""
+    choices = product_choices(frame, key_column, name_column, sku_column)
+    key = f"{page}_exact_product"
+    if key in st.session_state and st.session_state[key] not in (None, "") and st.session_state[key] not in choices:
+        st.session_state.pop(key, None)
+    def reset_page():
+        st.session_state[f"{page}_page"] = 1
+        if page == "sales":
+            st.session_state["sp_review_page"] = 1
+    selected = st.selectbox("Exact product / SKU", ["", *choices], key=key,
+                            format_func=lambda value: "All matching products" if not value else choices[value],
+                            disabled=not choices, on_change=reset_page)
+    return exact_product_rows(frame, key_column, selected or None)
+
+
+def saved_date(value):
+    timestamp = pd.to_datetime(value, errors="coerce")
+    return timestamp.date() if pd.notna(timestamp) else None
+
+
+def supports_date(selection, available, label):
+    if selection == available and available is not None:
+        return True
+    if available is None:
+        st.info(f"The saved results have no recorded {label.lower()}.")
+    else:
+        st.info(f"Saved results are available only for the {label.lower()} of {available:%B %d, %Y}.")
+    return False
+
+
+def display_rows(frame, category_column, categories, category=ALL_CATEGORIES, query=""):
+    """Subset approved output rows without changing their scores or order."""
+    if not categories or category_column not in frame:
+        return frame.iloc[0:0]
+    allowed = categories if category == ALL_CATEGORIES else tuple(value for value in categories if value == category)
+    return filter_product_search(frame.loc[frame[category_column].astype(str).isin(allowed)], query)

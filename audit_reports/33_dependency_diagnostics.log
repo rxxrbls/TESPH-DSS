@@ -1,0 +1,10 @@
+Python 3.13.5
+WARNING: The directory '/home/oai/.cache/pip' or its parent directory is not owned or is not writable by the current user. The cache has been disabled. Check the permissions and owner of that directory. If executing pip with sudo, you should use sudo's -H flag.
+ERROR: Could not find a version that satisfies the requirement streamlit<2,>=1.64 (from versions: none)
+ERROR: No matching distribution found for streamlit<2,>=1.64
+/opt/pyvenv/bin/python: No module named streamlit
+1 location(s) to search for versions of streamlit:
+Getting page https://pypi.org/simple/streamlit/
+Could not fetch URL https://pypi.org/simple/streamlit/: connection error: HTTPSConnectionPool(host='pypi.org', port=443): Max retries exceeded with url: /simple/streamlit/ (Caused by NewConnectionError('<pip._vendor.urllib3.connection.HTTPSConnection object at 0x7fb1d65a1940>: Failed to establish a new connection: [Errno -3] Temporary failure in name resolution')) - skipping
+Skipping link: not a file: https://pypi.org/simple/streamlit/
+ERROR: No matching distribution found for streamlit

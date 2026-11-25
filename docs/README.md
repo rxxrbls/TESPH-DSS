@@ -2,6 +2,8 @@
 
 **Member 2 integration candidate: TA historical validation accepted; equal-third weights active. Synthetic staging passed. Member 3 must validate the actual merged build before final system acceptance.**
 
+Latest integrated-build verification: [November 15 backend refinement and local acceptance](backend_refinement_2026_11_15.md). This supersedes earlier regression counts; team/demo acceptance remains a human handoff step.
+
 ## Current references
 
 - [Verification status](verification_status.md): completed checks and limitations.
@@ -15,7 +17,7 @@
 - [Forecast accuracy](forecast_accuracy_validation.md): metrics and missing-value behavior.
 - [ETL guide](etl_integration_guide.md), [data dictionary](data_dictionary.md), [shared contract](shared_data_contract.md), [database](star_schema_database.md), and [forecast/descriptive definitions](week2_handoff.md).
 
-`integration_qa_results.md` preserves an older dated performance/QA checkpoint; current status is in `verification_status.md`.
+`integration_qa_results.md` preserves an older dated performance/QA checkpoint; latest integrated-build status is in `backend_refinement_2026_11_15.md`.
 
 TA request drafts, copy-paste messages and superseded batch handoffs are intentionally excluded. A private local backup is under ignored `.artifacts/document_cleanup/`; it is not uploaded.
 

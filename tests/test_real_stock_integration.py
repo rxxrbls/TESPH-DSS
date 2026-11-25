@@ -50,7 +50,12 @@ def test_real_stock_raw_file_integration():
         max_stock_age_days=30,
     )
     active_skus = mapping.loc[mapping["active"], "SKU"].tolist()
-    assert len(active_skus) == 65, f"Expected 65 active SKUs, got {len(active_skus)}"
+    assert len(active_skus) == 1092, f"Expected 1092 active SKUs, got {len(active_skus)}"
+    assert len(active_skus) == len(set(active_skus))
+    assert {
+        "BELOSNSCREEN-Set of 3pcs  Belo",
+        "TrashBag-Large  10pcs / Roll",
+    }.issubset(set(active_skus))
 
     # 5. Demand Forecast
     forecasts = run_forecasting_pipeline(txns, mapping=mapping)

@@ -1,0 +1,14 @@
+{
+  "exception_counts": {
+    "No exact historical name/SKU evidence; new, renamed or never sold cannot be distinguished": 694,
+    "Unmatched variation of catalog product with matched peer": 132,
+    "Ambiguous source match; keep in review": 56,
+    "Product name appears in history; variation identity unverified": 6
+  },
+  "unmatched_with_historical_name": 138,
+  "unmatched_with_matched_catalog_product": 132,
+  "unmatched_missing_seller_sku": 677,
+  "stock_max": 200000,
+  "large_stock_rows": 668,
+  "stock_20000_rows": 403
+}

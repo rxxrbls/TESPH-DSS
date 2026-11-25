@@ -1,37 +1,95 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from html import escape
+import os
+from pathlib import Path
+import re
 
 import pandas as pd
 import streamlit as st
 
+from category_scope import scope_notice
+from utils.display_filters import (
+    approved_categories, coverage_title, display_rows,
+    filter_panel, saved_date, supports_date, exact_product_filter,
+)
+from utils.forecast_view import historical_sku_prices, reliability_by_sku
 from utils.components import (
     empty_state,
     guard_protected_page,
     info_message,
+    kpi_card,
+    page_hero_header,
     render_page_shell,
 )
 from utils.forecast_display import format_metric, render_forecast_accuracy
+from utils.historical_forecast_view import render_historical_forecast_evaluation, render_local_scenario_holdout
+from utils.icons import icon_svg as _project_icon_svg
+
+_EXTRA_ICONS = {
+    "trending_up": '<polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/>',
+    "calendar": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/>',
+    "shopping_cart": '<circle cx="9" cy="20" r="1"/><circle cx="19" cy="20" r="1"/><path d="M2 3h2l3 13h13l2-10H5"/>',
+    "wallet": '<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M15 13h6"/>',
+    "package": '<path d="m12 2 9 5-9 5-9-5 9-5ZM3 7v10l9 5 9-5V7M12 12v10"/>',
+    "eye": '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+    "check": '<path d="m5 12 4 4L19 6"/>',
+    "target": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    "bar_chart": '<path d="M4 20V12h4v8M10 20V8h4v12M16 20V4h4v16"/>',
+    "pie_chart": '<path d="M12 2v10h10A10 10 0 0 0 12 2Z"/><path d="M10 4a9 9 0 1 0 10 10H10Z"/>',
+    "list": '<path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
+}
+
+def icon_svg(name: str, size: int = 18, color: str = "currentColor", **kwargs) -> str:
+    """Use the existing icon library and supplement missing Gemini design icons."""
+    if name not in _EXTRA_ICONS:
+        return _project_icon_svg(name, size=size, color=color, **kwargs)
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{int(size)}" height="{int(size)}" '
+        f'viewBox="0 0 24 24" fill="none" stroke="{escape(color, quote=True)}" '
+        f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
+        f'aria-hidden="true">{_EXTRA_ICONS[name]}</svg>'
+    )
+
+
+try:
+    from utils.forecast_table import sku_forecast_horizon, sku_forecast_table, forecast_period_units
+except ImportError:
+    sku_forecast_horizon = None
+    sku_forecast_table = None
+
 from utils.state import (
     DataStatus,
     ensure_derived_outputs_for_active_dataset,
     get_data_status,
     get_forecast_error_message,
     get_forecast_results,
+    get_prepared_transactions,
     has_valid_forecast_for_active_dataset,
 )
 
-
+# ==============================================================================
+# SESSION STATE KEYS & CONSTANTS (PRESERVED FROM EXISTING BACKEND)
+# ==============================================================================
 CATEGORY_KEY = "forecast_selected_category"
 METHOD_KEY = "forecast_selected_method"
+PERIOD_KEY = "forecast_period_select"
+SEARCH_KEY = "sku_forecast_search"
 SEASONAL_PATTERN = "Seasonal"
+
 APPROVED_METHODS = (
     "Moving Average",
     "Exponential Smoothing",
     "Linear Regression",
 )
 
+ALL_CATEGORIES_LABEL = "All Categories"
 
+
+# ==============================================================================
+# DATA NORMALIZATION & BACKEND HELPER FUNCTIONS (PRESERVED)
+# ==============================================================================
 def _frame(value: object) -> pd.DataFrame:
     return value if isinstance(value, pd.DataFrame) else pd.DataFrame()
 
@@ -40,218 +98,63 @@ def _without_seasonal(frame: pd.DataFrame | None) -> pd.DataFrame:
     if frame is None or frame.empty:
         return pd.DataFrame()
     result = frame.copy()
-    if "Method" in result:
+    if "Method" in result.columns:
         result = result[
-            ~result["Method"].astype(str).str.contains(SEASONAL_PATTERN, case=False, na=False)
+            ~result["Method"]
+            .astype(str)
+            .str.contains(SEASONAL_PATTERN, case=False, na=False)
         ]
     return result.reset_index(drop=True)
 
 
-def _inject_forecast_styles() -> None:
-    st.markdown(
-        """
-        <style>
-        .forecast-card-title {
-            margin:0;
-            color:var(--tesph-text);
-            font-size:.96rem;
-            font-weight:750;
-            line-height:1.25;
-        }
-        .forecast-accuracy-title {
-            margin:1rem 0 .12rem !important;
-            line-height:.5 !important;
-        }
-        .forecast-accuracy-copy {
-            margin:0 0 1.0rem !important;
-        }
-        .forecast-card-copy {
-            margin:.05rem 0 0;
-            color:var(--tesph-text-muted);
-            font-size:.78rem;
-            line-height:1.25;
-        }
-        .forecast-card-divider {
-            height:1px;
-            margin:.85rem -1rem 1rem;
-            background:var(--tesph-border);
-        }
-        .forecast-method-row {
-            margin-top:.15rem;
-        }
-        .forecast-method-row div[data-testid="stButton"] > button {
-            min-height:2.15rem !important;
-            border-radius:.38rem !important;
-            font-size:.76rem !important;
-            font-weight:700 !important;
-            box-shadow:none !important;
-        }
-        .forecast-method-row div[data-testid="stButton"] > button[kind="primary"] {
-            border-color:var(--tesph-brand) !important;
-            background:var(--tesph-brand) !important;
-            color:#231F18 !important;
-        }
-        .forecast-method-row div[data-testid="stButton"] > button[kind="secondary"] {
-            border-color:var(--tesph-border) !important;
-            background:#FFFFFF !important;
-            color:var(--tesph-text-muted) !important;
-        }
-        .forecast-chart-legend {
-            display:flex;
-            flex-wrap:wrap;
-            align-items:center;
-            column-gap:2.0rem;
-            row-gap:.4rem;
-            padding:.35rem .25rem .7rem;
-            color:#6F685F;
-            font-size:.78rem;
-        }
-        .forecast-chart-legend-item {
-            display:inline-flex;
-            align-items:center;
-            gap:.45rem;
-            white-space:nowrap;
-        }
-        .forecast-chart-legend-line {
-            display:inline-block;
-            width:38px;
-            height:3px;
-            flex:0 0 38px;
-        }
-        .forecast-chart-legend-line-actual {
-            background:#D9980F;
-        }
-        .forecast-chart-legend-line-forecast {
-            background:repeating-linear-gradient(
-                to right,
-                #B77908 0 6px,
-                transparent 6px 10px
-            );
-        }
-        div.st-key-forecast_selected_category {
-            position:relative;
-            top:35px;
-        }
-        div.st-key-forecast_selected_category .react-aria-ComboBox > [role="group"] {
-            border:1.5px solid #D9980F !important;
-            border-radius:var(--tesph-radius) !important;
-            background:#D9980F !important;
-            background-color:#FFFFFF !important;
-            color:#22201D !important;
-            box-shadow:none !important;
-            outline:none !important;
-        }
-        div.st-key-forecast_selected_category .react-aria-ComboBox input {
-            background:transparent !important;
-            background-color:transparent !important;
-            color:#22201D !important;
-            caret-color:#22201D !important;
-        }
-        div.st-key-forecast_selected_category .react-aria-ComboBox button {
-            border:0 !important;
-            background:transparent !important;
-            background-color:transparent !important;
-            color:#22201D !important;
-            box-shadow:none !important;
-        }
-        div.st-key-forecast_selected_category .react-aria-ComboBox button svg {
-            color:#22201D !important;
-            fill:#22201D !important;
-        }
-        div.st-key-forecast_selected_category .react-aria-ComboBox > [role="group"]:hover {
-            border-color:#B77908 !important;
-        }
-        div.st-key-forecast_selected_category .react-aria-ComboBox > [role="group"]:focus-within {
-            border-color:#B77908 !important;
-            background:#D9980F !important;
-            background-color:#FFFFFF !important;
-            box-shadow:0 0 0 3px rgba(217, 152, 15, 0.24) !important;
-            outline:none !important;
-        }
-        div.st-key-forecast_selected_category .react-aria-ComboBox input:focus,
-        div.st-key-forecast_selected_category .react-aria-ComboBox *:focus {
-            outline:none !important;
-            box-shadow:none !important;
-        }
-        div.st-key-forecast_selected_category .react-aria-ComboBox span {
-            color:#22201D !important;
-        }
-        div.st-key-forecast_selected_category * {
-            caret-color:#D9980F !important;
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
+def available_categories(results: dict[str, object]) -> list[str]:
+    return approved_categories(results)
 
 
-def _available_categories(results: dict[str, object]) -> list[str]:
-    eligibility = _frame(results.get("category_eligibility"))
-    needed = {"Category", "Selected", "Eligibility Rank"}
-    if eligibility.empty or not needed.issubset(eligibility.columns):
-        return []
-    selected = eligibility.loc[eligibility["Selected"].eq(True)].copy()
-    selected["Eligibility Rank"] = pd.to_numeric(
-        selected["Eligibility Rank"],
-        errors="coerce",
-    )
-    selected = selected.sort_values("Eligibility Rank", kind="stable")
-    return selected["Category"].dropna().astype(str).tolist()
-
-
-def _available_methods(results: dict[str, object], selected_category: str) -> list[str]:
+def available_methods(
+    results: dict[str, object],
+    selected_category: str,
+) -> list[str]:
     methods: list[str] = []
-    for key in ("validation_metrics", "best_methods", "forecast_output", "validation_detail", "parameter_search"):
+    for key in (
+        "validation_metrics",
+        "best_methods",
+        "forecast_output",
+        "validation_detail",
+        "parameter_search",
+    ):
         frame = _without_seasonal(_frame(results.get(key)))
-        if frame.empty or "Method" not in frame:
+        if frame.empty or "Method" not in frame.columns:
             continue
-        if "Category" in frame:
-            frame = frame.loc[frame["Category"].astype(str).eq(selected_category)]
+        if "Category" in frame.columns and selected_category != ALL_CATEGORIES_LABEL:
+            frame = frame.loc[
+                frame["Category"].astype(str).eq(selected_category)
+            ]
         methods.extend(frame["Method"].dropna().astype(str).tolist())
     return list(APPROVED_METHODS)
 
 
-def _choose_category(categories: list[str]) -> str:
-    if st.session_state.get(CATEGORY_KEY) not in categories:
-        st.session_state[CATEGORY_KEY] = categories[0]
-
-    return st.selectbox(
-        "Top 3 forecast category",
-        options=categories,
-        key=CATEGORY_KEY,
-        label_visibility="collapsed",
-    )
-
-
-def _choose_method(methods: list[str]) -> str:
-    if st.session_state.get(METHOD_KEY) not in methods:
-        st.session_state[METHOD_KEY] = methods[0]
-
-    st.markdown('<div class="forecast-method-row">', unsafe_allow_html=True)
-    columns = st.columns(len(methods), gap="small")
-    for index, method in enumerate(methods):
-        with columns[index]:
-            if st.button(
-                method,
-                key=f"forecast_method_{index}",
-                type="primary" if st.session_state[METHOD_KEY] == method else "secondary",
-                width="stretch",
-            ):
-                st.session_state[METHOD_KEY] = method
-                st.rerun()
-    st.markdown("</div>", unsafe_allow_html=True)
-    return st.session_state[METHOD_KEY]
-
-
-def _chart_data(results: dict[str, object], category: str, method: str) -> pd.DataFrame:
+def _chart_data(
+    results: dict[str, object],
+    category: str,
+    method: str,
+) -> pd.DataFrame:
     rows: list[pd.DataFrame] = []
-    validation = _without_seasonal(_frame(results.get("category_validation_detail")))
-    if not validation.empty and {"Category", "Time", "Method", "Actual", "Forecast"}.issubset(validation.columns):
-        validation = validation.loc[
-            validation["Category"].astype(str).eq(category)
-            & validation["Method"].astype(str).eq(method)
-        ].copy()
-        actual = validation[["Time", "Actual"]].copy()
+    validation = _without_seasonal(
+        _frame(results.get("category_validation_detail"))
+    )
+    if (
+        not validation.empty
+        and {"Category", "Time", "Method", "Actual", "Forecast"}.issubset(
+            validation.columns
+        )
+    ):
+        val_sub = validation.copy()
+        if category != ALL_CATEGORIES_LABEL:
+            val_sub = val_sub.loc[val_sub["Category"].astype(str).eq(category)]
+        val_sub = val_sub.loc[val_sub["Method"].astype(str).eq(method)].copy()
+
+        actual = val_sub[["Time", "Actual"]].copy()
         actual["Time"] = pd.to_datetime(actual["Time"], errors="coerce")
         actual["Demand"] = pd.to_numeric(actual["Actual"], errors="coerce")
         actual = (
@@ -263,179 +166,116 @@ def _chart_data(results: dict[str, object], category: str, method: str) -> pd.Da
             actual["Series"] = "Historical / Actual"
             rows.append(actual)
 
-        forecast_validation = validation[["Time", "Forecast"]].copy()
-        forecast_validation["Time"] = pd.to_datetime(forecast_validation["Time"], errors="coerce")
-        forecast_validation["Demand"] = pd.to_numeric(forecast_validation["Forecast"], errors="coerce")
-        forecast_validation = (
-            forecast_validation.dropna(subset=["Time", "Demand"])
+        forecast_val = val_sub[["Time", "Forecast"]].copy()
+        forecast_val["Time"] = pd.to_datetime(
+            forecast_val["Time"], errors="coerce"
+        )
+        forecast_val["Demand"] = pd.to_numeric(
+            forecast_val["Forecast"], errors="coerce"
+        )
+        forecast_val = (
+            forecast_val.dropna(subset=["Time", "Demand"])
             .groupby("Time", as_index=False)["Demand"]
             .sum()
         )
-        if not forecast_validation.empty:
-            forecast_validation["Series"] = f"Forecast - {method}"
-            rows.append(forecast_validation)
+        if not forecast_val.empty:
+            forecast_val["Series"] = f"Forecast ({method})"
+            rows.append(forecast_val)
 
     forecast = _without_seasonal(_frame(results.get("forecast_output")))
-    if not forecast.empty and {"Category", "Time", "Method", "Forecast"}.issubset(forecast.columns):
-        future = forecast.loc[
-            forecast["Category"].astype(str).eq(category)
-            & forecast["Method"].astype(str).eq(method)
-        ].copy()
-        future["Time"] = pd.to_datetime(future["Time"], errors="coerce")
-        future["Demand"] = pd.to_numeric(future["Forecast"], errors="coerce")
-        future = (
-            future.dropna(subset=["Time", "Demand"])
+    if (
+        not forecast.empty
+        and {"Category", "Time", "Method", "Forecast"}.issubset(forecast.columns)
+    ):
+        fut_sub = forecast.copy()
+        if category != ALL_CATEGORIES_LABEL:
+            fut_sub = fut_sub.loc[fut_sub["Category"].astype(str).eq(category)]
+        fut_sub = fut_sub.loc[fut_sub["Method"].astype(str).eq(method)].copy()
+
+        fut_sub["Time"] = pd.to_datetime(fut_sub["Time"], errors="coerce")
+        fut_sub["Demand"] = pd.to_numeric(fut_sub["Forecast"], errors="coerce")
+        fut_sub = (
+            fut_sub.dropna(subset=["Time", "Demand"])
             .groupby("Time", as_index=False)["Demand"]
             .sum()
         )
-        if not future.empty:
-            future["Series"] = f"Forecast - {method}"
-            rows.append(future)
+        if not fut_sub.empty:
+            fut_sub["Series"] = f"Forecast ({method})"
+            rows.append(fut_sub)
 
     if len(rows) < 2:
         return pd.DataFrame(columns=["Time", "Demand", "Series"])
+
     return pd.concat(rows, ignore_index=True).sort_values("Time", kind="stable")
 
 
-def _zero_demand_message(results: dict[str, object], category: str, method: str) -> str | None:
+def _zero_demand_message(
+    results: dict[str, object],
+    category: str,
+    method: str,
+) -> str | None:
     forecast = _without_seasonal(_frame(results.get("forecast_output")))
-    if forecast.empty or not {"Category", "Time", "Method", "Forecast"}.issubset(forecast.columns):
+    if (
+        forecast.empty
+        or not {"Category", "Time", "Method", "Forecast"}.issubset(forecast.columns)
+    ):
         return None
-
-    subset = forecast.loc[
-        forecast["Category"].astype(str).eq(category)
-        & forecast["Method"].astype(str).eq(method)
-    ]
+    subset = forecast.copy()
+    if category != ALL_CATEGORIES_LABEL:
+        subset = subset.loc[subset["Category"].astype(str).eq(category)]
+    subset = subset.loc[subset["Method"].astype(str).eq(method)]
     if subset.empty:
         return None
-
     values = pd.to_numeric(subset["Forecast"], errors="coerce")
     if values.empty or not values.notna().any():
         return None
-
     if float(values.max()) == 0.0 and float(values.min()) == 0.0:
         return (
-            "All eligible demand values for this category and method are currently 0 units for the April 2026 forecast horizon. "
-            "This is a genuine no-demand result from the current sales history and active catalog, not a charting error. "
-            "Separate current-stock data reflects the September 2026 inventory snapshot and should not be confused with the forecast period."
+            "Demand forecasts help identify expected product movement "
+            "and support informed inventory planning. Actual demand may differ from "
+            "forecasted values."
         )
     return None
 
 
-def _render_forecast_chart(results: dict[str, object], category: str, method: str) -> bool:
-    zero_message = _zero_demand_message(results, category, method)
-    if zero_message:
-        st.markdown(zero_message)
-
-    data = _chart_data(results, category, method)
-    if data.empty:
-        return False
-
-    forecast_label = f"Forecast - {method}"
-
-    chart = {
-        "mark": {"type": "line", "point": False, "strokeWidth": 2.4},
-        "encoding": {
-            "x": {
-                "field": "Time",
-                "type": "temporal",
-                "title": "Date",
-                "axis": {
-                    "format": "%b %d",
-                    "tickCount": {"interval": "day", "step": 1},
-                    "labelAngle": -35,
-                    "labelOverlap": "greedy",
-                    "grid": False,
-                },
-            },
-            "y": {
-                "field": "Demand",
-                "type": "quantitative",
-                "title": "Demand (units)",
-                "axis": {
-                    "grid": True,
-                    "gridColor": "#EEE9E1",
-                    "format": ",.0f",
-                    "tickMinStep": 1,
-                },
-            },
-            "color": {
-                "field": "Series",
-                "type": "nominal",
-                "title": None,
-                "scale": {
-                    "domain": ["Historical / Actual", forecast_label],
-                    "range": ["#D9980F", "#B77908"],
-                },
-                "legend": None,
-            },
-            "strokeDash": {
-                "field": "Series",
-                "type": "nominal",
-                "scale": {
-                    "domain": ["Historical / Actual", forecast_label],
-                    "range": [[1, 0], [6, 4]],
-                },
-                "legend": None,
-            },
-            "tooltip": [
-                {"field": "Time", "type": "temporal", "title": "Date", "format": "%b %d, %Y"},
-                {"field": "Series", "type": "nominal"},
-                {"field": "Demand", "type": "quantitative", "format": ",.2f"},
-            ],
-        },
-        "height": 330,
-        "padding": {"top": 2, "left": 4, "right": 4, "bottom": 8},
-        "background": "#FFFFFF",
-        "autosize": {"type": "fit", "contains": "padding"},
-        "config": {
-            "view": {"stroke": None},
-            "axis": {"labelColor": "#6F685F", "titleColor": "#6F685F"},
-            "legend": {"labelColor": "#6F685F"},
-        },
-    }
-
-    st.vega_lite_chart(data, chart, width="stretch")
-    st.markdown(
-        '<div class="forecast-chart-legend" aria-label="Chart legend">'
-        '<span class="forecast-chart-legend-item">'
-        '<span class="forecast-chart-legend-line forecast-chart-legend-line-actual" aria-hidden="true"></span>'
-        '<span>Historical / Actual</span>'
-        '</span>'
-        '<span class="forecast-chart-legend-item">'
-        '<span class="forecast-chart-legend-line forecast-chart-legend-line-forecast" aria-hidden="true"></span>'
-        f'<span>{escape(forecast_label)}</span>'
-        '</span>'
-        '</div>',
-        unsafe_allow_html=True,
-    )
-    return True
-
-
-def _accuracy_table(results: dict[str, object], category: str) -> pd.DataFrame:
+def _accuracy_table(
+    results: dict[str, object],
+    category: str,
+) -> pd.DataFrame:
     metrics = _without_seasonal(_frame(results.get("validation_metrics")))
-    if metrics.empty or "Method" not in metrics:
+    if metrics.empty or "Method" not in metrics.columns:
         return pd.DataFrame()
-    if "Category" in metrics:
+    if "Category" in metrics.columns and category != ALL_CATEGORIES_LABEL:
         metrics = metrics.loc[metrics["Category"].astype(str).eq(category)]
-    metric_columns = [column for column in ("MAE", "RMSE", "MAPE", "R2") if column in metrics]
+
+    metric_columns = [
+        column
+        for column in ("MAE", "RMSE", "MAPE", "R2")
+        if column in metrics.columns
+    ]
     if not metric_columns:
         return pd.DataFrame()
+
     table = (
         metrics[["Method", *metric_columns]]
-        .assign(**{column: pd.to_numeric(metrics[column], errors="coerce") for column in metric_columns})
+        .assign(
+            **{
+                column: pd.to_numeric(metrics[column], errors="coerce")
+                for column in metric_columns
+            }
+        )
         .groupby("Method", as_index=False)[metric_columns]
         .mean()
     )
 
     best = _without_seasonal(_frame(results.get("best_methods")))
     selected_counts = pd.Series(dtype="int64")
-    if not best.empty and "Method" in best:
-        if "Category" in best:
+    if not best.empty and "Method" in best.columns:
+        if "Category" in best.columns and category != ALL_CATEGORIES_LABEL:
             best = best.loc[best["Category"].astype(str).eq(category)]
         selected_counts = best["Method"].dropna().astype(str).value_counts()
 
-    total_skus = metrics["SKU"].nunique() if "SKU" in metrics else 0
+    total_skus = metrics["SKU"].nunique() if "SKU" in metrics.columns else 0
 
     def status_for(method: object) -> str:
         selected = int(selected_counts.get(str(method), 0))
@@ -446,67 +286,1363 @@ def _accuracy_table(results: dict[str, object], category: str) -> pd.DataFrame:
         return "Selected"
 
     table["Status"] = table["Method"].map(status_for)
-    table = table.rename(columns={"R2": "R²"})
-    display_columns = ["Method", "MAE", "RMSE", "MAPE", "R²", "Status"]
+    table = table.rename(columns={"R2": "R2"})
+
+    display_columns = ["Method", "MAE", "RMSE", "MAPE", "R2", "Status"]
     for column in display_columns:
-        if column not in table:
+        if column not in table.columns:
             table[column] = pd.NA
-    method_order = {method: index for index, method in enumerate(APPROVED_METHODS)}
+
+    method_order = {
+        method: index for index, method in enumerate(APPROVED_METHODS)
+    }
     table["_method_order"] = table["Method"].map(method_order)
-    table = table.loc[table["_method_order"].notna()].sort_values("_method_order", kind="stable")
+    table = (
+        table.loc[table["_method_order"].notna()]
+        .sort_values("_method_order", kind="stable")
+    )
     return table[display_columns]
 
 
-def _render_accuracy(results: dict[str, object], category: str) -> None:
-    table = _accuracy_table(results, category)
-    if table.empty:
-        return
-    st.markdown(
-        '<h2 class="section-title forecast-accuracy-title">Forecast Method Accuracy</h2>'
-        '<p class="section-description forecast-accuracy-copy">Lower MAE / RMSE / MAPE and higher R2 are better.</p>',
-        unsafe_allow_html=True,
-    )
-    with st.container(border=True):
-        st.dataframe(
-            table,
-            hide_index=True,
-            width="stretch",
-            column_config={
-                "MAE": st.column_config.NumberColumn("MAE", format="%.2f"),
-                "RMSE": st.column_config.NumberColumn("RMSE", format="%.2f"),
-                "MAPE": st.column_config.NumberColumn("MAPE", format="%.2f"),
-                "R²": st.column_config.NumberColumn("R²", format="%.2f"),
-            },
+# ==============================================================================
+# ENHANCED DATA EXTRACTION FOR REDESIGNED VISUAL COMPONENTS (REAL DATA ONLY)
+# ==============================================================================
+def _build_sku_category_and_price_maps(
+    results: dict[str, object],
+    tx_data: pd.DataFrame | None,
+) -> tuple[dict[str, str], dict[str, str], dict[str, float], dict[str, float]]:
+    """
+    Build lookup maps from real backend tables (prepared transactions, validation_metrics,
+    best_methods, forecast_output) so we can display Category, Expected Sales (PHP),
+    and per-SKU Reliability without inventing any data.
+    """
+    sku_to_cat: dict[str, str] = {}
+    prod_to_cat: dict[str, str] = {}
+    sku_to_price: dict[str, float] = {}
+    prod_to_price: dict[str, float] = {}
+
+    for key in ("best_methods", "validation_metrics", "forecast_output"):
+        df = _frame(results.get(key))
+        if df.empty or "Category" not in df.columns:
+            continue
+        if "SKU" in df.columns:
+            sub = df[["SKU", "Category"]].dropna()
+            for _, row in sub.iterrows():
+                s = str(row["SKU"]).strip()
+                c = str(row["Category"]).strip()
+                if s and c and s not in sku_to_cat:
+                    sku_to_cat[s] = c
+        if "Product" in df.columns:
+            sub = df[["Product", "Category"]].dropna()
+            for _, row in sub.iterrows():
+                p = str(row["Product"]).strip()
+                c = str(row["Category"]).strip()
+                if p and c and p not in prod_to_cat:
+                    prod_to_cat[p] = c
+
+    if isinstance(tx_data, pd.DataFrame) and not tx_data.empty:
+        cat_col = next(
+            (c for c in ("Category", "Product Category", "category") if c in tx_data.columns),
+            None,
+        )
+        sku_col = next(
+            (c for c in ("SKU", "Parent SKU", "sku") if c in tx_data.columns),
+            None,
+        )
+        prod_col = next(
+            (c for c in ("Product", "Product Name", "Item Name") if c in tx_data.columns),
+            None,
+        )
+        price_col = next(
+            (
+                c
+                for c in (
+                    "Deal Price",
+                    "Products' Price Paid by Buyer (PHP)",
+                    "Original Price",
+                    "Unit Price",
+                    "Price",
+                )
+                if c in tx_data.columns
+            ),
+            None,
         )
 
+        if cat_col and sku_col:
+            for _, row in tx_data[[sku_col, cat_col]].dropna().drop_duplicates().iterrows():
+                s = str(row[sku_col]).strip()
+                c = str(row[cat_col]).strip()
+                if s and c and s not in sku_to_cat:
+                    sku_to_cat[s] = c
 
+        if cat_col and prod_col:
+            for _, row in tx_data[[prod_col, cat_col]].dropna().drop_duplicates().iterrows():
+                p = str(row[prod_col]).strip()
+                c = str(row[cat_col]).strip()
+                if p and c and p not in prod_to_cat:
+                    prod_to_cat[p] = c
+
+        if price_col:
+            prices = pd.to_numeric(tx_data[price_col], errors="coerce")
+            valid_mask = prices.notna() & (prices > 0)
+            if sku_col and valid_mask.any():
+                grp = (
+                    tx_data.loc[valid_mask]
+                    .assign(_p=prices[valid_mask])
+                    .groupby(sku_col)["_p"]
+                    .mean()
+                )
+                for s_key, val in grp.items():
+                    sku_to_price[str(s_key).strip()] = float(val)
+            if prod_col and valid_mask.any():
+                grp = (
+                    tx_data.loc[valid_mask]
+                    .assign(_p=prices[valid_mask])
+                    .groupby(prod_col)["_p"]
+                    .mean()
+                )
+                for p_key, val in grp.items():
+                    prod_to_price[str(p_key).strip()] = float(val)
+
+    return sku_to_cat, prod_to_cat, sku_to_price, prod_to_price
+
+
+def _build_sku_reliability_map(results: dict[str, object]) -> dict[str, float]:
+    return reliability_by_sku(results)
+
+
+def _extract_daily_sku_series(
+    sku_tbl: pd.DataFrame,
+    horizon: tuple[datetime, datetime] | None,
+    results: dict[str, object] | None = None,
+) -> pd.DataFrame:
+    """Aggregate actual forecast_output daily values for the currently filtered SKUs.
+
+    sku_forecast_table() returns a 7-day summary and a Forecast Detail string,
+    not seven numeric date columns. Use the source daily rows instead.
+    """
+    columns = ["SortKey", "DateLabel", "DayName", "AxisLabel", "Demand"]
+    if sku_tbl.empty or not isinstance(results, dict):
+        return pd.DataFrame(columns=columns)
+    forecast = _without_seasonal(_frame(results.get("forecast_output")))
+    required = {"SKU", "Method", "Time", "Forecast"}
+    if forecast.empty or not required.issubset(forecast.columns):
+        return pd.DataFrame(columns=columns)
+    keys = ["SKU", "Method"] + (["Category"] if "Category" in forecast and "Category" in sku_tbl else [])
+    eligible = sku_tbl[keys].drop_duplicates()
+    forecast = forecast.merge(eligible, on=keys, how="inner")
+    forecast["Time"] = pd.to_datetime(forecast["Time"], errors="coerce").dt.normalize()
+    forecast["Forecast"] = pd.to_numeric(forecast["Forecast"], errors="coerce")
+    forecast = forecast.dropna(subset=["Time", "Forecast"])
+    if horizon is not None:
+        start, finish = pd.Timestamp(horizon[0]), pd.Timestamp(horizon[1])
+        forecast = forecast.loc[forecast["Time"].between(start, finish)]
+    if forecast.empty:
+        return pd.DataFrame(columns=columns)
+    daily = forecast.groupby("Time", as_index=False)["Forecast"].sum()
+    daily = daily.sort_values("Time", kind="stable")
+    daily["SortKey"] = daily["Time"]
+    daily["DateLabel"] = daily["Time"].dt.strftime("%b %-d") if False else daily["Time"].map(
+        lambda d: f"{d:%b} {d.day}"
+    )
+    daily["DayName"] = daily["Time"].dt.strftime("(%a)")
+    daily["AxisLabel"] = daily["DateLabel"] + " " + daily["DayName"]
+    daily["Demand"] = daily["Forecast"]
+    return daily[columns].reset_index(drop=True)
+
+
+def _past_sales_comparison(
+    daily_df: pd.DataFrame,
+    tx_data: pd.DataFrame | None,
+    filtered_sku_tbl: pd.DataFrame,
+) -> pd.DataFrame:
+    """Actual sales for the preceding seven days, aligned by day position only.
+
+    The original transaction dates are retained for tooltips; historical values
+    are never represented as sales occurring on forecast dates.
+    """
+    if daily_df.empty or not isinstance(tx_data, pd.DataFrame) or tx_data.empty:
+        return pd.DataFrame()
+    date_col = next((c for c in (
+        "Date", "Order Date", "Order Creation Date", "Order Created Time",
+        "Order Date/Time", "Transaction Date", "date", "order_date",
+        "order_date_local", "created_at", "Time",
+    ) if c in tx_data.columns), None)
+    qty_col = next((c for c in (
+        "Quantity", "Quantity Sold", "Units Sold", "Sales Quantity",
+        "Product Quantity", "Qty", "quantity", "qty", "Units",
+    ) if c in tx_data.columns), None)
+    sku_col = next((c for c in ("SKU", "Parent SKU", "sku") if c in tx_data.columns), None)
+    if not date_col or not qty_col or not sku_col or "SKU" not in filtered_sku_tbl.columns:
+        return pd.DataFrame()
+    valid_skus = set(filtered_sku_tbl["SKU"].dropna().astype(str).str.strip())
+    subset = tx_data.loc[tx_data[sku_col].astype(str).str.strip().isin(valid_skus), [date_col, qty_col]].copy()
+    subset["_date"] = pd.to_datetime(subset[date_col], errors="coerce").dt.normalize()
+    subset["_units"] = pd.to_numeric(subset[qty_col], errors="coerce")
+    subset = subset.dropna(subset=["_date", "_units"])
+    if subset.empty:
+        return pd.DataFrame()
+    forecast_start = pd.Timestamp(daily_df["SortKey"].min()).normalize()
+    preceding_dates = pd.date_range(end=forecast_start - pd.Timedelta(days=1), periods=len(daily_df), freq="D")
+    subset = subset.loc[subset["_date"].isin(preceding_dates)]
+    if subset.empty:
+        return pd.DataFrame()
+    actuals = subset.groupby("_date")["_units"].sum()
+    comparison = daily_df[["DateLabel", "DayName"]].copy()
+    comparison["PastSales"] = [float(actuals.get(d, 0.0)) for d in preceding_dates]
+    comparison["PastSalesDate"] = [f"{d:%b} {d.day}, {d.year}" for d in preceding_dates]
+    return comparison
+
+
+# ==============================================================================
+# SCOPED CSS STYLING — MATCHING REFERENCE IMAGE DESIGN SYSTEM
+# ==============================================================================
+def _inject_forecast_styles() -> None:
+    st.markdown(
+        """
+        <style>
+        /* Scope styling to Sales Forecast workspace without breaking global page shell */
+        .tesph-sf-root {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            color: #1A2234;
+        }
+
+        /* Section A: Hero Header Card with Soft Gold Waves on Right */
+        .tesph-sf-hero {
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            gap: 1.15rem;
+            padding: 1.25rem 1.5rem;
+            margin-bottom: 1.1rem;
+            border-radius: 16px;
+            background: linear-gradient(105deg, #FFFDF9 0%, #FFF9EB 58%, #F9E6B8 100%);
+            border: 1px solid #F0E4C8;
+            box-shadow: 0 2px 10px rgba(183, 134, 24, 0.05);
+        }
+        .tesph-sf-hero::before {
+            content: "";
+            position: absolute;
+            right: -40px;
+            top: -30px;
+            width: 340px;
+            height: 180px;
+            background: radial-gradient(ellipse at center, rgba(235, 184, 72, 0.28) 0%, rgba(235, 184, 72, 0.0) 72%);
+            pointer-events: none;
+        }
+        .tesph-sf-hero::after {
+            content: "";
+            position: absolute;
+            right: 40px;
+            bottom: -55px;
+            width: 280px;
+            height: 140px;
+            background: radial-gradient(ellipse at center, rgba(217, 155, 22, 0.22) 0%, rgba(217, 155, 22, 0.0) 70%);
+            pointer-events: none;
+        }
+        .tesph-sf-hero-icon {
+            position: relative;
+            z-index: 1;
+            width: 56px;
+            height: 56px;
+            min-width: 56px;
+            border-radius: 14px;
+            background: linear-gradient(145deg, #F4C44E 0%, #D99612 100%);
+            box-shadow: 0 6px 14px rgba(217, 150, 18, 0.25);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #FFFFFF;
+        }
+        .tesph-sf-hero-text {
+            position: relative;
+            z-index: 1;
+        }
+        .tesph-sf-hero-title {
+            margin: 0;
+            font-size: 1.75rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: #162033;
+            line-height: 1.18;
+        }
+        .tesph-sf-hero-sub {
+            margin: 0.25rem 0 0 0;
+            font-size: 0.92rem;
+            font-weight: 450;
+            color: #4A5568;
+            line-height: 1.4;
+        }
+
+        /* Section B: Forecast Options Container */
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) {
+            background: linear-gradient(180deg, #FFFFFF 0%, #FFFBF2 100%) !important;
+            border: 1px solid #EAE2D3 !important;
+            border-radius: 16px !important;
+            padding: 1.1rem 1.35rem 1.25rem 1.35rem !important;
+            box-shadow: 0 2px 8px rgba(22, 32, 51, 0.03) !important;
+            margin-bottom: 1.1rem !important;
+        }
+        .tesph-sf-options-header {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.55rem;
+            margin-bottom: 0.45rem;
+        }
+        .tesph-sf-options-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #D99612;
+        }
+        .tesph-sf-options-title {
+            font-size: 1.05rem;
+            font-weight: 750;
+            color: #162033;
+            margin: 0;
+        }
+        .tesph-sf-options-sub {
+            font-size: 0.85rem;
+            color: #64748B;
+            margin-left: 0.25rem;
+        }
+        .tesph-sf-field-label {
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #334155;
+            margin-top: 8px
+            margin-bottom: 0.32rem;
+            display: block;
+        }
+
+        /* Style inputs & selectboxes inside Forecast Options */
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) div[data-baseweb="select"] > div,
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) div[data-baseweb="input"] {
+            min-height: 42px !important;
+            height: 42px !important;
+            background-color: #FFFFFF !important;
+            border: 1px solid #DCE1E8 !important;
+            border-radius: 10px !important;
+            box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03) !important;
+            font-size: 0.88rem !important;
+            color: #1E293B !important;
+        }
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) div[data-baseweb="select"] > div:hover,
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) div[data-baseweb="input"]:hover {
+            border-color: #D99612 !important;
+        }
+
+        /* Generate Forecast Button (Gold Gradient) */
+        div.st-key-sf_generate_btn button {
+            min-height: 42px !important;
+            height: 42px !important;
+            border-radius: 10px !important;
+            border: 1px solid #C9860A !important;
+            background: linear-gradient(135deg, #E8AC1E 0%, #CF8A08 100%) !important;
+            color: #FFFFFF !important;
+            font-weight: 700 !important;
+            font-size: 0.88rem !important;
+            box-shadow: 0 3px 8px rgba(207, 138, 8, 0.25) !important;
+            transition: all 0.15s ease-in-out !important;
+        }
+        div.st-key-sf_generate_btn button:hover {
+            background: linear-gradient(135deg, #F0B629 0%, #B87805 100%) !important;
+            box-shadow: 0 4px 12px rgba(207, 138, 8, 0.35) !important;
+        }
+        div.st-key-sf_generate_btn button p {
+            color: #FFFFFF !important;
+            font-weight: 700 !important;
+        }
+
+        /* Reset Button (White with Gold Border & Text) */
+        div.st-key-sf_reset_btn button {
+            min-height: 42px !important;
+            height: 42px !important;
+            border-radius: 10px !important;
+            border: 1px solid #E5C88B !important;
+            background: #FFFFFF !important;
+            color: #8A5A00 !important;
+            font-weight: 650 !important;
+            font-size: 0.88rem !important;
+            box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03) !important;
+        }
+        div.st-key-sf_reset_btn button:hover {
+            background: #FFF9EB !important;
+            border-color: #D99612 !important;
+        }
+
+        /* Section C: Four Forecast Summary Cards */
+        .tesph-sf-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.15rem;
+        }
+        @media (max-width: 1100px) {
+            .tesph-sf-kpi-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+        @media (max-width: 640px) {
+            .tesph-sf-kpi-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .tesph-sf-kpi-card {
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: flex-start;
+            gap: 0.9rem;
+            padding: 1.15rem 1.2rem;
+            border-radius: 16px;
+            background: linear-gradient(145deg, #FEFEFD 0%, #FDF9F4 55%, #FEF3D4 %);
+            border: 1px solid #EFE4CE;
+            box-shadow: 0 2px 8px rgba(22, 32, 51, 0.03);
+            min-height: 126px;
+        }
+        .tesph-sf-kpi-card::after {
+            content: "";
+            position: absolute;
+            right: -18px;
+            bottom: -24px;
+            width: 130px;
+            height: 75px;
+            background: radial-gradient(ellipse at center, rgba(235, 184, 72, 0.20) 0%, rgba(235, 184, 72, 0) 72%);
+            pointer-events: none;
+        }
+        .tesph-sf-kpi-icon-circle {
+            width: 44px;
+            height: 44px;
+            min-width: 44px;
+            border-radius: 50%;
+            background: #FFF6DF;
+            border: 1px solid #F3DFB0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #D48E0C;
+            margin-top: 0.1rem;
+        }
+        .tesph-sf-kpi-body {
+            flex: 1;
+            min-width: 0;
+            position: relative;
+            z-index: 1;
+        }
+        .tesph-sf-kpi-label {
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 0.25rem;
+        }
+        .tesph-sf-kpi-value {
+            font-size: 1.55rem;
+            font-weight: 800;
+            color: #162033;
+            line-height: 1.18;
+            letter-spacing: -0.02em;
+            word-break: break-word;
+        }
+        .tesph-sf-kpi-value-product {
+            font-size: 1.05rem;
+            font-weight: 750;
+            color: #162033;
+            line-height: 1.25;
+            margin-top: 0.1rem;
+            margin-bottom: 0.2rem;
+        }
+        .tesph-sf-kpi-sub {
+            margin-top: 0.35rem;
+            font-size: 0.79rem;
+            color: #475569;
+            display: flex;
+            align-items: center;
+            gap: 0.3rem;
+            flex-wrap: wrap;
+        }
+        .tesph-sf-badge-good {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            color: #15803D;
+            font-weight: 650;
+        }
+        .tesph-sf-badge-warn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            color: #B45309;
+            font-weight: 650;
+        }
+
+        /* Section D: Two Chart Containers */
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-chart-left-marker),
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-chart-right-marker) {
+            background: #FFFFFF !important;
+            border: 1px solid #EAE2D3 !important;
+            border-radius: 16px !important;
+            padding: 1.15rem 1.3rem 1.1rem 1.3rem !important;
+            box-shadow: 0 2px 8px rgba(22, 32, 51, 0.03) !important;
+        }
+        .tesph-sf-card-header-row {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 0.75rem;
+            margin-bottom: 0.65rem;
+            flex-wrap: wrap;
+        }
+        .tesph-sf-card-title-group {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.6rem;
+        }
+        .tesph-sf-card-title-icon {
+            color: #D99612;
+            margin-top: 0.15rem;
+            display: inline-flex;
+        }
+        .tesph-sf-card-title {
+            margin: 0;
+            font-size: 1.05rem;
+            font-weight: 750;
+            color: #162033;
+            line-height: 1.25;
+        }
+        .tesph-sf-card-sub {
+            margin: 0.15rem 0 0 0;
+            font-size: 0.82rem;
+            color: #64748B;
+            line-height: 1.35;
+        }
+        .tesph-sf-inline-legend {
+            display: flex;
+            align-items: center;
+            gap: 1.1rem;
+            font-size: 0.8rem;
+            color: #475569;
+            font-weight: 550;
+            padding-top: 0.2rem;
+        }
+        .tesph-sf-legend-dot {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 0.35rem;
+        }
+
+        /* Donut Category Breakdown Legend */
+        .tesph-sf-donut-legend {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 0.75rem;
+            padding-top: 1.3rem;
+        }
+        .tesph-sf-donut-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            font-size: 0.84rem;
+        }
+        .tesph-sf-donut-name {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            color: #334155;
+            font-weight: 550;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .tesph-sf-donut-pct {
+            font-weight: 750;
+            color: #162033;
+            white-space: nowrap;
+        }
+
+        /* Section E: Product Forecast Table Container */
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-table-marker) {
+            background: #FFFFFF !important;
+            border: 1px solid #EAE2D3 !important;
+            border-radius: 16px !important;
+            padding: 1.2rem 1.35rem 1.35rem 1.35rem !important;
+            box-shadow: 0 2px 8px rgba(22, 32, 51, 0.03) !important;
+            margin-top: 0.4rem !important;
+        }
+        div.st-key-sf_export_btn button {
+            min-height: 38px !important;
+            height: 38px !important;
+            border-radius: 10px !important;
+            border: 1px solid #E2D5BC !important;
+            background: #FFFDF8 !important;
+            color: #5C4312 !important;
+            font-weight: 650 !important;
+            font-size: 0.84rem !important;
+            padding: 0 0.95rem !important;
+        }
+        div.st-key-sf_export_btn button:hover {
+            background: #FFF5DC !important;
+            border-color: #D99612 !important;
+        }
+
+        /* Custom HTML Product Forecast Table matching screenshot */
+        .tesph-sf-table-wrap {
+            width: 100%;
+            overflow-x: auto;
+            border: 1px solid #EFE7D6;
+            border-radius: 12px;
+            margin-top: 0.4rem;
+        }
+        table.tesph-sf-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.88rem;
+            color: #1E293B;
+            background: #FFFFFF;
+        }
+        table.tesph-sf-table thead tr {
+            background: #FBF4E4;
+            border-bottom: 1px solid #EDE2CA;
+        }
+        table.tesph-sf-table th {
+            padding: 0.78rem 1rem;
+            font-weight: 700;
+            font-size: 0.82rem;
+            color: #334155;
+            text-align: left;
+            white-space: nowrap;
+        }
+        table.tesph-sf-table th.num,
+        table.tesph-sf-table td.num {
+            text-align: right;
+        }
+        table.tesph-sf-table th.center,
+        table.tesph-sf-table td.center {
+            text-align: center;
+        }
+        table.tesph-sf-table tbody tr {
+            border-bottom: 1px solid #F1ECE1;
+            transition: background-color 0.12s ease;
+        }
+        table.tesph-sf-table tbody tr:last-child {
+            border-bottom: none;
+        }
+        table.tesph-sf-table tbody tr:hover {
+            background: #FFFDF7;
+        }
+        table.tesph-sf-table td {
+            padding: 0.85rem 1rem;
+            vertical-align: middle;
+        }
+        .tesph-sf-rank {
+            font-weight: 750;
+            color: #334155;
+            width: 44px;
+        }
+        .tesph-sf-prod-cell {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        .tesph-sf-prod-thumb {
+            width: 36px;
+            height: 36px;
+            min-width: 36px;
+            border-radius: 8px;
+            background: #FFF8E7;
+            border: 1px solid #F2E2BE;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #D48E0C;
+        }
+        .tesph-sf-prod-name {
+            font-weight: 600;
+            color: #162033;
+            line-height: 1.35;
+        }
+        .tesph-sf-prod-sku {
+            font-size: 0.75rem;
+            color: #64748B;
+            margin-top: 1px;
+        }
+        .tesph-sf-cat-text {
+            color: #334155;
+            font-weight: 500;
+        }
+        .tesph-sf-num-strong {
+            font-weight: 750;
+            color: #162033;
+            font-variant-numeric: tabular-nums;
+        }
+        .tesph-sf-rel-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            padding: 0.24rem 0.65rem;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+        .tesph-sf-rel-high {
+            background: #DCFCE7;
+            color: #15803D;
+        }
+        .tesph-sf-rel-med {
+            background: #FEF3C7;
+            color: #B45309;
+        }
+        .tesph-sf-rel-low {
+            background: #FEE2E2;
+            color: #B91C1C;
+        }
+        .tesph-sf-rel-na {
+            background: #F1F5F9;
+            color: #64748B;
+        }
+
+        /* Method selector pills inside expandable model section */
+        .forecast-method-row {
+            margin-top: 0.15rem;
+        }
+        .forecast-method-row div[data-testid="stButton"] > button {
+            min-height: 2.15rem !important;
+            border-radius: 0.38rem !important;
+            font-size: 0.76rem !important;
+            font-weight: 700 !important;
+            box-shadow: none !important;
+        }
+
+/* Sales Forecast finishing pass */
+.tesph-sf-hero {background:transparent!important;border:0!important;box-shadow:none!important;padding:0.35rem 0.15rem 0.55rem!important;margin-bottom:0.6rem!important;min-height:88px}
+.tesph-sf-hero::before,.tesph-sf-hero::after{display:none!important}
+.tesph-sf-hero-title{font-size:2rem!important}
+.tesph-sf-hero-icon{width:64px!important;height:64px!important;min-width:64px!important}
+.tesph-sf-card-title-group{align-items:center!important;gap:0.8rem!important}
+.tesph-sf-card-title-icon{width:32px;min-width:32px;display:flex!important;align-items:center!important;justify-content:center!important;margin-top:0!important}
+.tesph-sf-card-title-icon svg{width:27px!important;height:27px!important;flex-shrink:0}
+.tesph-sf-card-title{font-size:1.08rem!important}
+.tesph-sf-card-sub{margin-top:0.2rem!important}
+table.tesph-sf-table th:first-child,table.tesph-sf-table td:first-child{min-width:62px!important;width:62px!important;white-space:nowrap!important;word-break:keep-all!important;overflow-wrap:normal!important}
+table.tesph-sf-table td.tesph-sf-rank{white-space:nowrap!important;word-break:keep-all!important;font-variant-numeric:tabular-nums}
+.st-key-sf_generate_btn button{background:linear-gradient(180deg,#f2b831 0%,#cf8900 100%)!important;color:#fff!important;border:0!important;width:100%!important;white-space:nowrap!important;min-width:0!important;padding:0 0.55rem!important}
+.st-key-sf_generate_btn button *, .st-key-sf_generate_btn button p,.st-key-sf_generate_btn button span,.st-key-sf_generate_btn button svg{color:#fff!important;fill:currentColor!important;opacity:1!important;font-size:0.82rem!important}
+.st-key-sf_generate_btn button svg{width:17px!important;height:17px!important}
+.st-key-sf_reset_btn button{background:#fff!important;color:#a46c07!important;border:1px solid #e6c99b!important}
+.st-key-sf_reset_btn button *{color:#a46c07!important}
+.st-key-sf_export_btn button{background:#fff!important;color:#b8790a!important;border:1px solid #e6c99b!important}
+.st-key-sf_export_btn button *{color:#b8790a!important}
+.tesph-sf-kpi-card{min-height:125px!important}
+@media(max-width:1150px){.st-key-sf_generate_btn button{font-size:0.76rem!important}}
+
+
+/* V2 reference-matched options: consistent one-line fields and gold actions */
+.st-key-sf_generate_btn button,
+[class*="st-key-sf_generate_btn"] button,
+[class*="st-key-sf_generate_btn"] [data-testid="stBaseButton-primary"]{
+ background:linear-gradient(180deg,#f6bc39 0%,#df9900 55%,#c88300 100%)!important;
+ border:1px solid #d99813!important;box-shadow:0 4px 10px #b9791733!important;
+ color:#fff!important;-webkit-text-fill-color:#fff!important;
+ opacity:1!important;visibility:visible!important;
+ display:flex!important;align-items:center!important;justify-content:center!important;
+ min-height:44px!important;height:44px!important;padding:0 7px!important;
+ white-space:nowrap!important;font-size:12px!important;font-weight:750!important;
+}
+[class*="st-key-sf_generate_btn"] button *,[class*="st-key-sf_generate_btn"] button p,
+[class*="st-key-sf_generate_btn"] button span,[class*="st-key-sf_generate_btn"] button svg{
+ color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important;
+ visibility:visible!important;fill:currentColor!important;font-size:12px!important;
+}
+[class*="st-key-sf_generate_btn"] button [data-testid="stIconMaterial"]{font-size:18px!important;color:white!important;-webkit-text-fill-color:white!important}
+[class*="st-key-sf_reset_btn"] button{min-height:44px!important;height:44px!important}
+/* CSS-drawn icons remain visible even if inline SVG is stripped by HTML sanitization */
+.tesph-sf-hero-icon svg,.tesph-sf-kpi-icon-circle svg,.tesph-sf-card-title-icon svg,.tesph-sf-options-icon svg{display:none!important}
+.tesph-sf-hero-icon::before,.tesph-sf-kpi-icon-circle::before,.tesph-sf-card-title-icon::before,.tesph-sf-options-icon::before{
+ content:"";display:block;flex-shrink:0;background-position:center;background-size:contain;background-repeat:no-repeat;
+}
+.tesph-sf-hero-icon::before{width:35px;height:35px}
+.tesph-sf-kpi-icon-circle::before{width:25px;height:25px}
+.tesph-sf-card-title-icon::before{width:28px;height:28px}
+.tesph-sf-options-icon::before{width:21px;height:21px}
+.tesph-sf-card-title-group{align-items:center!important}
+.tesph-sf-card-title-icon{min-width:35px!important;width:35px!important}
+.tesph-sf-options-header{margin-bottom:0.1rem!important}
+.tesph-sf-options-sub{font-size:0.79rem!important}
+.tesph-sf-field-label{margin-bottom:0.18rem!important}
+/* Do not allow Streamlit's internal vertical spacing to inflate the filter bar */
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker){padding:0.85rem 1.1rem 0.75rem!important;margin-bottom:0.85rem!important}
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) [data-testid="stHorizontalBlock"]{align-items:end!important}
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) [data-testid="stVerticalBlock"]{gap:0.3rem!important}
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) [data-baseweb="select"]>div,
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) [data-baseweb="input"]{height:44px!important;min-height:44px!important;border-radius:10px!important}
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) [data-baseweb="select"] span{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+.tesph-sf-hero-icon::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%223%2017%209%2011%2013%2015%2021%207%22%2F%3E%3Cpolyline%20points%3D%2215%207%2021%207%2021%2013%22%2F%3E%3C%2Fsvg%3E")!important}
+.tesph-sf-options-icon::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d99612%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%225%22%20width%3D%2218%22%20height%3D%2216%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M7%203v4M17%203v4M3%2010h18%22%2F%3E%3C%2Fsvg%3E")!important}
+.tesph-sf-kpi-card:nth-child(1) .tesph-sf-kpi-icon-circle::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d48e0c%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%229%22%20cy%3D%2220%22%20r%3D%221%22%2F%3E%3Ccircle%20cx%3D%2219%22%20cy%3D%2220%22%20r%3D%221%22%2F%3E%3Cpath%20d%3D%22M2%203h2l3%2013h13l2-10H5%22%2F%3E%3C%2Fsvg%3E")!important}
+.tesph-sf-kpi-card:nth-child(2) .tesph-sf-kpi-icon-circle::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d48e0c%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%225%22%20width%3D%2218%22%20height%3D%2215%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M3%209h18M15%2013h6%22%2F%3E%3C%2Fsvg%3E")!important}
+.tesph-sf-kpi-card:nth-child(3) .tesph-sf-kpi-icon-circle::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d48e0c%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m12%202%209%205-9%205-9-5%209-5ZM3%207v10l9%205%209-5V7M12%2012v10%22%2F%3E%3C%2Fsvg%3E")!important}
+.tesph-sf-kpi-card:nth-child(4) .tesph-sf-kpi-icon-circle::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d48e0c%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%225%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221%22%2F%3E%3C%2Fsvg%3E")!important}
+.tesph-sf-chart-left-marker + .tesph-sf-card-header-row .tesph-sf-card-title-icon::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d99612%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%2020V12h4v8M10%2020V8h4v12M16%2020V4h4v16%22%2F%3E%3C%2Fsvg%3E")!important}
+.tesph-sf-chart-right-marker + .tesph-sf-card-header-row .tesph-sf-card-title-icon::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d99612%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%202v10h10A10%2010%200%200%200%2012%202Z%22%2F%3E%3Cpath%20d%3D%22M10%204a9%209%200%201%200%2010%2010H10Z%22%2F%3E%3C%2Fsvg%3E")!important}
+.tesph-sf-table-marker + .tesph-sf-card-header-row .tesph-sf-card-title-icon::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d99612%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%206h12M9%2012h12M9%2018h12%22%2F%3E%3Ccircle%20cx%3D%224%22%20cy%3D%226%22%20r%3D%221%22%2F%3E%3Ccircle%20cx%3D%224%22%20cy%3D%2212%22%20r%3D%221%22%2F%3E%3Ccircle%20cx%3D%224%22%20cy%3D%2218%22%20r%3D%221%22%2F%3E%3C%2Fsvg%3E")!important}
+
+
+/* Product Forecast reference-matched compact header and table */
+.tesph-sf-product-heading{display:flex!important;align-items:center!important;gap:13px!important;margin:0!important;padding:0!important;min-height:43px!important}
+.tesph-sf-product-heading-icon{display:flex!important;align-items:center!important;justify-content:center!important;flex:0 0 35px!important;width:35px!important;height:38px!important;font-family:Arial,sans-serif!important;font-size:36px!important;line-height:1!important;font-weight:700!important;color:#dd9700!important;-webkit-text-fill-color:#dd9700!important}
+.tesph-sf-product-heading-copy{display:flex!important;flex-direction:column!important;justify-content:center!important;gap:2px!important;margin:0!important;padding:0!important}
+.tesph-sf-product-heading-copy h3{margin:0!important;padding:0!important;font-size:18px!important;line-height:1.2!important;color:#111c34!important;font-weight:750!important}
+.tesph-sf-product-heading-copy p{margin:0!important;padding:0!important;font-size:12px!important;line-height:1.3!important;color:#526079!important}
+.tesph-sf-product-package-symbol{font-size:25px!important;line-height:1!important;color:#d48e0c!important;-webkit-text-fill-color:#d48e0c!important;display:block!important}
+.tesph-sf-prod-thumb{width:35px!important;height:35px!important;flex:0 0 35px!important;background:#fff8e9!important}
+.tesph-sf-prod-cell{gap:9px!important}
+.tesph-sf-table th{padding:10px 12px!important}
+.tesph-sf-table td{padding:10px 12px!important}
+.tesph-sf-table-wrap{margin-top:6px!important}
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-table-marker){padding:14px 16px 16px!important}
+
+
+/* V4: Reference-accurate KPI gradient and outline cube product icons */
+.tesph-sf-kpi-card{background:linear-gradient(125deg,#ffffff 0%,#ffffff 60%,#fff8e8 79%,#fff0c8 100%)!important;border:1px solid #efe5d6!important;box-shadow:0 3px 10px rgba(94,61,11,.055)!important;min-height:126px!important;border-radius:17px!important;}
+.tesph-sf-kpi-card::after{background:radial-gradient(ellipse at 100% 100%,rgba(255,214,116,.25),transparent 70%)!important;right:-10px!important;bottom:-20px!important;}
+.tesph-sf-kpi-icon-circle{background:linear-gradient(140deg,#fffaf0,#fff0c7)!important;border:0!important;width:48px!important;height:48px!important;min-width:48px!important;}
+.tesph-sf-kpi-label{color:#101b31!important;font-weight:650!important;font-size:.8rem!important;}
+.tesph-sf-kpi-value{color:#0d172b!important;font-weight:800!important;}
+.tesph-sf-kpi-grid{gap:14px!important;}
+.tesph-sf-prod-thumb{background:transparent!important;border:0!important;width:39px!important;height:39px!important;min-width:39px!important;display:flex!important;align-items:center!important;justify-content:center!important;}
+.tesph-sf-product-package-symbol{display:block!important;width:26px!important;height:26px!important;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d99100%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m12%202%209%205-9%205-9-5%209-5Z%22%2F%3E%3Cpath%20d%3D%22M3%207v10l9%205%209-5V7M12%2012v10%22%2F%3E%3C%2Fsvg%3E")!important;background-size:contain!important;background-position:center!important;background-repeat:no-repeat!important;}
+
+
+/* V5: Product icon tiles and reference-aligned Forecast Options */
+.tesph-sf-prod-thumb{width:34px!important;height:34px!important;min-width:34px!important;border-radius:8px!important;background:#fbf7ee!important;border:1px solid #ebdfc9!important;box-shadow:none!important;display:inline-flex!important;align-items:center!important;justify-content:center!important}
+.tesph-sf-product-package-symbol{width:19px!important;height:19px!important;background-size:19px 19px!important}
+/* Tighter label-to-dropdown distance without changing backend widget labels. */
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) .tesph-sf-field-label{margin-bottom:0!important;line-height:1.15!important;font-size:12px!important}
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) [data-testid="stVerticalBlock"]{gap:0.45rem!important}
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) [data-testid="stColumn"] [data-testid="stVerticalBlock"] {
+    gap: 0rem !important;
+}
+/* ONLY the two dropdown labels: move text down 8px without moving controls. */
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker)
+.tesph-sf-dropdown-label {
+    position: relative !important;
+    top: 8px !important;
+}
+/* Same clean white treatment for dropdowns and search box. */
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) [data-baseweb="select"] > div,
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) [data-baseweb="input"]{background:#fff!important;background-color:#fff!important;border:1px solid #e0e4e9!important;border-radius:10px!important;box-shadow:0 1px 2px rgba(20,30,50,.035)!important;min-height:42px!important}
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) [data-baseweb="select"] > div *,
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) [data-baseweb="input"] input{color:#243249!important}
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) [data-testid="stInputIcon"]{color:#58667b!important}
+/* Align all controls on the same baseline. */
+
+/* Align all controls on the same baseline. */
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) [data-testid="stHorizontalBlock"] {
+    align-items: end !important;
+}
+
+
+/* ==========================================
+   SALES FORECAST - CLEAN WHITE INPUTS
+   ========================================== */
+
+/* Entire dropdown control */
+div[data-testid="stSelectbox"] [data-baseweb="select"],
+div[data-testid="stSelectbox"] [data-baseweb="select"] > div,
+div[data-testid="stSelectbox"] [role="combobox"] {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+}
+
+/* White dropdown including arrow area */
+div[data-testid="stSelectbox"] [data-baseweb="select"] > div {
+    border: 1px solid #E0E4E9 !important;
+    border-radius: 10px !important;
+    overflow: hidden !important;
+}
+
+/* Remove separate gray arrow background */
+div[data-testid="stSelectbox"] [data-baseweb="select"] > div > div {
+    background: transparent !important;
+    background-color: transparent !important;
+}
+
+/* Dropdown arrow icon */
+div[data-testid="stSelectbox"] svg {
+    color: #243249 !important;
+}
+
+/* Search bar - entire outer container */
+div[data-testid="stTextInput"] [data-baseweb="input"] {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+    border: 1px solid #E0E4E9 !important;
+    border-radius: 10px !important;
+    overflow: hidden !important;
+}
+
+/* Search icon wrapper */
+div[data-testid="stTextInput"] [data-baseweb="input"] > div {
+    background: transparent !important;
+    background-color: transparent !important;
+}
+
+/* Search input itself */
+div[data-testid="stTextInput"] input {
+    background: transparent !important;
+    background-color: transparent !important;
+}
+
+/* Search icon color */
+div[data-testid="stTextInput"] svg {
+    color: #58667B !important;
+}
+
+/* Focus border */
+div[data-testid="stSelectbox"] [data-baseweb="select"] > div:focus-within,
+div[data-testid="stTextInput"] [data-baseweb="input"]:focus-within {
+    border-color: #D6A34A !important;
+}
+
+
+/* Reference-matched Sales Forecast controls and explanatory cards; page-local only. */
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker){background:linear-gradient(125deg,#fffdfb,#fcf8f4)!important;border:1px solid #eadfd3!important;border-radius:17px!important;padding:1rem 1.25rem 1.15rem!important;box-shadow:none!important}
+.tesph-sf-options-header{display:grid!important;grid-template-columns:32px auto!important;column-gap:10px!important;row-gap:1px!important;align-items:center!important;margin-bottom:.65rem!important}
+.tesph-sf-options-icon{grid-row:1/3!important;align-self:start!important;margin-top:2px!important}
+.tesph-sf-options-title{font-size:1.13rem!important;font-weight:800!important;color:#2b1b1b!important}
+.tesph-sf-options-sub{grid-column:2!important;margin:0!important;font-size:.79rem!important;color:#5d5552!important}
+.tesph-sf-field-label{color:#2e2320!important;font-weight:700!important;font-size:.8rem!important}
+.tesph-sf-reference-period{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:20px;padding:17px 26px;margin:15px 0;border:1px solid #e9d8bf;border-radius:16px;background:linear-gradient(105deg,#fff9ef 0%,#fffdf9 68%,#fff0d6 100%);color:#2c1d1c}
+.tesph-sf-reference-period:after{content:"";position:absolute;z-index:-1;right:-25px;bottom:-55px;width:310px;height:105px;background:#f7cf88;opacity:.38;border-radius:55% 45% 0 0;transform:rotate(-12deg)}
+.tesph-sf-reference-period-icon{display:flex;flex-shrink:0;color:#bc770f}
+.tesph-sf-reference-period-copy h3,.tesph-sf-reference-explainer h3{margin:0;font-size:1.08rem;font-weight:800;line-height:1.4;color:#2a1a1b}
+.tesph-sf-reference-period-copy p{margin:2px 0 0;font-size:.79rem;line-height:1.5;color:#544a47}
+.tesph-sf-reference-explainer{display:grid;grid-template-columns:1.75fr 1fr;gap:16px;padding:13px 12px;margin:0 0 16px;border:1px solid #eadfd4;border-radius:17px;background:linear-gradient(120deg,#fffaf4,#fffdfa);color:#291c1c}
+.tesph-sf-reference-explainer h3{display:flex;align-items:center;gap:10px;margin:0 0 14px 5px}
+.tesph-sf-reference-explainer h3 span{display:inline-flex}
+.tesph-sf-reference-what{min-width:0}
+.tesph-sf-reference-included{min-width:0;border-left:1px solid #d7bba3;padding-left:15px}
+.tesph-sf-reference-features{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.tesph-sf-reference-feature,.tesph-sf-reference-included-card{display:flex;align-items:center;gap:11px;min-width:0;min-height:70px;padding:11px 12px;border-radius:13px;background:linear-gradient(130deg,#fff5e9,#f9efe6)}
+.tesph-sf-reference-feature>span{display:inline-flex;flex-shrink:0}
+.tesph-sf-reference-feature strong,.tesph-sf-reference-included-card strong{display:block;font-size:.83rem;font-weight:800;line-height:1.35}
+.tesph-sf-reference-feature p,.tesph-sf-reference-included-card p{margin:2px 0 0;font-size:.71rem;line-height:1.45;color:#4b4542}
+.tesph-sf-reference-included-card{background:linear-gradient(125deg,#fff7e9,#f6f0e6)}
+.tesph-sf-reference-box{font-size:28px;flex-shrink:0}
+.tesph-sf-reference-check{margin-left:auto;background:#35a34a;color:white;width:21px;height:21px;display:grid;place-items:center;border-radius:50%;font-weight:800;flex-shrink:0}
+@media(max-width:1000px){.tesph-sf-reference-explainer{grid-template-columns:1fr}.tesph-sf-reference-included{border-left:0;border-top:1px solid #d7bba3;padding:12px 0 0}}
+@media(max-width:640px){.tesph-sf-reference-features{grid-template-columns:1fr}.tesph-sf-reference-period{padding:15px;gap:12px}.tesph-sf-reference-explainer{padding:12px}}
+
+/* Exact reference styling for the two forecast explanation sections. */
+.tesph-sf-reference-period{min-height:73px!important;margin:14px 0 15px!important;padding:12px 22px!important;gap:17px!important;border:1px solid #eadbc9!important;border-radius:16px!important;background:linear-gradient(110deg,#fff7eb 0%,#fffaf5 68%,#fff0d8 100%)!important;box-shadow:0 1px 2px rgba(77,48,18,.035)!important}
+.tesph-sf-reference-period:before{content:"";position:absolute;z-index:-1;right:-34px;bottom:-55px;width:295px;height:105px;border-radius:55% 60% 0 0;background:#f9d59c;opacity:.52;transform:rotate(-14deg)}
+.tesph-sf-reference-period:after{right:60px!important;bottom:-79px!important;width:230px!important;height:100px!important;opacity:.33!important;background:#f3bd73!important;transform:rotate(10deg)!important}
+.tesph-sf-reference-period-icon{width:46px!important;min-width:46px!important;align-items:center!important;justify-content:center!important}
+.tesph-sf-reference-period-icon svg{display:block!important;width:35px!important;height:35px!important;stroke:#bd7a0b!important;fill:none!important}
+.tesph-sf-reference-period-copy h3{font-size:17px!important;font-weight:800!important;line-height:1.35!important;color:#28191b!important}
+.tesph-sf-reference-period-copy p{font-size:12px!important;line-height:1.5!important;color:#4b4543!important}
+.tesph-sf-reference-explainer{grid-template-columns:minmax(0,1.72fr) minmax(0,1fr)!important;gap:12px!important;margin:0 0 14px!important;padding:13px 12px 12px!important;border-radius:16px!important;border:1px solid #e9ded2!important;background:linear-gradient(120deg,#fffbf6,#fffdfa)!important}
+.tesph-sf-reference-explainer h3{font-size:17px!important;font-weight:800!important;margin:0 0 13px 5px!important;gap:10px!important}
+.tesph-sf-reference-explainer h3 svg{width:24px!important;height:24px!important;display:block!important;stroke:#c9820d!important;fill:none!important}
+.tesph-sf-reference-included{padding-left:13px!important;border-left:1px solid #d7bba3!important}
+.tesph-sf-reference-features{gap:7px!important}
+.tesph-sf-reference-feature,.tesph-sf-reference-included-card{min-height:73px!important;gap:10px!important;padding:10px 11px!important;border-radius:13px!important;background:linear-gradient(130deg,#fff4e8,#f9eee5)!important}
+.tesph-sf-reference-feature>span{width:39px!important;min-width:39px!important;align-items:center!important;justify-content:center!important}
+.tesph-sf-reference-feature>span svg{display:block!important;width:32px!important;height:32px!important;stroke:#d48a0b!important;fill:none!important}
+.tesph-sf-reference-feature strong,.tesph-sf-reference-included-card strong{font-size:12.5px!important;font-weight:800!important;color:#291b1c!important}
+.tesph-sf-reference-feature p,.tesph-sf-reference-included-card p{font-size:11px!important;line-height:1.45!important;color:#4b4542!important}
+.tesph-sf-reference-included-card{background:linear-gradient(120deg,#fff5e6,#f6f0e6)!important}
+.tesph-sf-reference-box{display:flex!important;align-items:center!important;justify-content:center!important;flex:0 0 42px!important;width:42px!important;height:42px!important;font-size:0!important}
+.tesph-sf-reference-box svg{display:block!important;width:35px!important;height:35px!important;stroke:#c9820d!important;fill:none!important}
+.tesph-sf-reference-check{width:21px!important;height:21px!important;background:#35a34a!important}
+.tesph-sf-reference-check svg{display:block!important;width:15px!important;height:15px!important;stroke:white!important;stroke-width:3!important;fill:none!important}
+@media(max-width:1000px){.tesph-sf-reference-explainer{grid-template-columns:1fr!important}.tesph-sf-reference-included{border-left:0!important;border-top:1px solid #d7bba3!important;padding:12px 0 0!important}}
+@media(max-width:640px){.tesph-sf-reference-features{grid-template-columns:1fr!important}.tesph-sf-reference-period{padding:13px!important;gap:9px!important}.tesph-sf-reference-explainer{padding:12px!important}}
+
+/* V3: guaranteed visible reference-style outline icons, scoped to forecast overview. */
+ .tesph-sf-options-header{grid-template-columns:32px minmax(0,1fr)!important;align-items:center!important}
+.tesph-sf-options-icon{grid-row:1/3!important;align-self:center!important;margin-top:0!important}
+ .tesph-sf-options-icon,.tesph-sf-reference-period-icon,.tesph-sf-reference-explainer h3 span,.tesph-sf-reference-feature>span,.tesph-sf-reference-box,.tesph-sf-reference-check{position:relative!important}
+ .tesph-sf-options-icon svg,.tesph-sf-reference-period-icon svg,.tesph-sf-reference-explainer h3 span svg,.tesph-sf-reference-feature>span svg,.tesph-sf-reference-box svg,.tesph-sf-reference-check svg{display:none!important}
+.tesph-sf-options-icon::after{content:""!important;display:block!important;flex:none!important;width:22px!important;height:22px!important;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23c9810b%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%225%22%20width%3D%2218%22%20height%3D%2216%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M7%203v4M17%203v4M3%2010h18%22%2F%3E%3C%2Fsvg%3E")!important;background-position:center!important;background-repeat:no-repeat!important;background-size:contain!important;opacity:1!important;visibility:visible!important}
+.tesph-sf-reference-period-icon::after{content:""!important;display:block!important;flex:none!important;width:36px!important;height:36px!important;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23c9810b%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%225%22%20width%3D%2218%22%20height%3D%2216%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M7%203v4M17%203v4M3%2010h18%22%2F%3E%3C%2Fsvg%3E")!important;background-position:center!important;background-repeat:no-repeat!important;background-size:contain!important;opacity:1!important;visibility:visible!important}
+.tesph-sf-reference-what h3 span::after{content:""!important;display:block!important;flex:none!important;width:25px!important;height:25px!important;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23c9810b%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M2%2012s3.6-7%2010-7%2010%207%2010%207-3.6%207-10%207S2%2012%202%2012Z%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%223%22%2F%3E%3C%2Fsvg%3E")!important;background-position:center!important;background-repeat:no-repeat!important;background-size:contain!important;opacity:1!important;visibility:visible!important}
+.tesph-sf-reference-included h3 span::after{content:""!important;display:block!important;flex:none!important;width:25px!important;height:25px!important;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23c9810b%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m12%202%209%205-9%205-9-5%209-5ZM3%207v10l9%205%209-5V7M12%2012v10%22%2F%3E%3C%2Fsvg%3E")!important;background-position:center!important;background-repeat:no-repeat!important;background-size:contain!important;opacity:1!important;visibility:visible!important}
+.tesph-sf-reference-feature:nth-child(1)>span::after{content:""!important;display:block!important;flex:none!important;width:33px!important;height:33px!important;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23c9810b%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2017%209%2011l4%204%208-9M15%206h6v6%22%2F%3E%3C%2Fsvg%3E")!important;background-position:center!important;background-repeat:no-repeat!important;background-size:contain!important;opacity:1!important;visibility:visible!important}
+.tesph-sf-reference-feature:nth-child(2)>span::after{content:""!important;display:block!important;flex:none!important;width:33px!important;height:33px!important;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23c9810b%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m8%203%205%203-5%203-5-3%205-3ZM3%206v6l5%203%205-3V6M8%209v6M16%209l5%203-5%203-5-3%205-3ZM11%2012v6l5%203%205-3v-6M16%2015v6%22%2F%3E%3C%2Fsvg%3E")!important;background-position:center!important;background-repeat:no-repeat!important;background-size:contain!important;opacity:1!important;visibility:visible!important}
+.tesph-sf-reference-feature:nth-child(3)>span::after{content:""!important;display:block!important;flex:none!important;width:33px!important;height:33px!important;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23c9810b%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m5%2010%204-7m10%207-4-7M3%2010h18l-2%2011H5L3%2010ZM9%2014v4m6-4v4%22%2F%3E%3C%2Fsvg%3E")!important;background-position:center!important;background-repeat:no-repeat!important;background-size:contain!important;opacity:1!important;visibility:visible!important}
+.tesph-sf-reference-box::after{content:""!important;display:block!important;flex:none!important;width:36px!important;height:36px!important;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23c9810b%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m12%202%209%205-9%205-9-5%209-5ZM3%207v10l9%205%209-5V7M12%2012v10%22%2F%3E%3C%2Fsvg%3E")!important;background-position:center!important;background-repeat:no-repeat!important;background-size:contain!important;opacity:1!important;visibility:visible!important}
+.tesph-sf-reference-check::after{content:""!important;display:block!important;flex:none!important;width:16px!important;height:16px!important;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m5%2012%204%204L19%206%22%2F%3E%3C%2Fsvg%3E")!important;background-position:center!important;background-repeat:no-repeat!important;background-size:contain!important;opacity:1!important;visibility:visible!important}
+@media(max-width:640px){.tesph-sf-reference-included{border-left:0!important;border-top:1px solid #d7bba3!important;padding:12px 0 0!important}}
+        /* V4: single calendar glyph; prevent the older ::before fallback from duplicating it. */
+.tesph-sf-options-icon::before{content:none!important;display:none!important;background-image:none!important}
+.tesph-sf-options-icon::after{width:24px!important;height:24px!important}
+.tesph-sf-options-header{grid-template-columns:34px minmax(0,1fr)!important;column-gap:12px!important;align-items:center!important}
+.tesph-sf-options-icon{display:flex!important;align-items:center!important;justify-content:center!important;grid-row:1/3!important;align-self:center!important}
+/* Soft cream-to-honey gradients echoing the Forecast Period banner. */
+.tesph-sf-reference-feature{background:linear-gradient(110deg,#fffaf3 0%,#fff7eb 55%,#ffefd5 100%)!important;border:1px solid rgba(225,186,126,.20)!important}
+.tesph-sf-reference-included-card{background:linear-gradient(110deg,#fffaf3 0%,#fff7eb 55%,#ffefd5 100%)!important;border:1px solid rgba(225,186,126,.20)!important}
+/* V6: Compact the large gap above the Sales Forecast heading only. */
+section[data-testid="stMain"] .block-container:has(.tesph-sf-hero),
+[data-testid="stMainBlockContainer"]:has(.tesph-sf-hero) {
+    padding-top: 0 !important;
+}
+/* The page shell can reserve vertical space before the first content block.
+   Pull the hero and following content up together, without changing other pages. */
+.tesph-sf-root:has(> .tesph-sf-hero) {
+    margin-top: -6rem !important;
+}
+@media (max-width: 768px) {
+    .tesph-sf-root:has(> .tesph-sf-hero) {
+        margin-top: -1rem !important;
+    }
+}
+</style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+# ==============================================================================
+# CHART RENDERING COMPONENTS (SECTION D)
+# ==============================================================================
+def _render_daily_demand_chart(
+    daily_df: pd.DataFrame,
+    results: dict[str, object],
+    selected_category: str,
+    past_sales_df: pd.DataFrame | None = None,
+) -> bool:
+    """
+    Render the gold area + line chart for Expected Demand for the Next 7 Days
+    using real SKU/category daily forecast data.
+    """
+    if daily_df.empty:
+        fallback_cat = ""  # Never substitute a different category for the selected SKU chart.
+        if not fallback_cat:
+            return False
+        methods = available_methods(results, fallback_cat)
+        method = st.session_state.get(METHOD_KEY, methods[0] if methods else "Moving Average")
+        cat_data = _chart_data(results, fallback_cat, method)
+        if cat_data.empty:
+            return False
+
+        chart_spec = {
+            "mark": {"type": "line", "point": True, "strokeWidth": 2.6},
+            "encoding": {
+                "x": {
+                    "field": "Time",
+                    "type": "temporal",
+                    "title": None,
+                    "axis": {"format": "%b %d", "labelColor": "#64748B", "grid": False},
+                },
+                "y": {
+                    "field": "Demand",
+                    "type": "quantitative",
+                    "title": None,
+                    "axis": {"grid": True, "gridColor": "#F1ECE1", "labelColor": "#64748B", "format": ",.0f"},
+                },
+                "color": {
+                    "field": "Series",
+                    "type": "nominal",
+                    "scale": {
+                        "domain": ["Historical / Actual", f"Forecast ({method})"],
+                        "range": ["#E8C266", "#D48E0C"],
+                    },
+                    "legend": None,
+                },
+                "strokeDash": {
+                    "field": "Series",
+                    "type": "nominal",
+                    "scale": {
+                        "domain": ["Historical / Actual", f"Forecast ({method})"],
+                        "range": [[5, 4], [1, 0]],
+                    },
+                    "legend": None,
+                },
+                "tooltip": [
+                    {"field": "Time", "type": "temporal", "title": "Date", "format": "%b %d, %Y"},
+                    {"field": "Series", "type": "nominal"},
+                    {"field": "Demand", "type": "quantitative", "title": "Units", "format": ",.2f"},
+                ],
+            },
+            "height": 255,
+            "background": "transparent",
+            "config": {"view": {"stroke": None}},
+        }
+        st.vega_lite_chart(cat_data, chart_spec, width="stretch")
+        return True
+
+    chart_spec = {
+        "layer": [
+            {
+                "mark": {
+                    "type": "area",
+                    "line": {"color": "#D48E0C", "strokeWidth": 2.8},
+                    "color": {
+                        "x1": 1,
+                        "y1": 1,
+                        "x2": 1,
+                        "y2": 0,
+                        "gradient": "linear",
+                        "stops": [
+                            {"offset": 0, "color": "rgba(244, 196, 78, 0.04)"},
+                            {"offset": 1, "color": "rgba(232, 172, 30, 0.28)"},
+                        ],
+                    },
+                },
+                "encoding": {
+                    "x": {
+                        "field": "DateLabel",
+                        "type": "ordinal",
+                        "sort": list(daily_df["DateLabel"]),
+                        "title": None,
+                        "axis": {
+                            "labelAngle": 0,
+                            "labelColor": "#475569",
+                            "labelFontSize": 11,
+                            "labelFontWeight": 600,
+                            "ticks": False,
+                            "domainColor": "#E2E8F0",
+                            "grid": False,
+                        },
+                    },
+                    "y": {
+                        "field": "Demand",
+                        "type": "quantitative",
+                        "title": None,
+                        "scale": {"zero": True},
+                        "axis": {
+                            "grid": True,
+                            "gridColor": "#F1ECE1",
+                            "labelColor": "#475569",
+                            "labelFontSize": 11,
+                            "format": ",.0f",
+                            "tickMinStep": 1,
+                            "domain": False,
+                            "ticks": False,
+                        },
+                    },
+                    "tooltip": [
+                        {"field": "DateLabel", "type": "ordinal", "title": "Date"},
+                        {"field": "DayName", "type": "ordinal", "title": "Day"},
+                        {
+                            "field": "Demand",
+                            "type": "quantitative",
+                            "title": "Expected Demand (Units)",
+                            "format": ",.2f",
+                        },
+                    ],
+                },
+            },
+            {
+                "mark": {
+                    "type": "point",
+                    "filled": True,
+                    "size": 72,
+                    "color": "#D48E0C",
+                    "stroke": "#FFFFFF",
+                    "strokeWidth": 1.5,
+                },
+                "encoding": {
+                    "x": {
+                        "field": "DateLabel",
+                        "type": "ordinal",
+                        "sort": list(daily_df["DateLabel"]),
+                    },
+                    "y": {"field": "Demand", "type": "quantitative"},
+                    "tooltip": [
+                        {"field": "DateLabel", "type": "ordinal", "title": "Date"},
+                        {
+                            "field": "Demand",
+                            "type": "quantitative",
+                            "title": "Expected Demand (Units)",
+                            "format": ",.2f",
+                        },
+                    ],
+                },
+            },
+        ],
+        "height": 255,
+        "padding": {"top": 10, "left": 4, "right": 10, "bottom": 4},
+        "background": "transparent",
+        "config": {"view": {"stroke": None}},
+    }
+    # Overlay genuine preceding-period sales only when matching records exist.
+    # Both lines share seven display positions, but tooltip dates remain distinct.
+    if isinstance(past_sales_df, pd.DataFrame) and not past_sales_df.empty:
+        chart_data = daily_df.merge(past_sales_df, on=["DateLabel", "DayName"], how="left")
+        chart_spec["layer"].append({
+            "mark": {"type": "line", "color": "#F4CB72", "strokeWidth": 2.2,
+                     "strokeDash": [7, 5], "point": {"filled": True, "size": 58}},
+            "encoding": {
+                "x": {"field": "DateLabel", "type": "ordinal", "sort": list(daily_df["DateLabel"])},
+                "y": {"field": "PastSales", "type": "quantitative"},
+                "tooltip": [
+                    {"field": "PastSalesDate", "type": "nominal", "title": "Actual sales date"},
+                    {"field": "PastSales", "type": "quantitative", "title": "Past Sales (Units)", "format": ",.2f"},
+                ],
+            },
+        })
+        st.vega_lite_chart(chart_data, chart_spec, width="stretch")
+    else:
+        st.vega_lite_chart(daily_df, chart_spec, width="stretch")
+    return True
+
+
+def _render_category_donut(
+    cat_breakdown: pd.DataFrame,
+    total_units: float,
+) -> None:
+    """
+    Render the gold-toned donut chart with center total units and right-hand
+    percentage breakdown matching the reference screenshot.
+    """
+    if cat_breakdown.empty or total_units <= 0:
+        st.info("Category demand breakdown is unavailable for the active selection.")
+        return
+
+    gold_palette = ["#D48E0C", "#F4C44E", "#F9E29C", "#B87404", "#E5AA2B"]
+    df_plot = cat_breakdown.copy().reset_index(drop=True)
+    df_plot["Color"] = [gold_palette[i % len(gold_palette)] for i in range(len(df_plot))]
+
+    donut_col, legend_col = st.columns([1.08, 1.0], gap="small")
+
+    with donut_col:
+        formatted_total = f"{total_units:,.0f}" if total_units >= 10 else f"{total_units:,.2f}"
+        donut_spec = {
+            "layer": [
+                {
+                    "mark": {
+                        "type": "arc",
+                        "innerRadius": 54,
+                        "outerRadius": 84,
+                        "stroke": "#FFFFFF",
+                        "strokeWidth": 2.5,
+                    },
+                    "encoding": {
+                        "theta": {"field": "Units", "type": "quantitative", "stack": True},
+                        "color": {
+                            "field": "Category",
+                            "type": "nominal",
+                            "scale": {
+                                "domain": list(df_plot["Category"]),
+                                "range": list(df_plot["Color"]),
+                            },
+                            "legend": None,
+                        },
+                        "order": {"field": "Units", "type": "quantitative", "sort": "descending"},
+                        "tooltip": [
+                            {"field": "Category", "type": "nominal"},
+                            {"field": "Units", "type": "quantitative", "title": "Units", "format": ",.2f"},
+                            {"field": "SharePct", "type": "quantitative", "title": "Share (%)", "format": ".1f"},
+                        ],
+                    },
+                },
+                {
+                    "mark": {
+                        "type": "text",
+                        "align": "center",
+                        "baseline": "middle",
+                        "dy": -7,
+                        "fontSize": 18,
+                        "fontWeight": 800,
+                        "color": "#162033",
+                    },
+                    "encoding": {"text": {"value": formatted_total}},
+                },
+                {
+                    "mark": {
+                        "type": "text",
+                        "align": "center",
+                        "baseline": "middle",
+                        "dy": 12,
+                        "fontSize": 12,
+                        "fontWeight": 600,
+                        "color": "#475569",
+                    },
+                    "encoding": {"text": {"value": "Units"}},
+                },
+            ],
+            "height": 225,
+            "padding": {"top": 4, "left": 0, "right": 0, "bottom": 4},
+            "background": "transparent",
+            "config": {"view": {"stroke": None}},
+        }
+        st.vega_lite_chart(df_plot, donut_spec, width="stretch")
+
+    with legend_col:
+        rows_html = ['<div class="tesph-sf-donut-legend">']
+        for _, r in df_plot.iterrows():
+            c_name = escape(str(r["Category"]))
+            c_pct = f"{float(r['SharePct']):.1f}%"
+            c_hex = str(r["Color"])
+            rows_html.append(
+                f'<div class="tesph-sf-donut-row">'
+                f'  <span class="tesph-sf-donut-name" title="{c_name}">'
+                f'    <span class="tesph-sf-legend-dot" style="background:{c_hex};"></span>'
+                f'    <span>{c_name}</span>'
+                f'  </span>'
+                f'  <span class="tesph-sf-donut-pct">{c_pct}</span>'
+                f'</div>'
+            )
+        rows_html.append("</div>")
+        st.html("".join(rows_html))
+
+
+# ==============================================================================
+# PAGE INITIALIZATION & SHELL INTEGRATION (PRESERVED)
+# ==============================================================================
 guard_protected_page()
-render_page_shell("Demand Forecast", "Analyze · Predictive")
+render_page_shell(
+    "Sales Forecast",
+    "Business Insights",
+)
 _inject_forecast_styles()
 
-if get_data_status() is not DataStatus.DATA_READY:
+# ==============================================================================
+# DATA AVAILABILITY & FORECAST GENERATION CHECKS (PRESERVED)
+# ==============================================================================
+data_ready = get_data_status() is DataStatus.DATA_READY
+if data_ready and not has_valid_forecast_for_active_dataset():
+    with st.spinner("Preparing demand forecast..."):
+        ensure_derived_outputs_for_active_dataset()
+forecast_valid = data_ready and has_valid_forecast_for_active_dataset()
+forecast_results = get_forecast_results() if forecast_valid else {}
+eligible_cats = available_categories(forecast_results) if isinstance(forecast_results, dict) else []
+
+# SECTION A — SALES FORECAST HEADER
+# ==============================================================================
+st.html(
+    f"""
+    <div class="tesph-sf-root">
+      <div class="tesph-sf-hero">
+        <div class="tesph-sf-hero-icon" aria-hidden="true">
+          {icon_svg("trending_up", size=28, color="#FFFFFF")}
+        </div>
+        <div class="tesph-sf-hero-text">
+          <h1 class="tesph-sf-hero-title">{coverage_title("Sales Forecast", "This page focuses on products from the 3 categories included in your sales forecast.", eligible_cats)}</h1>
+          <p class="tesph-sf-hero-sub">
+            See your expected product demand and sales so you can plan your inventory and purchases ahead.
+          </p>
+        </div>
+      </div>
+    </div>
+    """,
+)
+
+if not data_ready:
     empty_state(
         "Demand forecast unavailable",
         "Prepare and validate transaction data before generating demand forecasts.",
     )
     st.stop()
 
-if not has_valid_forecast_for_active_dataset():
-    with st.spinner("Preparing demand forecast..."):
-        ensure_derived_outputs_for_active_dataset()
-
-if not has_valid_forecast_for_active_dataset():
-    error_message = get_forecast_error_message()
-    if error_message:
-        info_message(f"Forecast unavailable: {error_message}")
-    else:
-        empty_state(
-            "Forecasting unavailable",
-            "Demand forecast results could not be prepared for the active dataset.",
-        )
-    st.stop()
-
-forecast_results = get_forecast_results()
 if not isinstance(forecast_results, dict) or not forecast_results:
     error_message = get_forecast_error_message()
     if error_message:
@@ -518,72 +1654,509 @@ if not isinstance(forecast_results, dict) or not forecast_results:
         )
     st.stop()
 
-categories = _available_categories(forecast_results)
-if categories:
-    title_column, category_column = st.columns((1, .32), gap="large", vertical_alignment="top")
-    with title_column:
-        st.markdown(
-            '<h2 class="section-title">Demand Forecast</h2>',
-            unsafe_allow_html=True,
-        )
-    with category_column:
-        selected_category = _choose_category(categories)
-    st.markdown(
-        '<p class="section-description">Review historical demand and forecasted demand for eligible product categories.</p>',
-        unsafe_allow_html=True,
-    )
-    st.caption(
-        "Forecast values shown here reflect the April 2026 planning window. Current-stock data is a separate September 2026 inventory snapshot and is not the same period."
-    )
+# ==============================================================================
+# PREPARE BASELINE SKU FORECAST TABLE & METADATA FROM BACKEND
+# ==============================================================================
+raw_sku_tbl = pd.DataFrame()
+horizon: tuple[datetime, datetime] | None = None
 
-    methods = _available_methods(forecast_results, selected_category)
-    if methods:
-        with st.container(border=True):
-            title_column, method_column = st.columns((1, 1.3), gap="small", vertical_alignment="top")
-            with title_column:
-                st.markdown(
-                    f'<h5 class="forecast-card-title">Demand Forecast &mdash; {selected_category}</h5>'
-                    '<p class="forecast-card-copy">Historical / actual vs forecasted demand (units)</p>',
-                    unsafe_allow_html=True,
-                )
-            with method_column:
-                selected_method = _choose_method(methods)
-            st.markdown(
-                '<div class="forecast-card-divider"></div>',
-                unsafe_allow_html=True,
-            )
-            if not _render_forecast_chart(forecast_results, selected_category, selected_method):
-                info_message("Forecast chart data is unavailable for the selected category and method.")
-else:
-    st.markdown(
-        '<h2 class="section-title">Demand Forecast</h2>',
-        unsafe_allow_html=True,
+if sku_forecast_table is not None:
+    try:
+        candidate_tbl = sku_forecast_table(forecast_results)
+        if isinstance(candidate_tbl, pd.DataFrame):
+            raw_sku_tbl = candidate_tbl.copy()
+    except Exception:
+        raw_sku_tbl = pd.DataFrame()
+
+if sku_forecast_horizon is not None and not raw_sku_tbl.empty:
+    try:
+        horizon = sku_forecast_horizon(forecast_results, raw_sku_tbl)
+    except Exception:
+        horizon = None
+
+tx_data = get_prepared_transactions()
+sku_to_cat, prod_to_cat, sku_to_price, prod_to_price = _build_sku_category_and_price_maps(
+    forecast_results,
+    tx_data if isinstance(tx_data, pd.DataFrame) else None,
+)
+sku_to_price = historical_sku_prices(forecast_results, tx_data) if isinstance(tx_data, pd.DataFrame) else {}
+sku_rel_map = _build_sku_reliability_map(forecast_results)
+
+if not raw_sku_tbl.empty:
+    if "Category" not in raw_sku_tbl.columns:
+        resolved_cats = []
+        for _, row in raw_sku_tbl.iterrows():
+            s_val = str(row.get("SKU", "")).strip()
+            p_val = str(row.get("Product", "")).strip()
+            cat_val = sku_to_cat.get(s_val) or prod_to_cat.get(p_val) or "Uncategorized"
+            resolved_cats.append(cat_val)
+        raw_sku_tbl["Category"] = resolved_cats
+    else:
+        raw_sku_tbl["Category"] = raw_sku_tbl["Category"].fillna("Uncategorized").astype(str)
+
+    demand_col = next(
+        (c for c in ("7-Day Projected Units", "Total Projected Units") if c in raw_sku_tbl.columns),
+        None,
     )
-    st.markdown(
-        '<p class="section-description">Review historical demand and forecasted demand for eligible product categories.</p>',
-        unsafe_allow_html=True,
+    if demand_col:
+        raw_sku_tbl["_DemandUnits"] = pd.to_numeric(raw_sku_tbl[demand_col], errors="coerce")
+    else:
+        raw_sku_tbl["_DemandUnits"] = pd.NA
+
+    expected_sales_vals: list[float | None] = []
+    reliability_vals: list[float | None] = []
+
+    for _, row in raw_sku_tbl.iterrows():
+        s_val = str(row.get("SKU", "")).strip()
+        p_val = str(row.get("Product", "")).strip()
+        units = float(row["_DemandUnits"]) if pd.notna(row["_DemandUnits"]) else None
+
+        unit_price = sku_to_price.get(s_val)
+        if units is not None and unit_price is not None and unit_price >= 0:
+            expected_sales_vals.append(units * unit_price)
+        else:
+            expected_sales_vals.append(None)
+
+        rel_val = sku_rel_map.get(s_val)
+        reliability_vals.append(rel_val)
+
+    raw_sku_tbl["_ExpectedSales"] = expected_sales_vals
+    raw_sku_tbl["_ReliabilityPct"] = reliability_vals
+
+selection_status = _frame(forecast_results.get("selection_status"))
+cutoffs = selection_status.get("History Coverage End", pd.Series(dtype=object)).dropna().unique()
+forecast_cutoff = saved_date(cutoffs[0]) if len(cutoffs) == 1 else None
+if horizon:
+    coverage_basis = selection_status.get("Training Calendar Coverage", pd.Series(dtype=object)).dropna().unique()
+    if len(coverage_basis) != 1 or coverage_basis[0] != "Confirmed periods supplied":
+        st.warning("Source calendar continuity is assumed, not independently confirmed. Missing transaction dates are zero-filled for these conditional estimates; an absent export or incomplete date range does not establish zero actual demand.")
+    else:
+        st.caption("A confirmed-period calendar was supplied for forecast training; this does not independently certify the source records.")
+    st.caption(f"Training cutoff: {forecast_cutoff or 'Unavailable'} · Forecast dates: {horizon[0]:%Y-%m-%d} to {horizon[1]:%Y-%m-%d}")
+    if pd.Timestamp(horizon[1]).normalize() < pd.Timestamp.today().normalize():
+        st.warning("Historical forecast only. No actual sales for this future-of-training period are inferred, and the forecast is not current demand.")
+    if not raw_sku_tbl.empty and raw_sku_tbl["_DemandUnits"].notna().all() and raw_sku_tbl["_DemandUnits"].eq(0).all():
+        st.info("All saved SKU forecasts are zero for this dated horizon. This is not proof of no future demand. Zero-demand validation periods can yield perfect error scores without demonstrating performance when sales occur. Review the source coverage and recent sales history.")
+
+
+@st.fragment
+def _render_forecast_interactions():
+    from utils.auth import is_authenticated
+    if not is_authenticated():
+        st.rerun(scope="app")
+
+    period_bounds = (horizon[0].date(), horizon[1].date()) if horizon else None
+    period_field = ("Forecast dates", "range", period_bounds, period_bounds) if period_bounds else ("Forecast dates", "select", "Unavailable", ("Unavailable",))
+    cutoff, selected_category, search_query, selected_period = filter_panel("sf", [
+        ("Historical cutoff date", "date", forecast_cutoff, ()),
+        ("Category", "select", ALL_CATEGORIES_LABEL, (ALL_CATEGORIES_LABEL, *eligible_cats)),
+        ("Product / SKU search", "search", "", ()),
+        period_field,
+    ])
+    if not eligible_cats:
+        st.info("The approved forecast categories are unavailable for this dataset.")
+        return
+    if not supports_date(cutoff, forecast_cutoff, "historical cutoff date"):
+        return
+    if raw_sku_tbl.empty or horizon is None:
+        st.info("No complete, valid seven-day saved SKU forecast is available. Check eligibility or regenerate using validated inputs.")
+        return
+    scoped_sku_tbl = display_rows(raw_sku_tbl, "Category", eligible_cats)
+    filtered_sku_tbl = display_rows(scoped_sku_tbl, "Category", eligible_cats, selected_category, search_query)
+    filtered_sku_tbl = exact_product_filter("sf", filtered_sku_tbl)
+    if filtered_sku_tbl.empty:
+        st.info("No saved product forecasts match the selected filters.")
+        return
+
+    display_horizon = tuple(pd.Timestamp(day) for day in selected_period)
+    period_units = forecast_period_units(forecast_results, filtered_sku_tbl, *display_horizon)
+    filtered_sku_tbl["_DemandUnits"] = filtered_sku_tbl["SKU"].map(period_units)
+    filtered_sku_tbl["_ExpectedSales"] = filtered_sku_tbl["_DemandUnits"] * filtered_sku_tbl["SKU"].astype(str).map(sku_to_price)
+    if filtered_sku_tbl["_DemandUnits"].isna().any():
+        st.info("Selected forecast dates have incomplete saved demand values.")
+        return
+    st.caption("Forecast date filters display saved daily predictions only. Inventory recommendations retain the complete approved seven-day forecast.")
+    st.html(f"""
+    <section class="tesph-sf-reference-explainer" aria-label="Forecast overview">
+      <div class="tesph-sf-reference-what">
+        <h3><span>{icon_svg('eye', size=24, color='#C9820D')}</span>What You’ll See</h3>
+        <div class="tesph-sf-reference-features">
+          <div class="tesph-sf-reference-feature"><span>{icon_svg('trending_up', size=31, color='#D48A0B')}</span><div><strong>Predicted Demand</strong><p>Estimated number of items customers may buy.</p></div></div>
+          <div class="tesph-sf-reference-feature"><span>{icon_svg('package', size=31, color='#D48A0B')}</span><div><strong>Expected Sales</strong><p>Projected total sales for each product.</p></div></div>
+          <div class="tesph-sf-reference-feature"><span>{icon_svg('shopping_cart', size=31, color='#D48A0B')}</span><div><strong>Inventory Guide</strong><p>Helps you decide what and how much to stock.</p></div></div>
+        </div>
+      </div>
+      <div class="tesph-sf-reference-included">
+        <h3><span>{icon_svg('package', size=24, color='#C9820D')}</span>What’s Included?</h3>
+        <div class="tesph-sf-reference-included-card"><span class="tesph-sf-reference-box">{icon_svg("package", size=36, color="#C9820D")}</span><div><strong>{len(filtered_sku_tbl):,} Products</strong><p>Products that meet the requirements for a reliable forecast.</p></div><span class="tesph-sf-reference-check">{icon_svg("check", size=16, color="#FFFFFF")}</span></div>
+      </div>
+    </section>
+    """)
+    filtered_sku_tbl["_DemandUnits"] = pd.to_numeric(
+        filtered_sku_tbl["_DemandUnits"], errors="coerce"
     )
-    best_methods_check = forecast_results.get("best_methods") if isinstance(forecast_results, dict) else None
-    if isinstance(best_methods_check, pd.DataFrame) and not best_methods_check.empty:
-        info_message(
-            "Category-level monthly chart selection requires at least 24 complete months of historical transaction data. "
-            f"However, SKU-level daily demand forecasts are active and validated for {len(best_methods_check):,} eligible SKUs below."
+    filtered_sku_tbl = filtered_sku_tbl.sort_values(
+        "_DemandUnits", ascending=False, kind="stable"
+    ).reset_index(drop=True)
+
+    forecast_available = not filtered_sku_tbl.empty
+    total_forecast_units = float(filtered_sku_tbl["_DemandUnits"].sum()) if forecast_available else 0.0
+
+    if forecast_available:
+        units_display = (
+            f"{total_forecast_units:,.0f} units"
+            if total_forecast_units >= 10
+            else f"{total_forecast_units:,.2f} units"
+        )
+        units_sub_html = (
+            '<span class="tesph-sf-badge-good">Saved predictions for selected dates</span>'
+            if total_forecast_units > 0
+            else '<span class="tesph-sf-badge-warn">0 projected units in the selected forecast dates</span>'
         )
     else:
-        info_message("No eligible category or SKU forecast series are available for the active dataset.")
+        units_display = "Unavailable"
+        units_sub_html = "<span>No matching forecast records</span>"
 
-# Executive Accuracy Summary
-best_methods = forecast_results.get("best_methods") if isinstance(forecast_results, dict) else None
-if isinstance(best_methods, pd.DataFrame) and not best_methods.empty and "Method" in best_methods.columns:
-    primary_method = best_methods["Method"].mode()[0] if not best_methods["Method"].empty else "Moving Average"
-    sku_count = len(best_methods)
-    st.markdown('<div style="height: 0.5rem;"></div>', unsafe_allow_html=True)
+    if forecast_available and filtered_sku_tbl["_ExpectedSales"].notna().all():
+        total_sales_php = float(filtered_sku_tbl["_ExpectedSales"].dropna().sum())
+        sales_display = f"₱{total_sales_php:,.2f}"
+        sales_sub_html = '<span class="tesph-sf-badge-good">Based on qualifying-sales revenue per unit</span>'
+    else:
+        sales_display = "Unavailable"
+        sales_sub_html = "<span>Historical unit price unavailable</span>"
+
+    if forecast_available and total_forecast_units > 0:
+        top_row = filtered_sku_tbl.iloc[0]
+        top_prod_full = str(top_row.get("Product") or top_row.get("SKU") or "Unnamed SKU")
+        top_prod_units = float(top_row["_DemandUnits"])
+        top_prod_units_str = (
+            f"{top_prod_units:,.0f} units"
+            if top_prod_units >= 10
+            else f"{top_prod_units:,.2f} units"
+        )
+        top_prod_html = (
+            f'<div class="tesph-sf-kpi-value-product" title="{escape(top_prod_full)}">'
+            f'{escape(top_prod_full)}</div>'
+            f'<div class="tesph-sf-kpi-value" style="font-size:1.35rem;">{escape(top_prod_units_str)}</div>'
+        )
+    elif forecast_available:
+        top_prod_html = (
+            '<div class="tesph-sf-kpi-value">No Demand</div>'
+            '<div class="tesph-sf-kpi-sub">0 units projected in horizon</div>'
+        )
+    else:
+        top_prod_html = (
+            '<div class="tesph-sf-kpi-value">Unavailable</div>'
+            '<div class="tesph-sf-kpi-sub">Pending forecast evaluation</div>'
+        )
+
+    val_metrics = _without_seasonal(_frame(forecast_results.get("validation_metrics")))
+    val_detail = _without_seasonal(_frame(forecast_results.get("validation_detail")))
+    has_positive_validation_demand = (
+        not val_detail.empty
+        and "Actual" in val_detail.columns
+        and pd.to_numeric(val_detail["Actual"], errors="coerce").gt(0).any()
+    )
+
+    reliability_display = "Unavailable"
+    reliability_sub_html = "<span>No sales in the test period, so forecast reliability cannot be measured.</span>"
+    rel_values = pd.to_numeric(filtered_sku_tbl.get("_ReliabilityPct", pd.Series(dtype=float)), errors="coerce").dropna()
+    if not rel_values.empty:
+        reliability_display = f"{rel_values.mean():.0f}%"
+        reliability_sub_html = f"<span>Selected-model MAPE score; {len(rel_values)}/{len(filtered_sku_tbl)} displayed SKUs. Not a probability.</span>"
+
+    # ==============================================================================
+    # SECTION C — FOUR FORECAST SUMMARY CARDS
+    # ==============================================================================
+    st.html(
+        f"""
+        <div class="tesph-sf-root">
+          <div class="tesph-sf-kpi-grid">
+            <div class="tesph-sf-kpi-card">
+              <div class="tesph-sf-kpi-icon-circle" aria-hidden="true">
+                {icon_svg("shopping_cart", size=20, color="#D48E0C")}
+              </div>
+              <div class="tesph-sf-kpi-body">
+                <div class="tesph-sf-kpi-label">Expected Demand</div>
+                <div class="tesph-sf-kpi-value">{escape(units_display)}</div>
+                <div class="tesph-sf-kpi-sub">{units_sub_html}</div>
+              </div>
+            </div>
+
+            <div class="tesph-sf-kpi-card">
+              <div class="tesph-sf-kpi-icon-circle" aria-hidden="true">
+                {icon_svg("wallet", size=20, color="#D48E0C")}
+              </div>
+              <div class="tesph-sf-kpi-body">
+                <div class="tesph-sf-kpi-label">Expected Sales</div>
+                <div class="tesph-sf-kpi-value">{escape(sales_display)}</div>
+                <div class="tesph-sf-kpi-sub">{sales_sub_html}</div>
+              </div>
+            </div>
+
+            <div class="tesph-sf-kpi-card">
+              <div class="tesph-sf-kpi-icon-circle" aria-hidden="true">
+                {icon_svg("package", size=20, color="#D48E0C")}
+              </div>
+              <div class="tesph-sf-kpi-body">
+                <div class="tesph-sf-kpi-label">Most In-Demand Product</div>
+                {top_prod_html}
+              </div>
+            </div>
+
+            <div class="tesph-sf-kpi-card">
+              <div class="tesph-sf-kpi-icon-circle" aria-hidden="true">
+                {icon_svg("target", size=20, color="#D48E0C")}
+              </div>
+              <div class="tesph-sf-kpi-body">
+                <div class="tesph-sf-kpi-label">Forecast Reliability</div>
+                <div class="tesph-sf-kpi-value">{escape(reliability_display)}</div>
+                <div class="tesph-sf-kpi-sub">{reliability_sub_html}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        """,
+    
+    )
+
+    # ==============================================================================
+    # SECTION D — FORECAST CHARTS (LEFT 62% AREA/LINE | RIGHT 38% DONUT)
+    # ==============================================================================
+    horizon_display = (
+        f"{display_horizon[0]:%b %d} – {display_horizon[1]:%b %d, %Y}"
+    )
+    chart_left_col, chart_right_col = st.columns([1.62, 1.0], gap="medium")
+
+    with chart_left_col:
+        with st.container(border=True):
+            daily_series_df = _extract_daily_sku_series(filtered_sku_tbl, display_horizon, forecast_results)
+            past_sales_df = _past_sales_comparison(daily_series_df, tx_data, filtered_sku_tbl) if display_horizon == horizon else pd.DataFrame()
+            past_sales_legend = (
+                '<span><span class="tesph-sf-legend-dot" style="background:#F4CB72;"></span>Past Sales (Previous 7 Days)</span>'
+                if not past_sales_df.empty else ''
+            )
+            st.html(
+                f"""
+                <div class="tesph-sf-chart-left-marker"></div>
+                <div class="tesph-sf-card-header-row">
+                  <div class="tesph-sf-card-title-group">
+                    <span class="tesph-sf-card-title-icon">{icon_svg("bar_chart", size=27, color="#D99612")}</span>
+                    <div>
+                      <h3 class="tesph-sf-card-title">Historical Forecast Demand ({horizon_display})</h3>
+                      <p class="tesph-sf-card-sub">See the estimated number of units to be sold each day across the historical horizon.</p>
+                    </div>
+                  </div>
+                  <div class="tesph-sf-inline-legend">
+                    <span><span class="tesph-sf-legend-dot" style="background:#D48E0C;"></span>Expected Demand</span>
+                    {past_sales_legend}
+                  </div>
+                </div>
+                """,
+            )
+
+            chart_rendered = _render_daily_demand_chart(
+                daily_series_df,
+                forecast_results,
+                selected_category,
+                past_sales_df,
+            )
+            if not chart_rendered:
+                info_message(
+                    "Daily forecast chart data is unavailable for the selected filters."
+                )
+
+    with chart_right_col:
+        with st.container(border=True):
+            st.html(
+                f"""
+                <div class="tesph-sf-chart-right-marker"></div>
+                <div class="tesph-sf-card-header-row">
+                  <div class="tesph-sf-card-title-group">
+                    <span class="tesph-sf-card-title-icon">{icon_svg("pie_chart", size=27, color="#D99612")}</span>
+                    <div>
+                      <h3 class="tesph-sf-card-title">Demand by Product Category</h3>
+                      <p class="tesph-sf-card-sub">Share of the expected demand for the selected period.</p>
+                    </div>
+                  </div>
+                </div>
+                """,
+            )
+
+            if not filtered_sku_tbl.empty and total_forecast_units > 0:
+                cat_grp = (
+                    filtered_sku_tbl.groupby("Category", as_index=False)["_DemandUnits"]
+                    .sum()
+                    .rename(columns={"_DemandUnits": "Units"})
+                    .sort_values("Units", ascending=False, kind="stable")
+                )
+                cat_grp["SharePct"] = (cat_grp["Units"] / total_forecast_units) * 100.0
+                _render_category_donut(cat_grp, total_forecast_units)
+            else:
+                st.info("No positive demand distribution available for the selected filters.")
+
+    # ==============================================================================
+    # SECTION E — PRODUCT FORECAST TABLE & EXPORT REPORT
+    # ==============================================================================
     with st.container(border=True):
-        st.markdown('<p class="forecast-card-title">Forecast Model Summary</p>', unsafe_allow_html=True)
-        c1, c2, c3 = st.columns(3)
-        c1.metric("Evaluated SKUs", f"{sku_count:,}")
-        c2.metric("Primary Algorithm", primary_method)
-        c3.metric("Model Confidence", "High (Holdout-Validated)")
+        st.markdown('<div class="tesph-sf-table-marker"></div>', unsafe_allow_html=True)
 
-with st.expander("Statistical Model Diagnostics (MAE, RMSE, MAPE, R² & Backtests)", expanded=False):
+        tbl_hdr_col, tbl_btn_col = st.columns([4.2, 1.0], gap="small", vertical_alignment="center")
+        with tbl_hdr_col:
+            # A single HTML block keeps the title, subtitle and icon together.
+            # Text-based icon is intentional: no SVG sanitizer or cross-block selector can hide it.
+            st.html("""
+            <div class="tesph-sf-product-heading">
+              <span class="tesph-sf-product-heading-icon" aria-hidden="true">☷</span>
+              <div class="tesph-sf-product-heading-copy">
+                <h3>Product Forecast</h3>
+                <p>Projected demand and sales for the selected saved forecast dates.</p>
+              </div>
+            </div>
+            """)
+
+        export_df = pd.DataFrame()
+        if not filtered_sku_tbl.empty:
+            export_rows = []
+            for idx, row in filtered_sku_tbl.iterrows():
+                rel_num = row["_ReliabilityPct"]
+                sales_num = row["_ExpectedSales"]
+                export_rows.append(
+                    {
+                        "Rank": idx + 1,
+                        "SKU": row.get("SKU", ""),
+                        "Product": row.get("Product", row.get("SKU", "")),
+                        "Category": row.get("Category", "Uncategorized"),
+                        "Forecast Start": display_horizon[0].date().isoformat(),
+                        "Forecast End": display_horizon[1].date().isoformat(),
+                        "Expected Demand (Units)": round(float(row["_DemandUnits"]), 2),
+                        "Expected Sales (PHP)": round(float(sales_num), 2) if pd.notna(sales_num) else None,
+                        "Reliability (%)": round(float(rel_num), 1) if pd.notna(rel_num) else None,
+                    }
+                )
+            export_df = pd.DataFrame(export_rows)
+
+        with tbl_btn_col:
+            if not export_df.empty:
+                csv_bytes = export_df.to_csv(index=False).encode("utf-8-sig")
+                st.download_button(
+                    label="⬇ Export Report",
+                    data=csv_bytes,
+                    file_name=f"tesph_sales_forecast_{datetime.now().strftime('%Y%m%d')}.csv",
+                    mime="text/csv",
+                    key="sf_export_btn",
+                    width="stretch",
+                 on_click="ignore")
+            else:
+                st.button(
+                    "⬇ Export Report",
+                    disabled=True,
+                    key="sf_export_btn",
+                    width="stretch",
+                )
+
+        if sku_forecast_table is None or sku_forecast_horizon is None:
+            info_message(
+                "The SKU forecast table helper is unavailable in this project version."
+            )
+        elif filtered_sku_tbl.empty:
+            info_message(
+                "No product forecasts match your current category or search filters."
+            )
+        else:
+            html_parts = [
+                '<div class="tesph-sf-table-wrap">',
+                '<table class="tesph-sf-table">',
+                "<thead><tr>",
+                '<th class="center">#</th>',
+                "<th>Product</th>",
+                "<th>Category</th>",
+                '<th class="num">Expected Demand (Units)</th>',
+                '<th class="num">Expected Sales</th>',
+                '<th class="center">Reliability</th>',
+                "</tr></thead>",
+                "<tbody>",
+            ]
+
+            pkg_svg = '<span class="tesph-sf-product-package-symbol" aria-hidden="true"></span>'
+
+            for idx, row in filtered_sku_tbl.iterrows():
+                rank_num = idx + 1
+                prod_name = escape(str(row.get("Product") or row.get("SKU") or "Unnamed Product"))
+                sku_code = escape(str(row.get("SKU", "")))
+                cat_name = escape(str(row.get("Category", "Uncategorized")))
+                units_val = float(row["_DemandUnits"])
+                units_fmt = f"{units_val:,.0f}" if units_val >= 10 else f"{units_val:,.2f}"
+
+                sales_val = row["_ExpectedSales"]
+                if pd.notna(sales_val):
+                    sales_fmt = f"₱{float(sales_val):,.2f}"
+                else:
+                    sales_fmt = "Unavailable"
+
+                rel_val = row["_ReliabilityPct"]
+                if pd.notna(rel_val):
+                    r_float = float(rel_val)
+                    if r_float >= 80.0:
+                        rel_badge = f'<span class="tesph-sf-rel-pill tesph-sf-rel-high">✓ {r_float:.0f}%</span>'
+                    elif r_float >= 60.0:
+                        rel_badge = f'<span class="tesph-sf-rel-pill tesph-sf-rel-med">• {r_float:.0f}%</span>'
+                    else:
+                        rel_badge = f'<span class="tesph-sf-rel-pill tesph-sf-rel-low">! {r_float:.0f}%</span>'
+                else:
+                    rel_badge = '<span class="tesph-sf-rel-pill tesph-sf-rel-na">N/A</span>'
+
+                sku_sub_html = f'<div class="tesph-sf-prod-sku">SKU: {sku_code}</div>' if sku_code and sku_code != prod_name else ""
+
+                html_parts.append(
+                    f"<tr>"
+                    f'  <td class="center tesph-sf-rank">{rank_num}</td>'
+                    f'  <td>'
+                    f'    <div class="tesph-sf-prod-cell">'
+                    f'      <div class="tesph-sf-prod-thumb" aria-hidden="true">{pkg_svg}</div>'
+                    f'      <div>'
+                    f'        <div class="tesph-sf-prod-name">{prod_name}</div>'
+                    f'        {sku_sub_html}'
+                    f'      </div>'
+                    f'    </div>'
+                    f'  </td>'
+                    f'  <td class="tesph-sf-cat-text">{cat_name}</td>'
+                    f'  <td class="num tesph-sf-num-strong">{units_fmt}</td>'
+                    f'  <td class="num tesph-sf-num-strong">{sales_fmt}</td>'
+                    f'  <td class="center">{rel_badge}</td>'
+                    f"</tr>"
+                )
+
+            html_parts.append("</tbody></table></div>")
+            st.html("".join(html_parts))
+
+
+    if filtered_sku_tbl["_DemandUnits"].eq(0).all():
+        st.caption("No sales are predicted for the selected period (no-demand result for this forecast window). This does not mean these products will never sell again.")
+
+
+_render_forecast_interactions()
+
+with st.popover("Forecast validation and eligibility", icon=":material/fact_check:"):
     render_forecast_accuracy(forecast_results)
+    eligibility_audit = _frame(forecast_results.get("eligibility"))
+    if not eligibility_audit.empty and "Eligible" in eligibility_audit:
+        status = st.selectbox("Forecast eligibility", ("All", "Eligible", "Excluded"), key="forecast_eligibility_filter")
+        eligible = eligibility_audit["Eligible"].eq(True).fillna(False)
+        visible_eligibility = eligibility_audit if status == "All" else eligibility_audit.loc[
+            eligible if status == "Eligible" else ~eligible
+        ]
+        st.caption("Excluded products are listed for review. Their rows do not contribute to the forecast.")
+        st.dataframe(visible_eligibility, hide_index=True)
+        if not visible_eligibility.empty:
+            st.download_button("Download forecast eligibility", visible_eligibility.to_csv(index=False),
+                               "forecast_eligibility.csv", "text/csv", on_click="ignore")
+
+if os.getenv("TESPH_LOCAL_REVIEW_MODE") == "synthetic":
+    local_scenario_id = os.getenv("TESPH_LOCAL_SCENARIO_ID", "")
+    if (re.fullmatch(r"[a-f0-9-]{36}", local_scenario_id)
+            and st.session_state.get("active_dataset_id") == f"synthetic-{local_scenario_id}"):
+        scenario_holdout = Path(__file__).resolve().parents[1] / ".artifacts" / "ta_stock_scenarios" / local_scenario_id
+        render_local_scenario_holdout(scenario_holdout / "synthetic_holdout.csv")
+else:
+    render_historical_forecast_evaluation()

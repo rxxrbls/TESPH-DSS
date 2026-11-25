@@ -14,6 +14,7 @@ import smtplib
 import struct
 import time
 import sqlite3
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
@@ -32,10 +33,18 @@ DEFAULT_LOGO_PATH = Path("assets/theeverythingshopph-logo.png")
 PASSWORD_ITERATIONS = 260_000
 TOTP_INTERVAL_SECONDS = 30
 TOTP_DIGITS = 6
+RESET_TOKEN_MINUTES = 30
 PROFILE_EMAIL_TOKEN_MINUTES = 30
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{3,64}$")
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 LOGGER = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class PasswordResetResult:
+    configured: bool
+    requested: bool
+    message: str
 
 
 @dataclass(frozen=True)
@@ -102,6 +111,17 @@ def _ensure_tables(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE app_users ADD COLUMN full_name TEXT")
     conn.execute(
         """
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+            token_hash TEXT PRIMARY KEY,
+            username TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            used_at TEXT,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
         CREATE TABLE IF NOT EXISTS auth_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             username TEXT,
@@ -135,9 +155,9 @@ def _configured_auth() -> dict[str, str]:
         value = auth_config.get(key) if hasattr(auth_config, "get") else None
         if isinstance(value, str) and value.strip():
             result[key] = value.strip()
-    result.setdefault("username", os.getenv("TESPH_AUTH_USERNAME", "admin").strip())
-    result.setdefault("password", os.getenv("TESPH_AUTH_PASSWORD", "adminpassword123").strip())
-    result.setdefault("email", os.getenv("TESPH_AUTH_EMAIL", "admin@tesph.com").strip())
+    result.setdefault("username", os.getenv("TESPH_AUTH_USERNAME", "").strip())
+    result.setdefault("password", os.getenv("TESPH_AUTH_PASSWORD", "").strip())
+    result.setdefault("email", os.getenv("TESPH_AUTH_EMAIL", "").strip())
     return {key: value for key, value in result.items() if value}
 
 
@@ -208,14 +228,14 @@ def _bootstrap_user(conn: sqlite3.Connection) -> None:
 
 
 def is_auth_configured() -> bool:
-    with _connect() as conn:
+    with closing(_connect()) as conn, conn:
         _bootstrap_user(conn)
         row = conn.execute("SELECT 1 FROM app_users LIMIT 1").fetchone()
         return row is not None
 
 
 def authenticate_user(username: str, password: str) -> bool:
-    with _connect() as conn:
+    with closing(_connect()) as conn, conn:
         _bootstrap_user(conn)
         row = conn.execute(
             "SELECT username, password_hash FROM app_users WHERE username = ?",
@@ -281,7 +301,7 @@ def verify_totp_code(secret: str, code: str, *, valid_window: int = 1) -> bool:
 
 
 def is_two_factor_enabled(username: str) -> bool:
-    with _connect() as conn:
+    with closing(_connect()) as conn, conn:
         _bootstrap_user(conn)
         row = conn.execute(
             "SELECT totp_enabled FROM app_users WHERE username = ?",
@@ -298,7 +318,7 @@ def enable_two_factor(username: str, secret: str, code: str) -> tuple[bool, str]
     if not verify_totp_code(normalized, code):
         return False, "The verification code is invalid. Check Google Authenticator and try again."
     now = _utc_now().isoformat()
-    with _connect() as conn:
+    with closing(_connect()) as conn, conn:
         _bootstrap_user(conn)
         updated = conn.execute(
             "UPDATE app_users SET totp_secret = ?, totp_enabled = 1, updated_at = ? WHERE username = ?",
@@ -316,7 +336,7 @@ def enable_two_factor(username: str, secret: str, code: str) -> tuple[bool, str]
 
 def disable_two_factor(username: str) -> tuple[bool, str]:
     now = _utc_now().isoformat()
-    with _connect() as conn:
+    with closing(_connect()) as conn, conn:
         _bootstrap_user(conn)
         updated = conn.execute(
             "UPDATE app_users SET totp_secret = NULL, totp_enabled = 0, updated_at = ? WHERE username = ?",
@@ -333,7 +353,7 @@ def disable_two_factor(username: str) -> tuple[bool, str]:
 
 
 def verify_user_two_factor(username: str, code: str) -> bool:
-    with _connect() as conn:
+    with closing(_connect()) as conn, conn:
         _bootstrap_user(conn)
         row = conn.execute(
             "SELECT totp_secret, totp_enabled FROM app_users WHERE username = ?",
@@ -363,7 +383,7 @@ def password_meets_requirements(password: str) -> tuple[bool, str]:
 
 
 def change_password(username: str, current_password: str, new_password: str) -> tuple[bool, str]:
-    with _connect() as conn:
+    with closing(_connect()) as conn, conn:
         _bootstrap_user(conn)
         row = conn.execute(
             "SELECT password_hash FROM app_users WHERE username = ?",
@@ -383,12 +403,13 @@ def change_password(username: str, current_password: str, new_password: str) -> 
             "INSERT INTO auth_events (username, event_type, created_at) VALUES (?, ?, ?)",
             (username, "password_changed", now),
         )
+        conn.execute("UPDATE password_reset_tokens SET used_at = ? WHERE username = ? AND used_at IS NULL", (now, username))
         conn.commit()
     return True, "Password updated. Please sign in again."
 
 
 def get_business_name() -> str:
-    with _connect() as conn:
+    with closing(_connect()) as conn, conn:
         row = conn.execute("SELECT value FROM app_settings WHERE key = 'business_name'").fetchone()
     return row["value"] if row else DEFAULT_BUSINESS_NAME
 
@@ -398,7 +419,7 @@ def set_business_name(name: str) -> tuple[bool, str]:
     if not cleaned:
         return False, "Business name cannot be empty."
     now = _utc_now().isoformat()
-    with _connect() as conn:
+    with closing(_connect()) as conn, conn:
         conn.execute(
             """
             INSERT INTO app_settings (key, value, updated_at) VALUES ('business_name', ?, ?)
@@ -411,7 +432,7 @@ def set_business_name(name: str) -> tuple[bool, str]:
 
 
 def get_logo_path() -> Path:
-    with _connect() as conn:
+    with closing(_connect()) as conn, conn:
         row = conn.execute("SELECT value FROM app_settings WHERE key = 'business_logo_path'").fetchone()
     if row:
         path = Path(row["value"])
@@ -427,7 +448,7 @@ def save_logo_file(content: bytes, extension: str) -> Path:
     path = LOGO_DIR / filename
     path.write_bytes(content)
     now = _utc_now().isoformat()
-    with _connect() as conn:
+    with closing(_connect()) as conn, conn:
         conn.execute(
             """
             INSERT INTO app_settings (key, value, updated_at) VALUES ('business_logo_path', ?, ?)
@@ -440,7 +461,7 @@ def save_logo_file(content: bytes, extension: str) -> Path:
 
 
 def get_account_profile(username: str) -> AccountProfile | None:
-    with _connect() as conn:
+    with closing(_connect()) as conn, conn:
         _bootstrap_user(conn)
         row = conn.execute(
             "SELECT username, full_name, email, password_length FROM app_users WHERE username = ?",
@@ -457,7 +478,7 @@ def get_account_profile(username: str) -> AccountProfile | None:
 
 
 def get_pending_account_email(username: str) -> str | None:
-    with _connect() as conn:
+    with closing(_connect()) as conn, conn:
         row = conn.execute(
             """
             SELECT pending_email, expires_at
@@ -515,7 +536,7 @@ def save_account_profile(
 
     email_config = _email_config()
     if not is_email_delivery_configured() and cleaned_email:
-        with _connect() as conn:
+        with closing(_connect()) as conn, conn:
             _bootstrap_user(conn)
             existing = conn.execute(
                 "SELECT email FROM app_users WHERE username = ?",
@@ -795,7 +816,7 @@ password_reset_email_configured = is_email_delivery_configured
 def verify_account_email(token: str) -> tuple[bool, str]:
     now = _utc_now()
     token_hash = _hash_token(token)
-    with _connect() as conn:
+    with closing(_connect()) as conn, conn:
         with conn:
             row = conn.execute(
                 """
@@ -848,3 +869,95 @@ def verify_account_email(token: str) -> tuple[bool, str]:
             )
     return True, "Email address verified and saved."
 
+
+
+def request_password_reset(email: str) -> PasswordResetResult:
+    if not password_reset_email_configured():
+        return PasswordResetResult(
+            configured=False,
+            requested=False,
+            message="Password reset email is not configured. Add SMTP settings before enabling recovery.",
+        )
+    config = _email_config()
+    token = secrets.token_urlsafe(32)
+    token_hash = _hash_token(token)
+    now = _utc_now()
+    expires_at = now + timedelta(minutes=RESET_TOKEN_MINUTES)
+    with closing(_connect()) as conn, conn:
+        _bootstrap_user(conn)
+        row = conn.execute(
+            "SELECT username, email FROM app_users WHERE lower(email) = lower(?)",
+            (email.strip(),),
+        ).fetchone()
+        if row is not None:
+            conn.execute(
+                """
+                INSERT INTO password_reset_tokens (token_hash, username, expires_at, created_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (token_hash, row["username"], expires_at.isoformat(), now.isoformat()),
+            )
+            conn.commit()
+            reset_link = f"{config['app_base_url'].rstrip('/')}?reset_token={token}"
+            message = EmailMessage()
+            message["Subject"] = "TESPH DSS password reset"
+            message["From"] = config["from_email"]
+            message["To"] = row["email"]
+            message.set_content(
+                "A password reset was requested for TheEverythingShopPH DSS.\n\n"
+                f"Open this link within {RESET_TOKEN_MINUTES} minutes to set a new password:\n{reset_link}\n\n"
+                "If you did not request this, you can ignore this email."
+            )
+            with smtplib.SMTP(config["smtp_host"], int(config["smtp_port"]), timeout=15) as smtp:
+                smtp.starttls()
+                smtp.login(config["smtp_username"], config["smtp_password"])
+                smtp.send_message(message)
+        else:
+            conn.execute(
+                "INSERT INTO auth_events (username, event_type, created_at) VALUES (?, ?, ?)",
+                (email.strip(), "password_reset_unknown_email", now.isoformat()),
+            )
+            conn.commit()
+    return PasswordResetResult(
+        configured=True,
+        requested=True,
+        message="If the email matches an account, a password reset link has been sent.",
+    )
+
+
+def reset_password_with_token(token: str, new_password: str) -> tuple[bool, str]:
+    valid, message = password_meets_requirements(new_password)
+    if not valid:
+        return False, message
+    token_hash = _hash_token(token)
+    now = _utc_now()
+    with closing(_connect()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            """
+            SELECT token_hash, username, expires_at, used_at
+            FROM password_reset_tokens
+            WHERE token_hash = ?
+            """,
+            (token_hash,),
+        ).fetchone()
+        if row is None or row["used_at"] is not None:
+            return False, "This reset link is invalid or has already been used."
+        expires_at = datetime.fromisoformat(row["expires_at"])
+        if expires_at <= now:
+            return False, "This reset link has expired."
+        now_text = now.isoformat()
+        conn.execute(
+            "UPDATE app_users SET password_hash = ?, password_length = ?, password_changed_at = ?, updated_at = ? WHERE username = ?",
+            (_hash_password(new_password), len(new_password), now_text, now_text, row["username"]),
+        )
+        conn.execute(
+            "UPDATE password_reset_tokens SET used_at = ? WHERE username = ? AND used_at IS NULL",
+            (now_text, row["username"]),
+        )
+        conn.execute(
+            "INSERT INTO auth_events (username, event_type, created_at) VALUES (?, ?, ?)",
+            (row["username"], "password_reset_completed", now_text),
+        )
+        conn.commit()
+    return True, "Password reset. Please sign in with your new password."

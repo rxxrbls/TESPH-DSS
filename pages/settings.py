@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import html
+import os
 import sqlite3
 from contextlib import closing
 from datetime import datetime
@@ -13,8 +14,7 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 import pandas as pd
 
-from etl_config import FINAL_OUTPUT_DIR, RUNTIME_DB_PATH
-from star_schema_db import DEFAULT_DB_PATH as STAR_SCHEMA_DB_PATH
+from etl_config import RUNTIME_DB_PATH
 from utils.account_store import (
     change_password,
     disable_two_factor,
@@ -38,7 +38,6 @@ from utils.notifications import (
     initialize_notifications,
     set_preference,
 )
-from utils.state import DataStatus, get_data_status, get_inventory_data, get_inventory_validation, get_prepared_transactions
 
 
 def _asset_uri(path: Path) -> str | None:
@@ -66,7 +65,7 @@ def _settings_styles() -> None:
             background:transparent !important;
             border-bottom:3px solid #F0AD0F !important;
         }
-        .settings-header { display:flex; align-items:flex-start; gap:1rem; margin:1.15rem 0 .9rem; }
+        .settings-header { display:flex; align-items:flex-start; gap:1rem; margin:0 0 .9rem; }
         .settings-header-icon { display:grid; margin-top:1.05rem; place-items:center; width:2.4rem; height:2.4rem; flex:0 0 2.4rem; border-radius:.55rem; background:#FEF7E7; color:#D9980F; }
         .settings-header .section-title { margin:0 0 .12rem !important; font-size:1.55rem !important; font-weight:700 !important; line-height:1.25 !important; }
         .settings-header .section-description { margin-top: -.50rem !important; }
@@ -79,13 +78,16 @@ def _settings_styles() -> None:
         [data-testid="stVerticalBlockBorderWrapper"]:has(.settings-general-card) { border-radius:8px !important; box-shadow:none !important; }
         [data-testid="stVerticalBlockBorderWrapper"]:has(.settings-general-card) > div { padding:.95rem 1rem !important; }
         .settings-security-card { display:none; }
-        [data-testid="stVerticalBlockBorderWrapper"]:has(.settings-security-card) > div { padding-top:0 !important; padding-bottom:1rem !important; }
+        [data-testid="stVerticalBlockBorderWrapper"]:has(.settings-security-card) > div { padding-top:0 !important; padding-bottom:0 !important; }
         [data-testid="stVerticalBlockBorderWrapper"]:has(.settings-security-card) [data-testid="stVerticalBlock"] { gap:.35rem !important; }
         [data-testid="stVerticalBlockBorderWrapper"]:has(.settings-security-card) [data-testid="stElementContainer"]:has(.settings-card-head) { margin:0 !important; padding:0 !important; }
         [data-testid="stVerticalBlockBorderWrapper"]:has(.settings-security-card) [data-testid="stElementContainer"]:has(.settings-separator),
         [data-testid="stVerticalBlockBorderWrapper"]:has(.settings-security-card) [data-testid="stElementContainer"]:has(div.st-key-open_two_factor_setup),
         [data-testid="stVerticalBlockBorderWrapper"]:has(.settings-security-card) [data-testid="stElementContainer"]:has(div.st-key-disable_two_factor),
         [data-testid="stVerticalBlockBorderWrapper"]:has(.settings-security-card) [data-testid="stElementContainer"]:has(div.st-key-open_change_password) { margin:0 !important; padding:0 !important; }
+        [data-testid="stVerticalBlockBorderWrapper"]:has(.settings-security-card) [data-testid="stElementContainer"]:has(div.st-key-open_two_factor_setup),
+        [data-testid="stVerticalBlockBorderWrapper"]:has(.settings-security-card) [data-testid="stElementContainer"]:has(div.st-key-disable_two_factor) { margin-bottom:-.35rem !important; }
+        [data-testid="stVerticalBlockBorderWrapper"]:has(.settings-security-card) [data-testid="stElementContainer"]:has(div.st-key-open_change_password) { margin-bottom:-.35rem !important; }
         .settings-card-head { display:flex; align-items:flex-start; gap:.75rem; margin-bottom:1rem; }
         .settings-card-icon { display:grid; place-items:center; width:2rem; height:2rem; flex:0 0 2rem; border-radius:.45rem; background:#FFF7E8; color:#D9980F; }
         .settings-card-title { margin:0 !important; color:#252525 !important; font-size:.95rem !important; font-weight:700 !important; line-height:1.25 !important; }
@@ -150,7 +152,7 @@ def _settings_styles() -> None:
         .settings-inventory-title { margin:0 !important; color:#211F1C !important; font-size:.98rem !important; font-weight:700 !important; line-height:1.2 !important; }
         .settings-inventory-copy { margin:.25rem 0 0 !important; color:#625C54 !important; font-size:.9rem !important; line-height:1.35 !important; }
         .settings-inventory-label { margin:0 0 .75rem !important; color:#625C54 !important; font-size:.7rem !important; font-weight:700 !important; letter-spacing:.04em !important; text-transform:uppercase; }
-        .settings-inventory-formats { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:1rem; margin-bottom:1rem; }
+        .settings-inventory-formats { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:1rem; margin-bottom:1rem; }
         .settings-inventory-format { display:flex; align-items:center; gap:.85rem; min-height:4.9rem; padding:.9rem 1rem; border:1px solid #E8E1D8; border-radius:7px; background:#FBFCFC; }
         .settings-inventory-format img { width:2.2rem; height:2.2rem; object-fit:contain; flex:0 0 2.2rem; }
         .settings-inventory-format strong { display:block; color:#252525; font-size:.82rem; font-weight:650; line-height:1.2; }
@@ -161,8 +163,8 @@ def _settings_styles() -> None:
         .settings-summary-label { color:#625C54; font-size:.8rem; line-height:1.25; }
         .settings-summary-value { color:#252525; font-size:.78rem; font-weight:650; line-height:1.25; text-align:right; }
         .settings-status-pill { display:inline-flex; align-items:center; min-height:1.7rem; padding:.2rem .65rem; border:1px solid #E8E1D8; border-radius:5px; background:#F6F1EA; color:#6F655A; font-size:.73rem; font-weight:650; }
-        div.st-key-open_data_upload { width:80rem !important; }
-        div.st-key-open_data_upload button { min-height:2.45rem !important; border-color:#D8D2C9 !important; border-radius:6px !important; background:#FFFFFF !important; color:#252525 !important; font-size:.82rem !important; font-weight:650 !important; box-shadow:none !important; }
+        div.st-key-open_data_upload { width:100% !important; max-width:none !important; }
+        div.st-key-open_data_upload button { width:100% !important; min-height:2.45rem !important; border-color:#D8D2C9 !important; border-radius:6px !important; background:#FFFFFF !important; color:#252525 !important; font-size:.82rem !important; font-weight:650 !important; box-shadow:none !important; }
         div.st-key-open_data_upload button:hover { border-color:#D9980F !important; background:#FFF7E8 !important; }
         .settings-system-anchor { display:none; }
         [data-testid="stElementContainer"]:has(.settings-system-anchor) { display:none !important; }
@@ -174,10 +176,11 @@ def _settings_styles() -> None:
         .settings-system-icon { display:grid; place-items:center; width:2rem; height:2rem; flex:0 0 2rem; border-radius:.45rem; background:#FFF7E8; color:#F09710; }
         .settings-system-title { margin:0 !important; color:#211F1C !important; font-size:.98rem !important; font-weight:700 !important; line-height:1.2 !important; }
         .settings-system-copy { margin:.25rem 0 0 !important; color:#625C54 !important; font-size:.9rem !important; line-height:1.35 !important; }
-        .settings-system-section { margin:1.1rem 0 .65rem !important; color:#625C54 !important; font-size:.7rem !important; font-weight:650 !important; letter-spacing:.04em !important; text-transform:uppercase; }
-        .settings-system-section:first-of-type { margin-top:0 !important; }
+        .settings-system-section { margin:2rem 0 .65rem !important; color:#625C54 !important; font-size:.7rem !important; font-weight:650 !important; letter-spacing:.04em !important; text-transform:uppercase; }
+        .settings-system-section:first-of-type { margin-top:.75rem !important; }
         .settings-system-divider { height:1px; margin:1.45rem 0 1.25rem; background:#EFE7DB; }
         .settings-system-row { display:grid; grid-template-columns:minmax(10rem, 1fr) auto; gap:1rem; align-items:center; padding:.48rem 0; }
+        .settings-sales-records-row { margin-bottom:.7rem; }
         .settings-system-label { color:#625C54; font-size:.8rem; line-height:1.25; }
         .settings-system-value { color:#252525; font-size:.78rem; font-weight:650; line-height:1.25; text-align:right; }
         .settings-system-connected { display:inline-flex; align-items:center; gap:.35rem; color:#2F7D4F; font-weight:650; }
@@ -312,7 +315,9 @@ def _change_password_dialog(username: str) -> None:
     st.caption("Use at least 8 characters with uppercase, lowercase, and a number.")
     cancel_col, update_col = st.columns(2)
     with cancel_col:
-        st.button("Cancel", key="cancel_password_change", width="stretch", on_click=_close_password_dialog)
+        if st.button("Cancel", key="cancel_password_change", width="stretch"):
+            _close_password_dialog()
+            st.rerun()
     with update_col:
         if st.button("Update Password", key="submit_password_change", type="primary", width="stretch"):
             if new_password != confirm_password:
@@ -337,7 +342,9 @@ def _two_factor_dialog(username: str) -> None:
     code = st.text_input("Authentication Code", max_chars=6, key="settings_totp_code", placeholder="000000")
     cancel_col, enable_col = st.columns(2)
     with cancel_col:
-        st.button("Cancel", key="cancel_two_factor_setup", width="stretch", on_click=_close_two_factor_dialog)
+        if st.button("Cancel", key="cancel_two_factor_setup", width="stretch"):
+            _close_two_factor_dialog()
+            st.rerun()
     with enable_col:
         if st.button("Enable 2FA", key="submit_two_factor_setup", type="primary", width="stretch"):
             ok, message = enable_two_factor(username, str(secret), code)
@@ -356,44 +363,37 @@ def _detail(label: str, value: str) -> None:
 
 
 def _format_pht_timestamp(value) -> str:
-    timestamp = None
-    if value is not None:
-        try:
-            timestamp = datetime.fromisoformat(str(value)).astimezone(ZoneInfo("Asia/Manila"))
-        except ValueError:
-            timestamp = None
-    if timestamp is not None and timestamp.tzinfo is None:
-        timestamp = timestamp.replace(tzinfo=ZoneInfo("Asia/Manila"))
-    timestamp = timestamp or datetime.now(ZoneInfo("Asia/Manila"))
+    if value is None:
+        return "Not Available"
+    try:
+        timestamp = datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return "Not Available"
+    manila = ZoneInfo("Asia/Manila")
+    timestamp = (
+        timestamp.replace(tzinfo=manila)
+        if timestamp.tzinfo is None
+        else timestamp.astimezone(manila)
+    )
     return timestamp.strftime("%B %d, %Y %I:%M %p (PHT)")
 
 
-def _latest_transaction_timestamp(transactions) -> str:
-    if transactions is None or getattr(transactions, "empty", True):
-        return "Not Available"
-    for column in ("Time", "Order Creation Date", "Created Time", "Order Paid Time"):
-        if column in getattr(transactions, "columns", []):
-            parsed = pd.to_datetime(transactions[column], errors="coerce")
-            if parsed.notna().any():
-                return _format_pht_timestamp(parsed.max().to_pydatetime())
-    return _format_pht_timestamp(None)
-
-
-def _stock_as_of_value(inventory, validation: dict | None) -> str:
-    candidate = (validation or {}).get("stock_as_of")
-    if candidate is None and inventory is not None and not getattr(inventory, "empty", True):
-        for column in ("Stock As-Of Date", "stock_as_of"):
-            if column in getattr(inventory, "columns", []):
-                values = pd.to_datetime(inventory[column], errors="coerce").dropna()
-                if not values.empty:
-                    candidate = values.max()
-                    break
-    if candidate is None:
+def _latest_transaction_upload_timestamp() -> str:
+    if not RUNTIME_DB_PATH.is_file():
         return "Not Available"
     try:
-        return datetime.fromisoformat(str(candidate)).strftime("%B %d, %Y")
-    except ValueError:
-        return str(candidate)
+        with closing(sqlite3.connect(RUNTIME_DB_PATH)) as conn:
+            has_batches = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ingestion_batches'"
+            ).fetchone()
+            if not has_batches:
+                return "Not Available"
+            uploaded_at = conn.execute(
+                "SELECT MAX(uploaded_at) FROM ingestion_batches"
+            ).fetchone()[0]
+    except sqlite3.Error:
+        return "Not Available"
+    return _format_pht_timestamp(uploaded_at)
 
 
 def _summary_row(label: str, value: str, *, pill: bool = False) -> str:
@@ -424,15 +424,6 @@ def _sqlite_count(db_path: Path, table_name: str) -> tuple[bool, int | None]:
         return False, None
 
 
-def _csv_count(path: Path) -> int | None:
-    if not path.is_file():
-        return None
-    try:
-        return sum(1 for _ in path.open("r", encoding="utf-8-sig")) - 1
-    except OSError:
-        return None
-
-
 def _system_row(label: str, value: str, *, status: str | None = None) -> str:
     class_name = "settings-system-value"
     if status == "connected":
@@ -449,7 +440,7 @@ def _system_row(label: str, value: str, *, status: str | None = None) -> str:
     )
 
 
-def _general_tab(profile) -> None:
+def _general_tab(profile, two_factor_notice=None) -> None:
     left, right = st.columns(2, gap="small")
     with left:
         with st.container(border=True):
@@ -462,7 +453,7 @@ def _general_tab(profile) -> None:
                       <div class="settings-card-icon">{icon_svg("user", size=17, color="#D9980F")}</div>
                       <div>
                         <p class="settings-card-title">Account Information</p>
-                        <p class="settings-card-copy">View your account details and role.</p>
+                        <p class="settings-card-copy">View and manage your account details.</p>
                       </div>
                     </div>
                     """,
@@ -475,13 +466,13 @@ def _general_tab(profile) -> None:
                 f"""
                 <div class="settings-account-grid">
                   <div>
-                    <p class="settings-account-label">Full Name</p>
+                    <p class="settings-account-label">Name</p>
                     <p class="settings-account-value">{html.escape(profile.full_name)}</p>
-                    <p class="settings-account-label">Email</p>
+                    <p class="settings-account-label">Email Address</p>
                     <p class="settings-account-value settings-account-value-muted">{html.escape(profile.email or "Not configured")}</p>
                   </div>
                   <div>
-                    <p class="settings-account-label">Role</p>
+                    <p class="settings-account-label">Account Role</p>
                     <p class="settings-account-value">Administrator</p>
                     <p class="settings-account-label">Account Status</p>
                     <p class="settings-account-value"><span class="settings-active-dot"></span>Active</p>
@@ -499,12 +490,12 @@ def _general_tab(profile) -> None:
                   <div class="settings-card-icon">{icon_svg("bell", size=17, color="#D9980F")}</div>
                   <div>
                     <p class="settings-card-title">Notifications</p>
-                    <p class="settings-card-copy">Manage in-app notifications for important system updates.</p>
+                    <p class="settings-card-copy">Manage which updates and alerts you want to receive.</p>
                   </div>
                 </div>
                 <div class="settings-note">
                   <span>{icon_svg("info", size=14, color="#85620D")}</span>
-                  <span>Notifications are generated based on existing system results and data updates. Email or SMS notifications are not included.</span>
+                  <span>Notifications appear in the system only. Email and text alerts are not available.</span>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -512,18 +503,18 @@ def _general_tab(profile) -> None:
             for key, label, description in (
                 (
                     PREF_UPLOAD_UPDATES,
-                    "Upload and Processing Updates",
-                    "Notify when data upload and ETL processing is completed.",
+                    "Data Upload Updates",
+                    "Get notified when your data has been successfully uploaded and processed.",
                 ),
                 (
                     PREF_DATA_FRESHNESS,
-                    "Data Freshness Alerts",
-                    "Notify when current stock data is nearing or exceeds the 90-day threshold.",
+                    "Inventory Update Reminders",
+                    "Get notified when your inventory data is approaching or exceeds its update limit.",
                 ),
                 (
                     PREF_CRITICAL_RISK,
-                    "Critical Stock-Out Risk Alerts",
-                    "Notify when SKUs are classified as Critical stock-out risk.",
+                    "Critical Stock Alerts",
+                    "Get notified when products are at critical risk of running out of stock.",
                 ),
             ):
                 text_col, toggle_col = st.columns((0.82, 0.07), vertical_alignment="center")
@@ -555,18 +546,24 @@ def _general_tab(profile) -> None:
                 <div class="settings-card-head">
                   <div class="settings-card-icon">{icon_svg("shield", size=17, color="#D9980F")}</div>
                   <div>
-                    <p class="settings-card-title">Security Preferences</p>
-                    <p class="settings-card-copy">Manage basic security settings for your account.</p>
+                    <p class="settings-card-title">Account Security</p>
+                    <p class="settings-card-copy">	Manage your password and account protection.</p>
                   </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
+            if two_factor_notice:
+                notice_kind, notice_message = two_factor_notice
+                getattr(
+                    st,
+                    notice_kind if notice_kind in {"success", "info", "error"} else "info",
+                )(notice_message)
             label_col, timeout_col = st.columns((0.42, 0.58), vertical_alignment="top")
             with label_col:
                 st.markdown(
                     '<div class="settings-timeout-label">Session Timeout '
-                    '<span class="settings-info-icon" title="Choose how long your account can stay inactive before the app signs you out.">i</span>'
+                    '<span class="settings-info-icon" title="Choose how long your account can stay inactive before it signs you out.">i</span>'
                     '</div>',
                     unsafe_allow_html=True,
                 )
@@ -581,7 +578,7 @@ def _general_tab(profile) -> None:
                     label_visibility="collapsed",
                 )
                 st.markdown(
-                    '<p class="settings-field-help">You will be automatically logged out after the selected period of inactivity.</p>',
+                    '<p class="settings-field-help">You\'ll be logged out after the selected inactivity period.</p>',
                     unsafe_allow_html=True,
                 )
             set_session_timeout_minutes(int(timeout))
@@ -591,7 +588,7 @@ def _general_tab(profile) -> None:
                 f"""
                 <div class="settings-2fa-row">
                   <div>
-                    <div class="settings-field-label">Two-Factor Authentication (2FA)</div>
+                    <div class="settings-field-label">Two-Step Verification</div>
                     <p class="settings-card-copy">{'Google Authenticator verification is enabled for login.' if two_factor_enabled else 'Use Google Authenticator to require a 6-digit code during login.'}</p>
                   </div>
                 </div>
@@ -604,13 +601,12 @@ def _general_tab(profile) -> None:
                     st.session_state["two_factor_notice"] = ("success" if ok else "error", message)
                     st.rerun()
             else:
-                if st.button("Set Up Google Authenticator", key="open_two_factor_setup", width="stretch"):
+                if st.button("Set Up Two-Step Verification", key="open_two_factor_setup", width="stretch"):
                     st.session_state["show_two_factor_dialog"] = True
             st.markdown('<div class="settings-separator settings-password-separator"></div>', unsafe_allow_html=True)
             st.markdown('<div class="settings-action-row"><div class="settings-field-label">Change Password</div><div>', unsafe_allow_html=True)
             if st.button("Change Password", key="open_change_password", width="stretch"):
                 st.session_state["show_change_password_dialog"] = True
-            st.markdown("</div></div>", unsafe_allow_html=True)
 
         with st.container(border=True):
             st.markdown('<span class="settings-general-card" aria-hidden="true"></span>', unsafe_allow_html=True)
@@ -619,99 +615,55 @@ def _general_tab(profile) -> None:
                 <div class="settings-card-head">
                   <div class="settings-card-icon">{icon_svg("book_open", size=17, color="#D9980F")}</div>
                   <div>
-                    <p class="settings-card-title">Help and Guidance</p>
-                    <p class="settings-card-copy">Access the user guide and documentation.</p>
+                    <p class="settings-card-title">Help & Guide</p>
+                    <p class="settings-card-copy">Find guides and instructions on how to use the system.</p>
                   </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-            if st.button("Open Help & User Guide", key="go_to_help", type="primary", width="stretch"):
+            if st.button("View User Guide", key="go_to_help", type="primary", width="stretch"):
                 st.switch_page("pages/help_user_guide.py")
 
 
 def _inventory_tab() -> None:
-    status = get_data_status()
-    inventory = get_inventory_data()
-    validation = get_inventory_validation()
-    transactions = get_prepared_transactions()
     asset_root = Path(__file__).resolve().parent.parent / "assets"
     xlsx_uri = _asset_uri(asset_root / "format_xlsx.png")
     csv_uri = _asset_uri(asset_root / "format_csv.png")
-    state_label = "Data Ready" if status is DataStatus.DATA_READY else "Processing" if status is DataStatus.PROCESSING else "Not Available"
-    transaction_upload = _latest_transaction_timestamp(transactions) if status is DataStatus.DATA_READY else "Not Available"
-    etl_processing = _format_pht_timestamp(None) if status is DataStatus.DATA_READY else "Not Available"
-    stock_upload = _format_pht_timestamp(None) if inventory is not None and not getattr(inventory, "empty", True) else "Not Available"
-    stock_as_of = _stock_as_of_value(inventory, validation)
-
-    left, right = st.columns(2, gap="large", vertical_alignment="top")
-    with left:
+    with st.container(border=True):
         st.markdown('<span class="settings-inventory-anchor" aria-hidden="true"></span>', unsafe_allow_html=True)
-        with st.container(border=True):
-            st.markdown(
-                f"""
-                <span class="settings-inventory-card" aria-hidden="true"></span>
-                <div class="settings-inventory-heading">
-                  <div class="settings-inventory-icon">{icon_svg("upload_cloud", size=17, color="#F09710")}</div>
-                  <div>
-                    <p class="settings-inventory-title">Data Upload Settings</p>
-                    <p class="settings-inventory-copy">Accepted formats and upload requirements.</p>
-                  </div>
-                </div>
-                <p class="settings-inventory-label">Accepted File Formats</p>
-                <div class="settings-inventory-formats">
-                  <div class="settings-inventory-format">{f'<img src="{xlsx_uri}" alt="Microsoft Excel file format">' if xlsx_uri else ''}<div><strong>Microsoft Excel</strong><span>(.xlsx)</span></div></div>
-                  <div class="settings-inventory-format">{f'<img src="{csv_uri}" alt="CSV file format">' if csv_uri else ''}<div><strong>CSV File</strong><span>(.csv)</span></div></div>
-                </div>
-                <div class="settings-inventory-note">
-                  <span>{icon_svg("info", size=14, color="#D9980F")}</span>
-                  <span>Make sure your file follows the required format and column headers. Refer to the Help &amp; User Guide for the template.</span>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-            if st.button("Go to Data Upload", key="open_data_upload"):
-                st.switch_page("pages/data_upload.py")
-    with right:
-        with st.container(border=True):
-            st.markdown(
-                f"""
-                <span class="settings-inventory-card" aria-hidden="true"></span>
-                <div class="settings-inventory-heading">
-                  <div class="settings-inventory-icon">{icon_svg("database", size=17, color="#F09710")}</div>
-                  <div>
-                    <p class="settings-inventory-title">Data Summary</p>
-                    <p class="settings-inventory-copy">Overview of the latest uploaded and processed data.</p>
-                  </div>
-                </div>
-                <div class="settings-summary-list">
-                  {_summary_row("Last Transaction Upload", transaction_upload)}
-                  {_summary_row("Last Stock Data Upload", stock_upload)}
-                  {_summary_row("Last ETL Processing", etl_processing)}
-                  {_summary_row("Current Stock As-Of Date", stock_as_of)}
-                  {_summary_row("Data Status", state_label, pill=True)}
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
+        st.markdown(
+            f"""
+            <span class="settings-inventory-card" aria-hidden="true"></span>
+            <div class="settings-inventory-heading">
+              <div class="settings-inventory-icon">{icon_svg("upload_cloud", size=17, color="#F09710")}</div>
+              <div>
+                <p class="settings-inventory-title">Data Upload Guidelines</p>
+                <p class="settings-inventory-copy">Supported file formats and processing requirements.</p>
+              </div>
+            </div>
+            <p class="settings-inventory-label">Accepted File Formats</p>
+            <div class="settings-inventory-formats">
+              <div class="settings-inventory-format">{f'<img src="{xlsx_uri}" alt="Microsoft Excel file format">' if xlsx_uri else ''}<div><strong>Transaction Data</strong><span>.xlsx, .csv</span></div></div>
+              <div class="settings-inventory-format">{f'<img src="{xlsx_uri}" alt="Microsoft Excel file format">' if xlsx_uri else ''}<div><strong>Stock Inventory</strong><span>.xlsx</span></div></div>
+              <div class="settings-inventory-format">{f'<img src="{csv_uri}" alt="CSV file format">' if csv_uri else ''}<div><strong>Return/Refund Data</strong><span>.csv, .zip</span></div></div>
+            </div>
+            <div class="settings-inventory-note">
+              <span>{icon_svg("info", size=14, color="#D9980F")}</span>
+              <span>Use the required Shopee headers and file structure. Stock processing requires a confirmed snapshot date and stock definition; return/refund processing requires confirmed coverage.</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if st.button("Go to Data Upload", key="open_data_upload", width="stretch"):
+            st.switch_page("pages/data_upload.py")
 
 
 def _system_tab() -> None:
-    transactions = get_prepared_transactions()
-    inventory = get_inventory_data()
-    validation = get_inventory_validation()
-    status = get_data_status()
-
     operational_connected, operational_rows = _sqlite_count(RUNTIME_DB_PATH, "prepared_transactions")
-    analytical_connected, analytical_rows = _sqlite_count(STAR_SCHEMA_DB_PATH, "fact_sales")
-    if analytical_rows is None:
-        analytical_rows = _csv_count(FINAL_OUTPUT_DIR / "fact_sales.csv")
-
-    state_label = "Data Ready" if status is DataStatus.DATA_READY else "Processing" if status is DataStatus.PROCESSING else "Not Available"
-    transaction_upload = _latest_transaction_timestamp(transactions) if status is DataStatus.DATA_READY else "Not Available"
-    etl_processing = _format_pht_timestamp(None) if status is DataStatus.DATA_READY else "Not Available"
-    stock_upload = _format_pht_timestamp(None) if inventory is not None and not getattr(inventory, "empty", True) else "Not Available"
-    stock_as_of = _stock_as_of_value(inventory, validation)
+    transaction_upload = _latest_transaction_upload_timestamp()
+    inventory_upload = _format_pht_timestamp(st.session_state.get("last_inventory_upload_at"))
+    return_refund_upload = _format_pht_timestamp(st.session_state.get("last_return_refund_upload_at"))
 
     left, right = st.columns(2, gap="small", vertical_alignment="top")
     with left:
@@ -721,35 +673,16 @@ def _system_tab() -> None:
                 f"""
                 <span class="settings-system-card" aria-hidden="true"></span>
                 <div class="settings-system-heading">
-                  <div class="settings-system-icon">{icon_svg("monitor", size=17, color="#F09710")}</div>
-                  <div>
-                    <p class="settings-system-title">System Overview</p>
-                    <p class="settings-system-copy">Key information about this TheEverythingShopPH implementation.</p>
-                  </div>
-                </div>
-                {_system_row("System Name", "TheEverythingShopPH Decision Support System (TESPH-DSS)")}
-                {_system_row("Deployment Platform", "Streamlit (Local / Streamlit Community Cloud)")}
-                {_system_row("Environment", "Development / Production")}
-                """,
-                unsafe_allow_html=True,
-            )
-        with st.container(border=True):
-            st.markdown(
-                f"""
-                <span class="settings-system-card" aria-hidden="true"></span>
-                <div class="settings-system-heading">
                   <div class="settings-system-icon">{icon_svg("refresh_cw", size=17, color="#F09710")}</div>
                   <div>
-                    <p class="settings-system-title">Data Status</p>
-                    <p class="settings-system-copy">Summary of the latest uploaded and processed data.</p>
+                    <p class="settings-system-title">Data Availability</p>
+                    <p class="settings-system-copy">Latest successful upload time for each business dataset.</p>
                   </div>
                 </div>
                 <div class="settings-summary-list">
-                  {_summary_row("Last Transaction Upload", transaction_upload)}
-                  {_summary_row("Last Stock Data Upload", stock_upload)}
-                  {_summary_row("Last ETL Processing", etl_processing)}
-                  {_summary_row("Current Stock As-Of Date", stock_as_of)}
-                  {_summary_row("Data Status", state_label, pill=True)}
+                  {_summary_row("Last Sales Data Upload", transaction_upload)}
+                  {_summary_row("Last Inventory Upload", inventory_upload)}
+                  {_summary_row("Last Return/Refund Data Upload", return_refund_upload)}
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -757,29 +690,35 @@ def _system_tab() -> None:
     with right:
         with st.container(border=True):
             operational_status = "Connected" if operational_connected else "Unavailable"
-            analytical_status = "Connected" if analytical_connected else "CSV Handoff Available" if analytical_rows is not None else "Unavailable"
             st.markdown(
                 f"""
                 <span class="settings-system-card" aria-hidden="true"></span>
                 <div class="settings-system-heading">
                   <div class="settings-system-icon">{icon_svg("database", size=17, color="#F09710")}</div>
                   <div>
-                    <p class="settings-system-title">Database Information</p>
-                    <p class="settings-system-copy">Current database connection and status.</p>
+                    <p class="settings-system-title">Data & System Status</p>
+                    <p class="settings-system-copy">Availability of transaction and analytical data stores.</p>
                   </div>
                 </div>
-                <p class="settings-system-section">Operational Database</p>
-                {_system_row("Database Engine", "SQLite Transaction Store")}
-                {_system_row("Connection Status", operational_status, status="connected" if operational_connected else "warning")}
-                {_system_row("Total Transaction Records", f"{operational_rows or 0:,}")}
-                <div class="settings-system-divider"></div>
-                <p class="settings-system-section">Analytical Database</p>
-                {_system_row("Database Engine", "Star Schema Dimensional Store")}
-                {_system_row("Connection Status", analytical_status, status="connected" if analytical_rows is not None else "warning")}
-                {_system_row("Total Fact Sales Records", f"{analytical_rows or 0:,}")}
+                <p class="settings-system-section">Transaction Data</p>
+                {_system_row("Sales Data Storage", operational_status, status="connected" if operational_connected else "warning")}
+                <div class="settings-sales-records-row">
+                  {_system_row("Total Sales Records", f"{operational_rows:,}" if operational_rows is not None else "Not Available")}
+                </div>
                 """,
                 unsafe_allow_html=True,
             )
+
+    with st.expander("About the system", expanded=False):
+        deployment_platform = (os.environ.get("TESPH_DEPLOYMENT_PLATFORM") or "").strip() or "Not configured"
+        environment = (os.environ.get("TESPH_ENVIRONMENT") or "").strip() or "Not configured"
+        st.markdown(
+            _system_row("System Name", "TheEverythingShopPH Decision Support System (TESPH-DSS)")
+            + _system_row("Deployment Platform", deployment_platform)
+            + _system_row("System Environment", environment)
+            + _system_row("Configuration Scope", "Read-only deployment values; unavailable values are shown as Not configured."),
+            unsafe_allow_html=True,
+        )
 
 
 guard_protected_page()
@@ -821,13 +760,10 @@ password_notice = st.session_state.pop("password_change_notice", None)
 if password_notice:
     st.success(password_notice)
 two_factor_notice = st.session_state.pop("two_factor_notice", None)
-if two_factor_notice:
-    kind, message = two_factor_notice
-    getattr(st, kind if kind in {"success", "info", "error"} else "info")(message)
 
-general_tab, inventory_tab, system_tab = st.tabs(["General", "Inventory & Data", "System Information"])
+general_tab, inventory_tab, system_tab = st.tabs(["General", "Inventory & Data", "System & Data Overview"])
 with general_tab:
-    _general_tab(profile)
+    _general_tab(profile, two_factor_notice=two_factor_notice)
 with inventory_tab:
     _inventory_tab()
 with system_tab:

@@ -187,28 +187,10 @@ class ForecastConfig:
 # ---------------------------------------------------------------------------
 # 11. Multi-Criteria Analysis (MCA)
 # ---------------------------------------------------------------------------
-MCA_CRITERIA = (
-    "Sales Velocity",
-    "Profit Margin",
-    "Supplier Lead Time",
-    "Forecasted Demand",
-    "Return Rate",
-)
-
-MCA_DIRECTIONS = {
-    "Sales Velocity": "benefit",
-    "Profit Margin": "benefit",
-    "Supplier Lead Time": "cost",
-    "Forecasted Demand": "benefit",
-    "Return Rate": "cost",
-}
-
-# User confirmed the five-criterion revision on 2026-10-12.
-MCA_WEIGHT_RATIONALE = (
-    "TA-approved five-criterion MCA, equal weights of 20%; "
-    "revision approval confirmed by the user on 2026-10-12."
-)
-MCA_WEIGHTS = {criterion: 1 / len(MCA_CRITERIA) for criterion in MCA_CRITERIA}
+MCA_CRITERIA = ("Sales Velocity", "Forecasted Demand", "Recorded Return/Refund Quantity Rate")
+MCA_DIRECTIONS = dict(zip(MCA_CRITERIA, ("benefit", "benefit", "cost")))
+MCA_WEIGHT_RATIONALE = "TA-approved three-criterion MCA with equal weights of one third."
+MCA_WEIGHTS = {criterion: 1 / 3 for criterion in MCA_CRITERIA}
 
 MCA_HIGH_PRIORITY_FRACTION = 0.25
 MCA_HIGH_AND_MEDIUM_FRACTION = 0.75

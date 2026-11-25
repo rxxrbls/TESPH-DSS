@@ -15,12 +15,12 @@ import utils.state as state
 APP_PATH = Path(__file__).resolve().parents[1] / "app.py"
 NAVIGATION_LABELS = (
     "Dashboard",
-    "Data Upload & ETL",
-    "Sales & Product Analytics",
-    "Demand Forecast",
-    "Stock-Out Risk",
-    "Replenishment Recommendations",
-    "Product Prioritization",
+    "Upload & Manage Data",
+    "Sales Performance",
+    "Sales Forecast",
+    "Inventory Risk",
+    "Restock Recommendations",
+    "Product Priorities",
 )
 
 
@@ -91,7 +91,29 @@ def test_invalid_login_remains_on_login_without_navigation(monkeypatch):
     assert not any(label in sidebar_content(app) for label in NAVIGATION_LABELS)
 
 
-def test_valid_login_exposes_all_authorized_navigation(monkeypatch):
+def test_fresh_accounts_require_explicit_credentials(monkeypatch, tmp_path):
+    from utils import account_store
+
+    monkeypatch.setattr(account_store.st, "secrets", {})
+    monkeypatch.setattr(account_store, "RUNTIME_DIR", tmp_path)
+    monkeypatch.setattr(account_store, "OPERATIONAL_DB_PATH", tmp_path / "accounts.db")
+    for key in ("USERNAME", "PASSWORD", "EMAIL"):
+        monkeypatch.delenv("TESPH_AUTH_" + key, raising=False)
+    assert not account_store.is_auth_configured()
+
+    monkeypatch.setenv("TESPH_AUTH_USERNAME", "authorized-fixture")
+    assert not account_store.is_auth_configured()
+    monkeypatch.setenv("TESPH_AUTH_PASSWORD", "explicit-test-password")
+    assert account_store.is_auth_configured()
+    assert account_store.authenticate_user("authorized-fixture", "explicit-test-password")
+
+
+def test_valid_login_exposes_all_authorized_navigation(monkeypatch, tmp_path):
+    from utils import account_store
+    monkeypatch.setattr(account_store, "RUNTIME_DIR", tmp_path)
+    monkeypatch.setattr(account_store, "OPERATIONAL_DB_PATH", tmp_path / "accounts.db")
+    monkeypatch.setattr(account_store, "_configured_auth", lambda: {"username":"authorized-user", "password":"valid-password"})
+    assert account_store.is_auth_configured()
     monkeypatch.setattr(components, "is_authentication_configured", lambda: True)
     monkeypatch.setattr(components, "authenticate", lambda username, password: True)
     app = run_app()

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import csv
+import os
+import tempfile
 from collections import Counter
 from hashlib import sha256
 from pathlib import Path
@@ -16,9 +18,12 @@ from etl_config import (
     FINAL_SCHEMAS,
     MEASURE_COLUMNS,
     SOURCE_COLUMN_TYPES,
+    SOURCE_COLUMNS,
     TEXT_IDENTIFIER_COLUMNS,
     TEXT_SOURCE_COLUMNS,
 )
+
+from final_etl_handoff import build_star_schema_tables
 
 ROOT = Path(__file__).resolve().parent
 INPUT = ROOT / "output" / "01_raw_combined.csv"
@@ -39,7 +44,7 @@ REQUIRED_COLUMN_ALIASES = {
 }
 
 
-def extract_file(path: str | Path) -> pd.DataFrame:
+def extract_file(path: str | Path, *, allow_empty: bool = False) -> pd.DataFrame:
     """Extract a CSV/XLSX input without modifying it.
 
     Shopee workbooks conventionally use an ``orders`` sheet.  If that sheet is
@@ -57,20 +62,22 @@ def extract_file(path: str | Path) -> pd.DataFrame:
         source_dtypes = {column: "string" for column in TEXT_SOURCE_COLUMNS}
         if suffix == ".csv":
             try:
-                frame = pd.read_csv(source, low_memory=False, dtype=source_dtypes, encoding="utf-8-sig")
+                frame = pd.read_csv(source, low_memory=False, dtype=source_dtypes, encoding="utf-8-sig", keep_default_na=False, na_values=[""])
             except UnicodeDecodeError:
-                frame = pd.read_csv(source, low_memory=False, dtype=source_dtypes, encoding="cp1252")
+                frame = pd.read_csv(source, low_memory=False, dtype=source_dtypes, encoding="cp1252", keep_default_na=False, na_values=[""])
         elif suffix == ".xlsx":
             # Keep the existing sheet-selection behavior while ensuring the
             # temporary upload can be deleted on Windows after extraction.
             with pd.ExcelFile(source, engine="openpyxl") as workbook:
                 orders_sheet = next((s for s in workbook.sheet_names if s.casefold() == "orders"), workbook.sheet_names[0])
-                frame = pd.read_excel(workbook, sheet_name=orders_sheet, dtype=source_dtypes)
+                frame = pd.read_excel(workbook, sheet_name=orders_sheet, dtype=source_dtypes, keep_default_na=False, na_values=[""])
         else:
             raise ValueError(f"Unsupported file type: {suffix or '<none>'}; expected .csv or .xlsx")
     except pd.errors.EmptyDataError as exc:
         raise ValueError(f"Input file is empty: {source}") from exc
     if frame.empty:
+        if allow_empty and set(SOURCE_COLUMNS).issubset(frame.columns):
+            return frame
         raise ValueError(f"Input file contains no data rows: {source}")
     return frame
 
@@ -251,9 +258,78 @@ def load_final_table(table_name: str, output_dir: str | Path = FINAL_OUTPUT_DIR)
     return _read_final_csv(path, table_name)
 
 
+def _rebuild_historical_baseline_if_stale(output_dir: str | Path = FINAL_OUTPUT_DIR) -> pd.DataFrame:
+    """Read the governed baseline or reconstruct it from the supplied workbooks.
+
+    Never publish a partial recovery after a malformed or unreadable export.
+    Noncanonical test/user directories retain their strict file contract.
+    """
+    base = Path(output_dir)
+    path = base / "prepared_transactions.csv"
+    if base.resolve() != Path(FINAL_OUTPUT_DIR).resolve():
+        return _read_final_csv(path, "prepared_transactions")
+    from filelock import FileLock
+    base.mkdir(parents=True, exist_ok=True)
+    with FileLock(str(base / ".baseline-recovery.lock"), timeout=300):
+        if path.is_file():
+            with path.open("rb") as stream:
+                pointer = stream.readline().startswith(b"version https://git-lfs.github.com/spec/v1")
+            if not pointer:
+                candidate = _read_final_csv(path, "prepared_transactions")
+                dates = pd.to_datetime(candidate["order_date"], errors="coerce")
+                if not candidate.empty and dates.notna().all() and dates.min() <= pd.Timestamp("2020-05-22") and dates.max() >= pd.Timestamp("2026-04-24"):
+                    return candidate
+                # An existing real but incomplete baseline is not overwritten.
+                raise ValueError("The historical baseline has unexpected date coverage. Restore the verified full baseline before use.")
+        raw_root = ROOT / "raw_data"
+        sources = [file for file in sorted(raw_root.glob("**/*.xlsx")) if "current_stock" not in file.parts]
+        if not sources:
+            raise FileNotFoundError("Restore the original baseline LFS object or historical workbooks.")
+        frames = []
+        for file in sources:
+            # Only a valid, header-only monthly export can be skipped.
+            try:
+                raw = extract_file(file, allow_empty=True)
+                if raw.empty:
+                    continue
+                raw["source_file"] = file.name
+                raw["source_folder"] = file.parent.name
+                frames.append(raw)
+            except (ValueError, OSError) as exc:
+                raise ValueError(f"Historical recovery stopped: could not validate {file.name}. No baseline was replaced.") from exc
+        if not frames:
+            raise ValueError("Historical exports contain no transactions")
+        combined = pd.concat(frames, ignore_index=True)
+        del frames
+        business_columns = [column for column in combined.columns if column not in TRACKING_COLUMNS]
+        combined = combined.drop_duplicates(subset=business_columns, ignore_index=True)
+        from final_etl_handoff import EXPECTED
+        if len(combined) != EXPECTED["final_rows"]:
+            raise ValueError(f"Historical recovery row count differs from the governed baseline ({len(combined):,} vs {EXPECTED['final_rows']:,}); restore the original LFS payload or reconcile source files.")
+        transformed = transform_transactions(combined)
+        del combined
+        # Use the governed product bridge and existing prepared-table logic;
+        # full star dimensions can be constructed from the validated snapshot.
+        from final_etl_handoff import prepare_product_dimension, create_prepared
+        product = prepare_product_dimension(transformed)
+        _, prepared, unmatched = create_prepared(product, transactions=transformed, save_to_disk=False)
+        validate_final_schema(prepared.columns, "prepared_transactions")
+        dates = pd.to_datetime(prepared["order_date"], errors="coerce")
+        if not unmatched.empty or dates.isna().any() or dates.min() != pd.Timestamp("2020-05-22") or dates.max() != pd.Timestamp("2026-04-24"):
+            raise ValueError("Recovered history does not match the governed date/product contract; no baseline was replaced.")
+        fd, temp = tempfile.mkstemp(prefix=".prepared-", suffix=".csv", dir=base)
+        os.close(fd)
+        try:
+            prepared.to_csv(temp, index=False, encoding="utf-8-sig")
+            os.replace(temp, path)
+        finally:
+            Path(temp).unlink(missing_ok=True)
+        return prepared
+
+
 def load_prepared_transactions(output_dir: str | Path = FINAL_OUTPUT_DIR) -> pd.DataFrame:
     """Load the finalized transaction handoff for downstream analytics."""
-    return load_final_table("prepared_transactions", output_dir)
+    return _rebuild_historical_baseline_if_stale(output_dir)
 
 
 def load_star_schema(output_dir: str | Path = FINAL_OUTPUT_DIR) -> dict[str, pd.DataFrame]:

@@ -15,8 +15,11 @@ import etl
 import etl_inventory
 import forecasting_pipeline
 import prescriptive_pipeline
+import utils.inventory_store as inventory_store
+import utils.recommendation_store as recommendation_store
 from etl_config import FINAL_OUTPUT_DIR
 import utils.components as components
+from utils import state
 from utils.state import DEFAULT_STATE, DataStatus
 from etl_config import FINAL_SCHEMAS
 from star_schema_db import INGESTION_BATCH_COLUMNS, LOAD_ORDER, load_runtime_snapshot
@@ -31,7 +34,7 @@ def _validation(*, valid: bool = True) -> dict:
         "valid": valid,
         "row_count": len(checks),
         "row_checks": checks,
-        "stock_as_of": date(2026, 9, 9),
+        "stock_as_of": date.today(),
     }
 
 
@@ -49,32 +52,9 @@ def _crosswalk() -> pd.DataFrame:
     )
 
 
-def _forecast() -> dict[str, pd.DataFrame]:
-    return {
-        "forecast_output": pd.DataFrame(
-            {
-                "SKU": ["SKU-1"],
-                "Product": ["Product 1"],
-                "Category": ["Category"],
-                "Time": [pd.Timestamp("2026-09-10")],
-                "Forecast": [7.0],
-            }
-        )
-    }
-
-
-def _prescriptive() -> dict[str, pd.DataFrame]:
-    return {
-        "risk_results": pd.DataFrame({"SKU": ["SKU-1"]}),
-        "mca_results": pd.DataFrame({"SKU": ["SKU-1"]}),
-        "recommendation_results": pd.DataFrame({"SKU": ["SKU-1"]}),
-    }
-
-
 def _run_stock_page(
     monkeypatch,
     *,
-    forecast_error: str | None = None,
     validation_valid: bool = True,
     missing_star_schema: bool = False,
 ) -> AppTest:
@@ -93,19 +73,56 @@ def _run_stock_page(
         "build_sku_mapping_from_stock_upload",
         lambda *_args, **_kwargs: (pd.DataFrame({"SKU": ["SKU-1"], "active": [True]}), pd.DataFrame()),
     )
-    if forecast_error:
-        def _raise_forecast(*_args, **_kwargs):
-            raise ValueError(forecast_error)
+    def unexpected_pipeline(*_args, **_kwargs):
+        pytest.fail("Stock validation must save before running any decision pipeline")
 
-        monkeypatch.setattr(forecasting_pipeline, "run_forecasting_pipeline", _raise_forecast)
-    else:
-        monkeypatch.setattr(forecasting_pipeline, "run_forecasting_pipeline", lambda *_args, **_kwargs: _forecast())
-    monkeypatch.setattr(prescriptive_pipeline, "run_prescriptive_pipeline", lambda *_args, **_kwargs: _prescriptive())
+    monkeypatch.setattr(forecasting_pipeline, "run_forecasting_pipeline", unexpected_pipeline)
+    monkeypatch.setattr(prescriptive_pipeline, "run_prescriptive_pipeline", unexpected_pipeline)
+
+    saved_snapshots = {}
+
+    def _save_inventory_snapshot(**kwargs):
+        metadata = {
+            "snapshot_id": "stock-ui-test",
+            "owner_username": kwargs["owner_username"],
+            "dataset_id": kwargs["dataset_id"],
+            "stock_as_of": kwargs["stock_as_of"].isoformat(),
+            "inventory_rows": len(kwargs["inventory"]),
+            "validation_status": "validated",
+            "is_active": True,
+            "downstream_status": "pending",
+        }
+        saved_snapshots[(metadata["owner_username"], metadata["dataset_id"])] = metadata
+        return metadata
+
+    monkeypatch.setattr(
+        inventory_store,
+        "save_active_inventory_snapshot",
+        _save_inventory_snapshot,
+    )
+    monkeypatch.setattr(
+        inventory_store,
+        "load_active_inventory_metadata",
+        lambda owner, dataset: saved_snapshots.get((owner, dataset)),
+    )
+    monkeypatch.setattr(
+        inventory_store,
+        "update_active_inventory_downstream_status",
+        lambda *_args, **_kwargs: None,
+    )
+    monkeypatch.setattr(
+        recommendation_store,
+        "save_bundle",
+        lambda *_args, **_kwargs: None,
+    )
 
     app = AppTest.from_file(PAGE_PATH, default_timeout=30)
     for key, value in DEFAULT_STATE.items():
         app.session_state[key] = value
     app.session_state["data_status"] = DataStatus.DATA_READY.value
+    app.session_state["authenticated"] = True
+    app.session_state["authenticated_username"] = "stock-ui-test"
+    app.session_state["active_dataset_id"] = "stock-ui-test-dataset"
     if not missing_star_schema:
         app.session_state["star_schema"] = {"dim_product": pd.DataFrame({"product_key": ["P-1"]})}
     app.session_state["prepared_transactions"] = pd.DataFrame({"Order ID": ["O-1"]})
@@ -116,28 +133,39 @@ def _run_stock_page(
 def _select_and_confirm_stock(app: AppTest) -> AppTest:
     app.file_uploader[1].set_value(("current-stock.xlsx", b"test workbook", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
     app.run()
-    app.date_input[0].set_value(date(2026, 9, 9))
+    app.date_input[0].set_value(date.today())
     app.checkbox[0].check()
     app.checkbox[1].check()
     return app.run()
 
 
 def _validate_stock_button(app: AppTest):
-    return next(button for button in app.button if button.label == "Validate stock data")
+    return next(
+        button
+        for button in app.button
+        if button.label.casefold() == "validate stock data"
+    )
 
 
 def test_validate_stock_data_click_publishes_a_persistent_success_outcome(monkeypatch):
+    def unexpected_sales_preview(*_args, **_kwargs):
+        pytest.fail("A closed sales preview must not load the full processed sales table")
+
+    monkeypatch.setattr(state, "get_processed_sales", unexpected_sales_preview)
     app = _select_and_confirm_stock(_run_stock_page(monkeypatch))
 
     assert not app.exception
     _validate_stock_button(app).click().run()
 
     assert not app.exception
-    assert any(message.value == "Current-stock snapshot validated and connected outputs refreshed." for message in app.success)
+    assert any(message.value == "Current-stock snapshot validated and saved." for message in app.success)
     assert app.session_state["inventory_validation"]["row_count"] == 2
-    assert len(app.session_state["risk_results"]) == 1
+    assert app.session_state["inventory_snapshot_metadata"]["downstream_status"] == "pending"
+    assert app.session_state["forecast_results"] is None
+    assert app.session_state["risk_results"] is None
     app.run()
-    assert any(message.value == "Current-stock snapshot validated and connected outputs refreshed." for message in app.success)
+    assert any(message.value == "Current-stock snapshot validated and saved." for message in app.success)
+    assert any(f"Validated Stock Snapshot</span><b>1 row, {date.today():%b %d, %Y}" in item.value for item in app.markdown)
 
 
 def test_stock_upload_restores_dimension_from_existing_runtime_snapshot(monkeypatch, tmp_path):
@@ -163,14 +191,14 @@ def test_stock_upload_restores_dimension_from_existing_runtime_snapshot(monkeypa
 
     app = _run_stock_page(monkeypatch, missing_star_schema=True)
     assert not app.exception
-    assert app.session_state["star_schema"]["dim_product"].loc[0, "product_key"] == "P-1"
-
     app = _select_and_confirm_stock(app)
+    assert app.session_state["star_schema"] is None
+    assert app.session_state["_active_dim_product_cache"]["frame"].loc[0, "product_key"] == "P-1"
     _validate_stock_button(app).click().run()
 
     assert not app.exception
     assert any(
-        message.value == "Current-stock snapshot validated and connected outputs refreshed."
+        message.value == "Current-stock snapshot validated and saved."
         for message in app.success
     )
 
@@ -202,42 +230,29 @@ def test_manual_stock_upload_loads_governed_product_dimension_without_session_sc
     assert len(crosswalk_dimensions) == 1
     pd.testing.assert_frame_equal(crosswalk_dimensions[0], expected_dim)
     assert any(
-        message.value == "Current-stock snapshot validated and connected outputs refreshed."
+        message.value == "Current-stock snapshot validated and saved."
         for message in app.success
     )
 
 
-def test_stock_workflow_shows_the_downstream_failure_and_retains_validated_snapshot(monkeypatch):
-    app = _select_and_confirm_stock(_run_stock_page(monkeypatch, forecast_error="No eligible SKU forecast is available"))
-
-    _validate_stock_button(app).click().run()
-
-    assert not app.exception
-    assert any("Current-stock processing did not complete." in message.value for message in app.error)
-    assert any(
-        "Reason: ValueError: No eligible SKU forecast is available" in message.value
-        for message in app.caption
-    )
-    assert app.session_state["inventory_validation"]["row_count"] == 2
-    assert app.session_state["forecast_results"] is None
-    assert app.session_state["risk_results"] is None
-
-
-def test_stock_workflow_shows_unexpected_downstream_exception_details(monkeypatch):
+def test_stock_workflow_retains_previous_snapshot_after_persistence_failure(monkeypatch):
     app = _select_and_confirm_stock(_run_stock_page(monkeypatch))
+    _validate_stock_button(app).click().run()
+    previous = app.session_state["inventory_snapshot_metadata"]
 
-    def _raise_forecast(*_args, **_kwargs):
-        raise RuntimeError("forecast worker failed")
+    def failed_save(**_kwargs):
+        raise RuntimeError("private test detail")
 
-    monkeypatch.setattr(forecasting_pipeline, "run_forecasting_pipeline", _raise_forecast)
+    monkeypatch.setattr(inventory_store, "save_active_inventory_snapshot", failed_save)
+    app.checkbox(key="confirm_stock_replacement").check().run()
     _validate_stock_button(app).click().run()
 
     assert not app.exception
-    assert any(
-        "Reason: RuntimeError: forecast worker failed" in message.value
-        for message in app.caption
-    )
-    assert app.session_state["inventory_validation"]["row_count"] == 2
+    assert any("The previously validated stock snapshot remains active." in m.value for m in app.error)
+    assert any("Reason: RuntimeError" in m.value for m in app.caption)
+    assert all("private test detail" not in m.value for m in app.caption)
+    assert app.session_state["inventory_snapshot_metadata"] == previous
+    assert app.session_state["forecast_results"] is None
 
 
 def test_stock_validation_failure_is_visible_without_publishing_stock_or_downstream_results(monkeypatch):
@@ -259,14 +274,14 @@ def test_future_stock_asof_date_blocks_validation(monkeypatch):
 
     assert not app.exception
     assert any("cannot be in the future" in message.value for message in app.error)
-    assert not any(button.label == "Validate stock data" for button in app.button)
+    assert _validate_stock_button(app).disabled
     assert app.session_state["inventory_validation"] is None
 
 
-def test_missing_snapshot_date_defaults_to_latest_transaction_date(monkeypatch):
+def test_missing_snapshot_date_requires_explicit_confirmation(monkeypatch):
     app = _run_stock_page(monkeypatch)
     app.session_state["prepared_transactions"] = pd.DataFrame(
-        {"order_date": ["2026-09-08", "2026-09-12", "invalid"]}
+        {"order_date": [str(date.today() - timedelta(days=2)), str(date.today() - timedelta(days=1)), "invalid"]}
     )
     app.file_uploader[1].set_value(
         ("current-stock.xlsx", b"test workbook", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
@@ -274,8 +289,8 @@ def test_missing_snapshot_date_defaults_to_latest_transaction_date(monkeypatch):
     app.run()
 
     assert not app.exception
-    assert app.date_input[0].value == date(2026, 9, 12)
-    assert any("latest transaction date as the TA-approved estimate" in item.value for item in app.caption)
+    assert app.date_input[0].value is None
+    assert any("No reliable snapshot date" in item.value for item in app.caption)
 
 
 def test_stock_workflow_uses_simple_spinner_without_detailed_progress_messages():

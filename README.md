@@ -1,6 +1,8 @@
 # TESPH-DSS
 Prescriptive Analytics Decision-Support System for Shopee Sales Performance and Inventory Replenishment Recommendations of TheEverythingShopPH.
 
+Latest backend refinement: [November 15 audit, verification evidence, and handoff steps](docs/backend_refinement_2026_11_15.md).
+
 TA historical validation is accepted. Equal-third MCA weights remain active; the eight-SKU synthetic staging check passed. This is an integration candidate, not a deployed release. Start with [documentation](docs/README.md), [technical handoff](docs/corrected_candidate_integration_handoff.md), and [setup](docs/integration_candidate_setup.md).
 
 ## Week 2 Analytics
@@ -675,3 +677,11 @@ adviser/client approves the operational limits.
 8. If a data issue is discovered later, report it to Member 1 so it can be corrected through the ETL process rather than manually modifying the final dataset.
 
 ---
+
+## November 26 source archive audit
+
+The corrected integration candidate includes [audit reports](audit_reports/05_final_audit.md), [test results](audit_reports/04_testing_results.md), and [setup and manual acceptance](audit_reports/07_setup_and_manual_acceptance.md). The bundled historical transaction and stock data were reconstructed from supplied source workbooks because the ZIP contained LFS pointers. The original return/refund evidence payload has been restored and matches its original Git LFS SHA-256. Historical coverage is documented in `docs/return_refund_coverage_record.md`; use `python qa/final_refund_integration.py` to validate the connected historical assessment without modifying an operator database. Updated sales require matching confirmed return/refund coverage and stock. Browser and hosted deployment checks are still required. See the latest report `audit_reports/22_source_integration_completion.md` for current status; earlier audit reports are retained as dated records. Keep authorized seller data private.
+
+## Targeted acceptance release (2026-11-26)
+
+See `audit_reports/41_final_acceptance_report.md` for the zero-forecast investigation, date safety changes, mapping exceptions, executed tests and local acceptance checklist. The bundled forecast is April 25–May 1, 2026, with a September 9 stock snapshot; the comparison is retrospective, not a current purchase plan. Reproduce evidence with `python qa/final_acceptance_analysis.py` and `python qa/final_mapping_exceptions.py`. No forecasting or MCA formula changes. Actual Streamlit acceptance remains pending because the execution environment cannot resolve the package index. Preserve the private source exports and keep this archive off public repositories.

@@ -8,7 +8,7 @@ Persists notifications in session_state to avoid rerun duplicates.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 import streamlit as st
@@ -150,20 +150,34 @@ def generate_system_notifications() -> None:
 
     # Data freshness alerts
     if get_preference(PREF_DATA_FRESHNESS):
-        inv_validation = st.session_state.get("inventory_validation")
-        if isinstance(inv_validation, dict):
-            stock_status = inv_validation.get("status", "")
-            stock_age_days = inv_validation.get("age_days")
-            threshold_days = get_preference(PREF_STOCK_RECENCY_DAYS)
-            if stock_status in ("stale", "Stale"):
-                age_str = f"{stock_age_days} days" if stock_age_days is not None else "unknown duration"
-                add_notification(
-                    level="warning",
-                    title="Stock data is stale",
-                    message=f"Current stock data is {age_str} old, exceeding the {threshold_days}-day threshold.",
-                    event_id=f"stale_stock_{stock_age_days}_{threshold_days}",
-                    page_link="pages/data_upload.py",
-                )
+        # Metadata is enough for freshness notifications; avoid deserializing
+        # the full inventory and crosswalk in the shared page header.
+        from utils.state import get_inventory_snapshot_metadata
+        from utils.stock_validation import validate_stock_as_of
+
+        inventory_metadata = get_inventory_snapshot_metadata()
+        raw_stock_date = inventory_metadata.get("stock_as_of") if inventory_metadata else None
+        try:
+            stock_date = (
+                raw_stock_date.date()
+                if isinstance(raw_stock_date, datetime)
+                else raw_stock_date
+                if isinstance(raw_stock_date, date)
+                else date.fromisoformat(str(raw_stock_date))
+            )
+        except (TypeError, ValueError):
+            stock_date = None
+        threshold_days = int(get_preference(PREF_STOCK_RECENCY_DAYS))
+        freshness = validate_stock_as_of(stock_date, threshold_days=threshold_days)
+        if stock_date is not None and freshness["is_stale"]:
+            stock_age_days = (date.today() - stock_date).days
+            add_notification(
+                level="warning",
+                title="Stock data is stale",
+                message=f"Current stock data is {stock_age_days} days old, exceeding the {threshold_days}-day threshold.",
+                event_id=f"stale_stock_{stock_age_days}_{threshold_days}",
+                page_link="pages/data_upload.py",
+            )
 
     # Critical stock-out risk alerts
     if get_preference(PREF_CRITICAL_RISK):

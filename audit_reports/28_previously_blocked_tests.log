@@ -1,0 +1,39 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+___ test_regeneration_does_not_replace_saved_results_when_calculation_fails ____
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f7a65b60180>
+
+    def test_regeneration_does_not_replace_saved_results_when_calculation_fails(monkeypatch):
+        import pytest
+        from utils.forecast_view import regenerate_forecast
+>       from utils import state
+
+tests/test_forecast_view_audit.py:26: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    """Centralized session state for the application foundation."""
+    
+    from enum import Enum
+    from threading import Lock
+    from typing import Any
+    
+    import pandas as pd
+>   import streamlit as st
+E   ModuleNotFoundError: No module named 'streamlit'
+
+utils/state.py:8: ModuleNotFoundError
+_____________ test_three_criterion_connected_pipeline_and_frontend _____________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-11/test_three_criterion_connected0')
+
+    def test_three_criterion_connected_pipeline_and_frontend(tmp_path):
+        from pathlib import Path
+>       from streamlit.testing.v1 import AppTest
+E       ModuleNotFoundError: No module named 'streamlit'
+
+tests/test_three_criterion_mca.py:143: ModuleNotFoundError
+=========================== short test summary info ============================
+FAILED tests/test_forecast_view_audit.py::test_regeneration_does_not_replace_saved_results_when_calculation_fails - ModuleNotFoundError: No module named 'streamlit'
+FAILED tests/test_three_criterion_mca.py::test_three_criterion_connected_pipeline_and_frontend - ModuleNotFoundError: No module named 'streamlit'
+2 failed in 0.14s

@@ -23,7 +23,6 @@ from runtime_data_store import (
     runtime_database_lock,
 )
 from star_schema_db import read_runtime_snapshot, record_ingestion_batch
-import utils.state as app_state
 
 
 def _raw_row(order_id: str, *, product: str = "Widget", quantity: int = 1) -> dict:
@@ -234,6 +233,30 @@ def test_bootstrap_uses_immutable_baseline_and_first_publish_preserves_it(tmp_pa
     assert len(active) == 3
     assert _checksum(baseline) == before
 
+    from runtime_data_store import load_active_processed_sales
+    from sales_processing import build_processed_sales_table
+
+    database = tmp_path / "runtime.db"
+    state = load_active_state(db_path=database, baseline_path=baseline)
+    sales = load_active_processed_sales(state.dataset_id, db_path=database)
+    pd.testing.assert_frame_equal(sales, build_processed_sales_table(state.transactions))
+    assert load_active_processed_sales("different-snapshot", db_path=database) is None
+
+
+def test_publication_rejects_input_as_database_destination(tmp_path):
+    from star_schema_db import LOAD_ORDER, load_runtime_snapshot
+
+    baseline, prepared = _baseline(tmp_path, [_raw_row("O-1")])
+    before = _checksum(baseline)
+    rebuilt = build_star_schema_tables(
+        prepared.drop(columns=["final_base_product_name", "final_category"])
+    )
+    state = load_active_state(db_path=tmp_path / "unused.db", baseline_path=baseline)
+    with pytest.raises(ValueError, match="protected data input"):
+        load_runtime_snapshot({name: rebuilt[name] for name in LOAD_ORDER}, prepared,
+                              state.batches, {"baseline_path": str(baseline)}, baseline)
+    assert _checksum(baseline) == before
+
 
 def test_reupload_deduplicates_content_even_when_filename_changes(tmp_path):
     baseline, historical = _baseline(tmp_path, [_raw_row("O-1")])
@@ -349,6 +372,7 @@ def test_active_stars_and_prepared_transactions_share_one_snapshot(tmp_path):
 
 
 def test_current_stock_session_state_is_isolated_from_active_transactions(monkeypatch, tmp_path):
+    import utils.state as app_state
     """Current stock is a separate snapshot; storing it cannot alter history."""
     baseline, _ = _baseline(tmp_path, [_raw_row("O-1")])
     _, active, _, _ = publish_validated_upload(
@@ -506,6 +530,58 @@ def test_zero_new_row_audit_failure_rolls_back_without_changing_authority(tmp_pa
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     finally:
         conn.close()
+
+
+def test_equivalent_upload_refreshes_stale_sales_rule_once(tmp_path):
+    from etl_streamlit import run_etl_from_upload
+    from runtime_data_store import load_active_processed_sales
+    from sales_processing import SALES_RULE_VERSION
+
+    completed = _raw_row("O-1")
+    delivered = _raw_row("O-2", product="Second")
+    delivered["Order Status"] = "Delivered"
+    baseline, _ = _baseline(tmp_path, [completed, delivered])
+    database = tmp_path / "runtime.db"
+    publish_validated_upload(_prepared([completed]), source_filename="initial.csv",
+                             db_path=database, baseline_path=baseline)
+    with closing(sqlite3.connect(database)) as conn, conn:
+        conn.execute("UPDATE runtime_metadata SET value='old-rule' WHERE key='sales_rule_version'")
+        conn.execute(
+            "INSERT INTO actual_sales_lines SELECT rowid, 2, date(order_date) "
+            "FROM prepared_transactions WHERE \"Order Status\" = 'Delivered'"
+        )
+    prior = load_active_state(db_path=database, baseline_path=baseline)
+    payload = pd.DataFrame([completed]).to_csv(index=False).encode()
+    refreshed = run_etl_from_upload(payload, "retry.csv", db_path=database, baseline_path=baseline)
+    assert refreshed.success and not refreshed.reused_existing_outputs
+    assert refreshed.dataset_id == prior.dataset_id
+    current = load_active_state(db_path=database, baseline_path=baseline)
+    pd.testing.assert_frame_equal(prior.transactions, current.transactions)
+    assert current.sales_rule_version == SALES_RULE_VERSION
+    assert load_active_processed_sales(current.dataset_id, db_path=database)["Sales Status"].tolist() == ["Completed"]
+    repeated = run_etl_from_upload(payload, "retry.csv", db_path=database, baseline_path=baseline)
+    assert repeated.success and repeated.reused_existing_outputs
+
+
+def test_synthetic_later_export_advances_runtime_without_rewriting_baseline(tmp_path):
+    from etl_streamlit import run_etl_from_upload
+    from runtime_data_store import load_active_processed_sales
+
+    earlier, later = _raw_row("fixture-april"), _raw_row("fixture-may")
+    earlier["Order Creation Date"] = "2026-04-24 10:00:00"
+    later["Order Creation Date"] = "2026-05-03 10:00:00"
+    baseline, _ = _baseline(tmp_path, [earlier])
+    before = _checksum(baseline)
+    db_path = tmp_path / "runtime.db"
+    upload = pd.DataFrame([later]).to_csv(index=False).encode()
+    first = run_etl_from_upload(upload, "fixture-may.csv", db_path=db_path, baseline_path=baseline)
+    retry = run_etl_from_upload(upload, "fixture-may-again.csv", db_path=db_path, baseline_path=baseline)
+    assert first.success and retry.success and retry.reused_existing_outputs
+    assert first.dataset_id == retry.dataset_id
+    assert len(retry.prepared_transactions) == 2
+    sales = load_active_processed_sales(retry.dataset_id, db_path=db_path)
+    assert str(sales["Sales Date"].max()) == "2026-05-03"
+    assert _checksum(baseline) == before
 
 
 def test_partial_and_new_uploads_still_publish_full_runtime_snapshot(monkeypatch, tmp_path):

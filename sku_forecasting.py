@@ -14,13 +14,13 @@ import pandas as pd
 from analytics_calculations import (
     _clean_text,
     _require_columns,
-    exclude_incomplete_latest_month,
     prepare_transactions,
 )
 from analytics_data import load_transactions
+from category_scope import build_category_eligibility, selected_categories
 from forecasting_calculations import (
     calculate_forecast_metrics,
-    evaluate_category_eligibility,
+    calculate_mape,
     exponential_smoothing,
     forecast_values,
     linear_regression,
@@ -28,16 +28,7 @@ from forecasting_calculations import (
     prepare_forecasting_dataset,
     select_best_forecast_method,
 )
-from methodology_config import (
-    CATEGORY_ASSESSMENT_WINDOW,
-    DEMAND_CONTRIBUTION_WEIGHT,
-    FORECAST_DEMAND_DEFINITION,
-    ForecastConfig,
-    MINIMUM_COMPLETENESS,
-    MINIMUM_CONSISTENCY,
-    MINIMUM_HISTORY_PERIODS,
-    REVENUE_CONTRIBUTION_WEIGHT,
-)
+from methodology_config import ForecastConfig
 
 
 MAPPING_COLUMNS = ["product_key", "SKU", "Product", "Category", "active", "category_active", "client_approved"]
@@ -63,7 +54,7 @@ def mapping_template(transactions: pd.DataFrame) -> pd.DataFrame:
 
 def validate_mapping(mapping: pd.DataFrame) -> pd.DataFrame:
     _require_columns(mapping, MAPPING_COLUMNS)
-    optional = [c for c in ("catalog_active", "Eligibility Basis", "Stock As-Of Date") if c in mapping]
+    optional = [c for c in ("catalog_active", "Eligibility Basis", "Stock As-Of Date", "Seller SKU", "Identity Basis") if c in mapping]
     result = mapping[MAPPING_COLUMNS + optional].copy()
     if "catalog_active" not in result:
         result["catalog_active"] = False
@@ -90,12 +81,13 @@ def validate_mapping(mapping: pd.DataFrame) -> pd.DataFrame:
 def prepare_sku_history(
     transactions: pd.DataFrame, config: ForecastConfig,
     *, coverage_end: str | pd.Timestamp | None = None,
+    confirmed_periods: pd.PeriodIndex | None = None,
 ) -> pd.DataFrame:
-    """Aggregate per historical variation, filling zeros only after first sighting.
+    """Aggregate per variation using the supplied export's calendar.
 
-    coverage_end is the last fully observed calendar date from the export, not
-    the current date. Without it, the last transaction date is a conservative
-    bound; a partial final month is excluded in monthly mode.
+    With confirmed periods, reject missing coverage instead of zero-filling it.
+    Without that evidence, continuity inside the export bounds is assumed.
+    The last transaction date bounds the default; monthly mode drops a partial month.
     """
     frame = prepare_transactions(transactions)
     if frame.empty:
@@ -113,6 +105,13 @@ def prepare_sku_history(
     frame = frame.loc[frame["Time"].dt.to_period(config.frequency).le(period)].copy()
     if frame.empty:
         return pd.DataFrame(columns=HISTORY_COLUMNS)
+    if confirmed_periods is not None:
+        if confirmed_periods.freqstr != period.freqstr or confirmed_periods.hasnans:
+            raise ValueError("Confirmed coverage periods must match the forecast frequency")
+        required = pd.period_range(frame["Time"].min().to_period(config.frequency), period)
+        uncovered = required.difference(confirmed_periods)
+        if not uncovered.empty:
+            raise ValueError(f"Unconfirmed source coverage beginning {uncovered[0]}; cannot fill missing periods with zero")
     frame["Time"] = frame["Time"].dt.to_period(config.frequency).dt.to_timestamp()
     parts = []
     for key, group in frame.groupby("Product Key", sort=True):
@@ -192,6 +191,74 @@ def tune_parameters(train: pd.DataFrame, config: ForecastConfig) -> tuple[int, f
     return window, alpha, scores.reset_index(drop=True)
 
 
+def _smoothing_levels(values: np.ndarray, alpha: float) -> np.ndarray:
+    levels = np.empty(len(values))
+    levels[0] = values[0]
+    for index in range(1, len(values)):
+        levels[index] = alpha * values[index] + (1 - alpha) * levels[index - 1]
+    return levels
+
+
+def _tune_parameter_values(
+    values: np.ndarray, config: ForecastConfig, *, smoothing: dict[float, np.ndarray] | None = None,
+) -> tuple[int, float]:
+    """Numeric equivalent of nested tuning used only inside SKU backtests.
+
+    `tune_parameters` also publishes the parameter-search audit and therefore
+    intentionally constructs a DataFrame.  Reconstructing that audit at every
+    rolling origin is unnecessary work; this helper preserves its selection
+    rules while operating on the already validated numeric demand vector.
+    """
+    values = np.asarray(values, dtype=float)
+    inner_horizon = min(config.horizon, max(1, len(values) - min(config.windows)))
+    windows = sorted({window for window in config.windows if window <= len(values) - inner_horizon})
+    if not windows:
+        raise ValueError("Insufficient training history to validate an MA window")
+    last = len(values) - inner_horizon
+    first = max(max(windows), last - config.tuning_periods + 1)
+    origins = np.arange(first, last + 1, dtype=int)
+    actuals = np.concatenate([values[origin:origin + inner_horizon] for origin in origins])
+
+    def score(errors: np.ndarray) -> tuple[float, float, float]:
+        mae = float(np.mean(np.abs(errors)))
+        rmse = float(np.sqrt(np.mean(np.square(errors))))
+        if config.mape_zero_policy == "denominator_floor":
+            mape = float(np.mean(np.abs(errors) / np.maximum(actuals, config.mape_denominator_floor)) * 100)
+        else:
+            mape = np.nan if (actuals == 0).any() else float(np.mean(np.abs(errors) / actuals) * 100)
+        return mape, rmse, mae
+
+    ma_candidates: list[tuple[float, float, int]] = []
+    for window in windows:
+        # Moving Average is recursive across a multi-step holdout: later
+        # steps include earlier forecast values, exactly as forecast_values.
+        predicted_parts = []
+        for origin in origins:
+            history = np.empty(window + inner_horizon, dtype=float)
+            history[:window] = values[origin - window:origin]
+            for step in range(inner_horizon):
+                history[window + step] = float(np.mean(history[step:step + window]))
+            predicted_parts.append(history[-inner_horizon:])
+        predictions = np.concatenate(predicted_parts)
+        mape, rmse, _ = score(actuals - predictions)
+        # Pandas stable sort places undefined MAPE after finite scores.
+        ma_candidates.append((mape, rmse, window))
+    window = min(
+        ma_candidates,
+        key=lambda row: (not np.isfinite(row[0]), row[0] if np.isfinite(row[0]) else 0.0, row[1], row[2]),
+    )[2]
+
+    es_candidates: list[tuple[float, float, float]] = []
+    for alpha in sorted(set(config.es_alphas)):
+        levels = _smoothing_levels(values, alpha) if smoothing is None else smoothing[alpha]
+        predictions = np.repeat(levels[origins - 1], inner_horizon)
+        _, rmse, mae = score(actuals - predictions)
+        # The approved implementation selects ES alpha by SSE/RMSE then MAE.
+        es_candidates.append((rmse, mae, float(alpha)))
+    alpha = min(es_candidates, key=lambda row: (row[0], row[1], row[2]))[2]
+    return int(window), alpha
+
+
 def backtest_sku(data: pd.DataFrame, config: ForecastConfig) -> pd.DataFrame:
     """All three methods share expanding origins and the same holdout horizon."""
     rows = []
@@ -205,7 +272,14 @@ def backtest_sku(data: pd.DataFrame, config: ForecastConfig) -> pd.DataFrame:
     cat_val = data["Category"].iloc[0]
     demand_arr = pd.to_numeric(data["Demand"], errors="coerce").to_numpy(dtype=float)
     time_series = pd.to_datetime(data["Time"], errors="coerce").reset_index(drop=True)
-    if time_series.isna().any() or not np.isfinite(demand_arr).all() or (demand_arr < 0).any():
+    if time_series.isna().any():
+        raise ValueError("Forecast history must contain valid dates")
+    expected = pd.period_range(
+        time_series.iloc[0].to_period(config.frequency), periods=len(time_series), freq=config.frequency
+    ).to_timestamp()
+    if not np.array_equal(expected.to_numpy(), time_series.to_numpy()):
+        raise ValueError("Forecast dates must form a complete, ordered calendar before training and validation")
+    if not np.isfinite(demand_arr).all() or (demand_arr < 0).any():
         # Fall back to _predict validation if malformed inputs are passed
         for origin in range(first_origin, last_origin + 1):
             train = data.iloc[:origin]
@@ -225,26 +299,23 @@ def backtest_sku(data: pd.DataFrame, config: ForecastConfig) -> pd.DataFrame:
         return pd.DataFrame(rows, columns=DETAIL_COLUMNS)
 
     time_list = data["Time"].tolist()
+    # An ES level at index t depends only on demand through t. Every origin
+    # reads its training prefix from the same recurrence with identical arithmetic.
+    smoothing = {
+        alpha: _smoothing_levels(demand_arr[:last_origin], alpha)
+        for alpha in sorted(set(config.es_alphas))
+    }
     for origin in range(first_origin, last_origin + 1):
-        train = data.iloc[:origin]
-        window, alpha, _ = tune_parameters(train, config)
+        window, alpha = _tune_parameter_values(demand_arr[:origin], config, smoothing=smoothing)
         origin_time = time_list[origin - 1]
-        expected_times = pd.period_range(
-            time_series.iloc[origin - 1].to_period(config.frequency) + 1,
-            periods=config.horizon,
-            freq=config.frequency,
-        ).to_timestamp()
-        actual_times = time_series.iloc[origin:origin + config.horizon].reset_index(drop=True)
-        if not pd.Series(expected_times).equals(actual_times):
-            raise ValueError("Validation forecast dates must match the complete holdout calendar")
         actual_demands = demand_arr[origin:origin + config.horizon]
         holdout_times = time_list[origin:origin + config.horizon]
         train_vals = demand_arr[:origin]
         for method in METHODS:
-            preds = np.maximum(
-                forecast_values(train_vals, method, config.horizon, window=window, alpha=alpha),
-                0.0,
-            )
+            if method == "Exponential Smoothing":
+                preds = np.repeat(smoothing[alpha][origin - 1], config.horizon)
+            else:
+                preds = np.maximum(forecast_values(train_vals, method, config.horizon, window=window), 0.0)
             ma_w = window if method == "Moving Average" else np.nan
             es_a = alpha if method == "Exponential Smoothing" else np.nan
             for step in range(config.horizon):
@@ -268,7 +339,7 @@ def sku_metrics(detail: pd.DataFrame, config: ForecastConfig) -> pd.DataFrame:
             **{"Validation Observations": ("Actual", "size"), "Zero Actual Count": ("Actual", lambda s: int(s.eq(0).sum()))}
         ).reset_index()
         metrics = metrics.merge(counts, on="Method", validate="one_to_one")
-        raw = calculate_forecast_metrics(group, mape_zero_actual_policy="return_nan")
+        raw = calculate_mape(group, zero_actual_policy="return_nan")
         metrics = metrics.merge(raw[["Method", "MAPE"]].rename(columns={"MAPE": "Raw MAPE"}),
                                 on="Method", validate="one_to_one")
         metrics["SKU"] = sku
@@ -283,6 +354,7 @@ def sku_metrics(detail: pd.DataFrame, config: ForecastConfig) -> pd.DataFrame:
 def run_sku_forecasting(
     transactions: pd.DataFrame | None = None, *, mapping: pd.DataFrame | None = None,
     config: ForecastConfig | None = None, coverage_end: str | pd.Timestamp | None = None,
+    confirmed_periods: pd.PeriodIndex | None = None,
 ) -> dict[str, pd.DataFrame]:
     config = config or ForecastConfig()
     config.validate()
@@ -292,16 +364,25 @@ def run_sku_forecasting(
     if default_data and mapping is None:
         from active_inventory import build_active_mapping
         mapping, inventory_review = build_active_mapping(transactions)
+    coverage_end = coverage_end if coverage_end is not None else pd.to_datetime(transactions["order_date"]).max()
+    # Assess all validated categories before any restricted SKU computation.
+    # The full transaction input is retained elsewhere for descriptive work.
+    category_eligibility = build_category_eligibility(
+        transactions, coverage_end=coverage_end
+    )
+    selected_category_ids = selected_categories(category_eligibility)
     # Expand calendars only for mapped candidates, but retain every source key
     # in the exclusion report and preserve the full export's coverage boundary.
     history_source = transactions
     if mapping is not None:
         mapping = validate_mapping(mapping)
         candidates = mapping.loc[mapping["active"] & mapping["category_active"] &
-                                 (mapping["client_approved"] | mapping["catalog_active"]), "product_key"]
+                                 (mapping["client_approved"] | mapping["catalog_active"]) &
+                                 mapping["Category"].astype("string").isin(selected_category_ids), "product_key"]
         history_source = transactions.loc[transactions["product_key"].astype("string").isin(candidates)]
-    coverage_end = coverage_end if coverage_end is not None else pd.to_datetime(transactions["order_date"]).max()
-    history = prepare_sku_history(history_source, config, coverage_end=coverage_end)
+    history = prepare_sku_history(
+        history_source, config, coverage_end=coverage_end, confirmed_periods=confirmed_periods
+    )
     results = {
         "forecasting_dataset": history, "sku_dataset": pd.DataFrame(columns=HISTORY_COLUMNS),
         "validation_detail": pd.DataFrame(columns=DETAIL_COLUMNS),
@@ -316,20 +397,7 @@ def run_sku_forecasting(
         "methodology": pd.DataFrame([{"Parameter": k, "Value": str(v)} for k, v in asdict(config).items()]),
         "inventory_review": inventory_review,
     }
-    category_history = prepare_forecasting_dataset(
-        exclude_incomplete_latest_month(transactions, coverage_end=coverage_end),
-        frequency="M",
-        demand_definition=FORECAST_DEMAND_DEFINITION,
-    )
-    results["category_eligibility"] = evaluate_category_eligibility(
-        category_history,
-        assessment_window=CATEGORY_ASSESSMENT_WINDOW,
-        minimum_history_periods=MINIMUM_HISTORY_PERIODS,
-        minimum_completeness=MINIMUM_COMPLETENESS,
-        minimum_consistency=MINIMUM_CONSISTENCY,
-        demand_contribution_weight=DEMAND_CONTRIBUTION_WEIGHT,
-        revenue_contribution_weight=REVENUE_CONTRIBUTION_WEIGHT,
-    )
+    results["category_eligibility"] = category_eligibility
     keys = mapping_template(transactions).rename(columns={"product_key": "Product Key"})[
         ["Product Key", "SKU", "Product", "Category"]
     ]
@@ -351,8 +419,10 @@ def run_sku_forecasting(
         eligibility["Reason"] = np.select(
             [eligibility["SKU"].isna(), ~(eligibility["client_approved"].eq(True) | eligibility["catalog_active"].eq(True)),
              ~eligibility["category_active"].eq(True), ~eligibility["active"].eq(True),
+             ~eligibility["Mapped Category"].astype("string").isin(selected_category_ids),
              ~eligibility["Product Key"].isin(history["Product Key"])],
-            ["Missing SKU mapping", "Not client-approved", "Inactive category", "Inactive SKU", "No complete history"],
+            ["Missing SKU mapping", "Not client-approved", "Inactive category", "Inactive SKU",
+             "Outside selected Top 3 eligible category scope", "No complete history"],
             default="Eligible",
         )
         eligibility["Eligible"] = eligibility["Reason"].eq("Eligible")
@@ -409,9 +479,14 @@ def run_sku_forecasting(
     results["selection_status"] = pd.DataFrame([{
         "Status": "Ready" if not output.empty else "No eligible SKU forecasts",
         "Forecast SKU Count": output["SKU"].nunique(),
+        "Selected Category Count": len(selected_category_ids),
+        "Selected Categories": ", ".join(sorted(selected_category_ids)),
         "Methodology Status": "TA constraints with documented team implementation decisions",
         "Approval Reference": config.approval_reference,
         "History Coverage End": coverage_end,
+        "Training Calendar Coverage": (
+            "Confirmed periods supplied" if confirmed_periods is not None else "Assumed continuity; not independently confirmed"
+        ),
         "Forecast End": output["Time"].max() if not output.empty else pd.NaT,
         "Historical Only": bool(not output.empty and output["Time"].max().normalize() < pd.Timestamp.today().normalize()),
     }])

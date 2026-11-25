@@ -241,7 +241,7 @@ def _read_stock_export_file(path: str | Path) -> pd.DataFrame:
 
     suffix = source.suffix.casefold()
     if suffix == ".csv":
-        return pd.read_csv(source, header=None, dtype="object", low_memory=False)
+        return pd.read_csv(source, header=None, dtype="object", low_memory=False, keep_default_na=False)
     if suffix == ".xlsx":
         try:
             return pd.read_excel(source, header=None, dtype="object", engine="openpyxl")
@@ -905,15 +905,15 @@ def calculate_stock_out_risk(
     supplier_lead_time = result[lead_time_column]
     result["Stock-Out Risk"] = np.select(
         [
-            ~positive_demand,
             ~has_stock,
+            ~positive_demand,
             result[CURRENT_STOCK_COLUMN].le(0),
             doi.le(supplier_lead_time),
             doi.le(supplier_lead_time * thresholds.medium_buffer_multiplier),
         ],
         [
-            "No Forecast Demand",
             "Insufficient Stock Data",
+            "No Forecast Demand",
             "Critical",
             "High",
             "Medium",
@@ -1210,8 +1210,10 @@ def calculate_safety_stock(
 
     if not np.isfinite(forecast_demand) or forecast_demand < 0:
         raise ValueError("Forecast demand must be finite and non-negative")
-    if forecast_horizon_days < 1 or safety_stock_days < 0:
-        raise ValueError("Forecast horizon must be positive and safety days non-negative")
+    if isinstance(forecast_horizon_days, bool) or not isinstance(forecast_horizon_days, int) or forecast_horizon_days < 1:
+        raise ValueError("Forecast horizon must be a positive integer")
+    if isinstance(safety_stock_days, bool) or not isinstance(safety_stock_days, int) or safety_stock_days < 0:
+        raise ValueError("Safety days must be a non-negative integer")
     average_daily_demand = forecast_demand / forecast_horizon_days
     return int(np.ceil(average_daily_demand * safety_stock_days))
 
@@ -1232,8 +1234,8 @@ def calculate_target_stock_level(
 
     if not np.isfinite(forecast_demand) or forecast_demand < 0:
         raise ValueError("Forecast demand must be finite and non-negative")
-    if forecast_horizon_days < 1:
-        raise ValueError("Forecast horizon must be positive")
+    if isinstance(forecast_horizon_days, bool) or not isinstance(forecast_horizon_days, int) or forecast_horizon_days < 1:
+        raise ValueError("Forecast horizon must be a positive integer")
     REPLENISHMENT_CONFIG.validate()
     if any(
         isinstance(days, bool) or not isinstance(days, int) or days < 0

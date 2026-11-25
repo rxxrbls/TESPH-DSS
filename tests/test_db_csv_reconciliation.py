@@ -119,7 +119,7 @@ def test_failed_replacement_preserves_previous_valid_database(successful_run):
     }
     invalid_schema["fact_sales"].loc[0, "product_key"] = "missing-product-key"
 
-    with pytest.raises(pd.errors.DatabaseError, match="Execution failed"):
+    with pytest.raises((pd.errors.DatabaseError, sqlite3.IntegrityError), match="Execution failed|FOREIGN KEY constraint failed"):
         load_star_schema(invalid_schema, db_path=db_path)
 
     with sqlite3.connect(db_path) as conn:

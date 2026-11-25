@@ -16,29 +16,29 @@ GUIDES = [
     {
         "title": "Getting Started",
         "description": "An overview of TheEverythingShopPH and how to begin using the system.",
-        "body": "Start by signing in, checking the data status, uploading the latest Shopee and stock files, then reviewing the generated analytics and recommendations.",
+        "body": "Start by signing in, checking the data status, uploading the latest Shopee transaction, stock, and (when available) return/refund files, then reviewing the generated analytics and recommendations.",
         "steps": [
             ("Sign in to your account", "Use your authorized credentials to access the system."),
-            ("Check Data ready", "Use the top bar status to confirm whether a processed dataset is already available."),
-            ("Upload and process data", "Open Data Upload & ETL when the system needs a fresh Shopee transaction export or stock file."),
+            ("Check Data ready", "The top bar confirms that sales data is processed. Check each dataset status and the dated warnings before relying on forecast, risk, or purchasing outputs."),
+            ("Upload and process data", "Open Upload & Manage Data when the system needs fresh Shopee transaction, stock, or return/refund evidence."),
             ("Review decision pages", "Use the dashboard, analytics, forecasts, risk view, prioritization, and recommendations to support inventory decisions."),
         ],
     },
     {
-        "title": "Data Upload & ETL",
+        "title": "Upload & Manage Data",
         "description": "Prepare Shopee transaction and stock data for all DSS pages.",
-        "body": "This page accepts supported Shopee transaction exports, validates the detected columns, runs the ETL steps, and publishes clean data for the rest of the app. It also includes a current stock upload area and a stock-out threshold input.",
+        "body": "This page accepts Shopee transaction exports, current-stock workbooks, and return/refund evidence. It validates each workflow separately, then publishes clean data for the rest of the app. A failed upload does not replace a previously valid active snapshot.",
         "steps": [
             ("Choose the Shopee export", "Use the file uploader to select the latest transaction export."),
             ("Review detected schema", "Check the detected columns and validation output before relying on the dataset."),
-            ("Run the ETL flow", "Process only validated files so dashboards and models use clean transaction data."),
-            ("Upload stock data when needed", "Use the stock upload section so risk and replenishment pages can compare demand against current stock."),
+            ("Process the data", "Process only validated files so dashboards and models use clean transaction data."),
+            ("Upload stock and return/refund evidence", "Validate the stock snapshot date and sellable quantities before using risk and replenishment pages. Return/refund evidence improves the related review outputs."),
         ],
     },
     {
         "title": "Sales & Product Analytics",
         "description": "Understand sales, products, categories, returns, cancellations, and product movement.",
-        "body": "This page summarizes the active processed transaction dataset with KPI cards, product performance tables, trend charts, return and cancellation views, and movement classifications.",
+        "body": "This page summarizes all valid categories in the active processed transaction dataset. Its filters apply to the KPI cards, tables, and charts together. Estimated net sales after returned units is not the same as cash refunds.",
         "steps": [
             ("Start with the sales summary", "Use the KPI cards for a quick view of total sales and transaction activity."),
             ("Review product performance", "Check which products contribute the most revenue and quantity."),
@@ -49,45 +49,45 @@ GUIDES = [
     {
         "title": "Demand Forecasting",
         "description": "Inspect demand forecasts generated from the current transaction history.",
-        "body": "The forecasting page lets you review SKU and category demand projections. It includes method selection cards, category controls, charts, and detailed forecast tables when enough processed data is available.",
+        "body": "Sales Forecast shows a seven-day horizon after the latest uploaded sales date. Models are selected using historical validation. Search suggestions also provide exact-variation sales-history estimates; these are separate from inventory-linked forecasts. Historical replay excludes later records and is not a current forecast.",
         "steps": [
-            ("Select a forecast method", "Use the method buttons to compare the available forecasting output."),
-            ("Choose the category or product view", "Use the available selector to focus the forecast on the items you want to inspect."),
-            ("Read the chart", "Use the line or bar visuals to compare historical demand and projected demand."),
-            ("Check the table", "Use the detailed rows when you need exact values for planning."),
+            ("Generate or reset", "Generate Forecast recalculates from the uploaded history. Reset clears the selection. Unchanged data can produce unchanged results."),
+            ("Find a product", "Choose a category for the mapped overview, or type a product name or SKU and choose a search suggestion to inspect that exact variation."),
+            ("Check dates and validation", "Review the forecast dates and method-validation details. Zero-error validation on an all-zero window does not establish accuracy during active sales."),
+            ("Check the table", "Use the seven-day SKU forecast table when you need exact values for planning. A zero forecast is different from an unavailable forecast."),
         ],
     },
     {
         "title": "Stock-Out Risk",
         "description": "Identify products that may run out based on demand, forecast outputs, and current stock.",
-        "body": "This page combines mapped stock data, demand signals, and forecast results to classify stock-out risk. It includes summary cards, risk distribution charts, detailed tables, and comparison controls.",
+        "body": "This page combines mapped stock data, demand signals, and forecast results to classify risk of running out of stock. Critical, High, Medium, Low, No Forecast Demand, and Insufficient Stock Data are displayed separately so unavailable evidence is not mistaken for zero demand.",
         "steps": [
             ("Review the risk summary", "Start with the overview cards to understand the number of items needing attention."),
             ("Use the risk table", "Sort or scan products by risk level, stock, and supporting metrics."),
-            ("Inspect distribution charts", "Use the visuals to see how risk is spread across products or groups."),
-            ("Compare selected items", "Use the selector controls to inspect specific products in more detail."),
+            ("Check input dates", "Compare the stock snapshot and forecast dates. A stock snapshot later than the forecast does not establish current stock-out risk."),
+            ("Search or download details", "Use product suggestions and Apply Filters, or download the full details. No Forecast Demand is not proof of stock availability; missing stock evidence is unavailable."),
         ],
     },
     {
-        "title": "Product Prioritization (MCA)",
+        "title": "Product Priorities",
         "description": "Rank products using the approved multi-criteria analysis output.",
-        "body": "Product Prioritization shows normalized MCA ranking results for products in the active dataset. The page includes a product selector, ranking table, and visual breakdowns for understanding priority scores.",
+        "body": "Product Priorities uses the approved multi-criteria analysis (MCA) method to rank products in the active dataset. The page includes a product selector, ranking table, and visual breakdowns for understanding priority scores. Rankings are decision support, not certainty or stock-risk classifications.",
         "steps": [
             ("Open the ranking view", "Use the priority list to see which products are ranked highest."),
             ("Select a product", "Use the product selector to inspect one item more closely."),
-            ("Read the score breakdown", "Use the chart and table outputs to understand why the product ranks where it does."),
+            ("Read the score breakdown", "Expand Calculation details and downloads for raw inputs, normalized contributions, readiness, and sensitivity. Constant criteria normalize to 0.5; tied scores are ordered by SKU and can cross priority-group boundaries."),
             ("Use rankings as decision support", "Treat the ranking as guidance alongside stock, demand, and business judgment."),
         ],
     },
     {
         "title": "Replenishment Recommendations",
         "description": "Review suggested replenishment actions from stock position and demand signals.",
-        "body": "This page presents replenishment guidance generated from the active stock, demand forecast, and recommendation rules. It includes summary cards and a recommendation table for planning restocks.",
+        "body": "This page presents replenishment guidance generated from the active stock, selected-category demand forecast, and approved recommendation rules. Review the visible output status before acting: preliminary outputs require extra validation, and every recommendation still needs business-owner review.",
         "steps": [
             ("Check recommendation totals", "Use the KPI cards to see the overall replenishment picture."),
             ("Review the table", "Scan the recommendations by product and suggested action."),
             ("Prioritize urgent items", "Use risk and recommendation fields to decide what needs attention first."),
-            ("Validate before ordering", "Confirm supplier availability, budget, and business context before acting."),
+            ("Validate before ordering", "Confirm aligned sales and stock dates, supplier lead time, supplier availability, and budget before ordering."),
         ],
     },
     {
@@ -103,11 +103,11 @@ GUIDES = [
     {
         "title": "Account Settings",
         "description": "Manage profile, session, inventory reference, and system information.",
-        "body": "Settings contains General, Inventory & Data, and System Information tabs. From there you can edit profile information, change password, adjust session timeout, open Help, and navigate to data upload tools.",
+        "body": "Settings contains General, Inventory & Data, and System & Data Overview tabs. From there you can edit profile information, change password, adjust session timeout, open Help, and navigate to data upload tools.",
         "steps": [
             ("Use General settings", "Edit profile details, change password, or adjust session timeout where available."),
             ("Use Inventory & Data", "Review supported data formats and open the upload workflow."),
-            ("Check System Information", "Use the system tab for local app and configuration details."),
+            ("Check System & Data Overview", "Review upload times, stored sales-record counts, and system information."),
         ],
     },
 ]
@@ -123,7 +123,7 @@ def _styles() -> None:
     st.markdown(
         """
         <style>
-        .help-header { display:flex; align-items:flex-start; gap:1rem; margin:1.15rem 0 .9rem; }
+        .help-header { display:flex; align-items:flex-start; gap:1rem; margin:0 0 .25rem; }
         .help-header-icon { display:grid; margin-top:1rem; place-items:center; width:2.4rem; height:2.4rem; flex:0 0 2.4rem; border-radius:.55rem; background:#FEF7E7; color:#D9980F; }
         .help-header .section-title { margin:0 0 -.50rem !important; font-size:1.55rem !important; font-weight:700 !important; line-height:1.25 !important; }
         .help-header .section-description { margin:0 !important; }
@@ -191,7 +191,7 @@ def _styles() -> None:
         .guide-step-title { margin:0 !important; color:#252525 !important; font-size:.86rem !important; font-weight:850 !important; line-height:1.3 !important; }
         .guide-step-copy { margin:.22rem 0 0 !important; color:#625C54 !important; font-size:.76rem !important; line-height:1.4 !important; }
         @media (max-width: 860px) {
-            .help-header { margin-bottom:.75rem; }
+            .help-header { margin-bottom:.25rem; }
             .guide-welcome { grid-template-columns:1fr; padding:1.2rem; }
             .guide-step { padding-left:.2rem; }
         }

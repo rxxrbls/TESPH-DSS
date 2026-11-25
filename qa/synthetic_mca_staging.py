@@ -41,7 +41,11 @@ def run(output):
             'Return / Refund Status':'Request Refunded','Return Quantity':(i+1)*5,
             'Return/Refund Solution':'Refund Only','Refund Completed Time':''})
     tx=pd.concat(txs,ignore_index=True); stock=pd.concat(stocks,ignore_index=True)
-    forecasts={'forecast_output':pd.concat(forecasts,ignore_index=True)}
+    # Synthetic staging supplies the same selected-category contract as the
+    # production forecasting pipeline.  Do not rely on a two-day fixture to
+    # satisfy the real 24-month Top-3 eligibility rule.
+    forecasts={'forecast_output':pd.concat(forecasts,ignore_index=True),
+               'category_eligibility':pd.DataFrame({'Category':['A'],'Selected':[True]})}
     analytics={'sales_velocity':pd.DataFrame({'Product Key':[f'SYNTH-P{i}' for i in range(8)],'Sales Velocity':[10.]*8})}
     cov=Coverage('2026-09-01','2026-09-02','2026-09-01','2026-09-02','2026-10-15','2026-10-16',True)
     with tempfile.TemporaryDirectory(prefix='tesph_synthetic_') as tmp:
@@ -65,16 +69,19 @@ def run(output):
         pd.testing.assert_frame_equal(repeat['mca_results'],result['mca_results'])
         app=AppTest.from_file(ROOT/'pages/product_prioritization.py',default_timeout=30)
         for key,value in {**DEFAULT_STATE,'authenticated':True,'_runtime_authority_loaded':True,
-            'data_status':DataStatus.DATA_READY.value,'active_dataset_id':'synthetic',
+            'data_status':DataStatus.DATA_READY.value,'active_dataset_id':'synthetic','prescriptive_dataset_id':'synthetic',
             'forecast_dataset_id':'synthetic','analytics_dataset_id':'synthetic',
             'analytics_results':analytics,'forecast_results':forecasts,**result}.items(): app.session_state[key]=value
         from streamlit.runtime.memory_media_file_storage import MemoryMediaFileStorage
         storage = MemoryMediaFileStorage("/mock/media")
-        with patch("streamlit.testing.v1.app_test.MemoryMediaFileStorage", return_value=storage):
+        with patch("streamlit.testing.v1.app_test.MemoryMediaFileStorage", return_value=storage), patch("utils.state.ensure_derived_outputs_for_active_dataset"), patch("utils.state.ensure_prescriptive_results_loaded", return_value="ready"):
             app.run()
         assert not app.exception
-        shown=next(t.value for t in app.dataframe if 'SKU Priority Score' in t.value)
-        pd.testing.assert_frame_equal(shown,result['mca_results'])
+        ranking_html = next(m.value for m in app.markdown if '<table class="pf-table">' in m.value)
+        for _, row in ranked.head(6).iterrows():
+            assert f'class="pf-rank">{int(row["Priority Rank"])}<' in ranking_html
+            assert f'SKU: {row["SKU"]}</small>' in ranking_html
+            assert f'class="pf-score">{row["SKU Priority Score"]:.3f}<' in ranking_html
         # Verify actual download-button payload stored by Streamlit's media manager.
         buttons=app.get('download_button')
         ranking_button=next(b for b in buttons if b.label=='Download MCA rankings')

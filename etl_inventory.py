@@ -216,7 +216,7 @@ def build_inventory_crosswalk(
     if dim_product["product_key"].map(_blank).any() or dim_product["product_key"].duplicated().any():
         raise ValueError("Historical product_key must be nonblank and unique")
     added_columns = {
-        "product_key", "candidate_product_keys", "match_method", "match_status",
+        "product_key", "crosswalk_product_key", "candidate_product_keys", "match_method", "match_status",
         "mapping_review_required", "review_required", "review_reasons", "reused_sku",
         "stock_valid", "source_row", "stock_as_of", "stock_as_of_status", "stock_definition_status",
     }
@@ -274,11 +274,13 @@ def build_inventory_crosswalk(
         # Mapping candidates never imply confirmation of physical stock semantics.
         if report["stock_definition_status"] != "confirmed_net_sellable":
             reasons.append("stock_definition_pending_client_confirmation")
+        resolved_key = next(iter(candidates)) if safe_candidate else pd.NA
         results.append({
-            "product_key": next(iter(candidates)) if safe_candidate else pd.NA,
+            "product_key": resolved_key,
+            "crosswalk_product_key": resolved_key,
             "candidate_product_keys": " | ".join(sorted(candidates)),
             "match_method": method, "match_status": status,
-            "mapping_review_required": not safe_candidate, "review_required": True,
+            "mapping_review_required": not safe_candidate, "review_required": not safe_candidate,
             "review_reasons": " | ".join(reasons), "reused_sku": check["reused_sku"],
             "stock_valid": check["stock_valid"], "source_row": check["source_row"],
             "stock_as_of": report["stock_as_of"], "stock_as_of_status": report["stock_as_of_status"],

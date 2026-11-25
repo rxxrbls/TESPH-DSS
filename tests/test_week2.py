@@ -15,7 +15,19 @@ from analytics_pipeline import run_analytics_pipeline
 from forecasting_calculations import calculate_forecast_metrics
 from forecasting_pipeline import run_forecasting_pipeline
 from methodology_config import ForecastConfig
+import sku_forecasting
 from sku_forecasting import mapping_template, prepare_sku_history, validate_mapping
+
+
+@pytest.fixture(autouse=True)
+def selected_category_contract(monkeypatch):
+    """Keep SKU-model unit tests focused on a supplied valid scope contract."""
+
+    def selected_scope(data, **_):
+        categories = sorted(pd.Series(data.get("final_category", pd.Series(dtype="string"))).dropna().unique())
+        return pd.DataFrame({"Category": categories, "Selected": True})
+
+    monkeypatch.setattr(sku_forecasting, "build_category_eligibility", selected_scope)
 
 
 def transactions():

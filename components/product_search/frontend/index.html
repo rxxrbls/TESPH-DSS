@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;color:#092345}input{width:100%;height:50px;border:1px solid transparent;border-radius:9px;background:#f1f2f4;padding:0 14px;font:15px Arial;color:#092345}input:focus{outline:1px solid #d99612}ul{list-style:none;margin:5px 0 0;padding:0;background:white;border:1px solid #e1d8ca;border-radius:9px;max-height:255px;overflow:auto}li{padding:10px;cursor:pointer;border-bottom:1px solid #eee;font-size:14px}li:hover,li[aria-selected=true]{background:#fff3d8}small{display:block;color:#68778b;font-size:12px;margin-top:4px}#status{font-size:12px;color:#68778b;padding:5px}
+</style></head><body>
+<input id="search" role="combobox" aria-label="Search product" aria-autocomplete="list" aria-controls="results" aria-expanded="false" placeholder="Search product (e.g., Food Cover)" autocomplete="off">
+<ul id="results" role="listbox" hidden></ul><div id="status" aria-live="polite"></div>
+<script>
+const input=document.getElementById('search'),list=document.getElementById('results'),status=document.getElementById('status');let options=[],matches=[],active=-1,timer=null,selectedKey=null,lastSent="";
+function normalize(s){return s.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim()}
+function publish(key){const value={query:input.value,key};const encoded=JSON.stringify(value);if(encoded!==lastSent){lastSent=encoded;send("streamlit:setComponentValue",{value,dataType:"json"})}}
+function send(type,extra){window.parent.postMessage({isStreamlitMessage:true,type,...extra},'*')}
+function resize(){send('streamlit:setFrameHeight',{height:list.hidden?52:Math.min(370,52+list.offsetHeight+status.offsetHeight+8)})}
+function close(){list.hidden=true;status.textContent='';input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');resize()}
+function commit(item){clearTimeout(timer);selectedKey=item?item.key:null;if(item)input.value=item.label;close();publish(selectedKey)}
+function suggest(){const q=normalize(input.value);active=-1;list.replaceChildren();matches=q?options.filter(o=>q.length===1?normalize(o.product).startsWith(q):q.split(" ").every(word=>normalize(o.label).includes(word))):[];list.hidden=!q;input.setAttribute('aria-expanded',String(!!q));matches.forEach((o,i)=>{const li=document.createElement('li');li.id='opt'+i;li.role='option';li.setAttribute('aria-selected','false');li.textContent=o.label;const detail=document.createElement('small');detail.textContent=o.category+' · '+(o.reason==='Eligible'?'Inventory forecast available':o.reason);li.appendChild(detail);li.addEventListener('mousedown',e=>e.preventDefault());li.addEventListener('click',()=>commit(o));list.appendChild(li)});status.textContent=q?(matches.length+' matching product variations. Choose a result or press Enter.') : '';resize()}
+input.addEventListener('input',()=>{selectedKey=null;clearTimeout(timer);suggest();timer=setTimeout(()=>publish(null),300)});
+input.addEventListener('keydown',e=>{if(e.key==='Escape'){close();return}if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(list.hidden)suggest();active=Math.max(0,Math.min(matches.length-1,active+(e.key==='ArrowDown'?1:-1)));Array.from(list.children).forEach((li,i)=>li.setAttribute('aria-selected',String(i===active)));if(list.children[active]){input.setAttribute('aria-activedescendant','opt'+active);list.children[active].scrollIntoView({block:'nearest'})}}else if(e.key==='Enter'){e.preventDefault();commit(active>=0?matches[active]:matches.length===1?matches[0]:null)}});
+input.addEventListener('blur',()=>{clearTimeout(timer);publish(selectedKey);setTimeout(close,150)});
+input.addEventListener('focus',()=>{if(input.value&&!selectedKey)suggest()});
+window.addEventListener('message',e=>{if(e.source!==window.parent||e.data.type!=='streamlit:render')return;options=e.data.args.options||[];if(!list.hidden)suggest();resize()});
+send('streamlit:componentReady',{apiVersion:1});resize();
+</script></body></html>

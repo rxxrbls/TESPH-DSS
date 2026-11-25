@@ -1,0 +1,17 @@
+........................................................................ [ 91%]
+.......                                                                  [100%]
+=============================== warnings summary ===============================
+tests/test_three_criterion_mca.py::test_refresh_persistence_repeat_partial_resolution_and_rollback
+tests/test_three_criterion_mca.py::test_refund_evidence_saved_without_stock_or_forecasts_and_invalid_upload_rolls_back
+tests/test_three_criterion_mca.py::test_saved_refunds_are_used_when_stock_and_forecasts_become_available
+  /mnt/data/work/Streamlit-Community-Cloud-tesph-ready/three_criterion_mca.py:66: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+    result = snapshot.copy().fillna("")
+
+tests/test_three_criterion_mca.py::test_refresh_persistence_repeat_partial_resolution_and_rollback
+tests/test_three_criterion_mca.py::test_refund_evidence_saved_without_stock_or_forecasts_and_invalid_upload_rolls_back
+tests/test_three_criterion_mca.py::test_saved_refunds_are_used_when_stock_and_forecasts_become_available
+  /mnt/data/work/Streamlit-Community-Cloud-tesph-ready/three_criterion_mca.py:57: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+    canonical = frame.fillna("").astype(str)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+79 passed, 1 deselected, 6 warnings in 7.71s

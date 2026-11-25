@@ -1,0 +1,201 @@
+{
+  "stock": {
+    "source_filename": "shopee_current_stock_raw_2026-09-09.xlsx",
+    "sha256": "7fb4d666c526a6366d0e76dac0875cf097a3628d2df75a2ffa300dd88d3821cb",
+    "byte_identical_to_existing_workbook": true,
+    "rows": 1980,
+    "columns": [
+      "Product ID",
+      "Product Name",
+      "Variation ID",
+      "Variation Name",
+      "Parent SKU",
+      "SKU",
+      "Price",
+      "GTIN",
+      "Stock",
+      "Maximum Purchase Quantity",
+      "Maximum Purchase Quantity - Start Date",
+      "Maximum Purchase Quantity - Time Period (in Days)",
+      "Maximum Purchase Quantity - End Date",
+      "Fail Reason"
+    ],
+    "nonblank_value_types": {
+      "Product ID": [
+        "str"
+      ],
+      "Product Name": [
+        "str"
+      ],
+      "Variation ID": [
+        "str"
+      ],
+      "Variation Name": [
+        "str"
+      ],
+      "Parent SKU": [
+        "str"
+      ],
+      "SKU": [
+        "str"
+      ],
+      "Price": [
+        "str"
+      ],
+      "GTIN": [],
+      "Stock": [
+        "str"
+      ],
+      "Maximum Purchase Quantity": [],
+      "Maximum Purchase Quantity - Start Date": [],
+      "Maximum Purchase Quantity - Time Period (in Days)": [],
+      "Maximum Purchase Quantity - End Date": [],
+      "Fail Reason": []
+    },
+    "missing_cells_by_column": {
+      "Product ID": 0,
+      "Product Name": 0,
+      "Variation ID": 0,
+      "Variation Name": 0,
+      "Parent SKU": 1977,
+      "SKU": 1712,
+      "Price": 0,
+      "GTIN": 1980,
+      "Stock": 0,
+      "Maximum Purchase Quantity": 1980,
+      "Maximum Purchase Quantity - Start Date": 1980,
+      "Maximum Purchase Quantity - Time Period (in Days)": 1980,
+      "Maximum Purchase Quantity - End Date": 1980,
+      "Fail Reason": 1980
+    },
+    "duplicate_rows": 0,
+    "duplicate_product_variation_ids": 0,
+    "stock_total": 17333004,
+    "zero_stock": 1044,
+    "stock_date": "2026-09-09",
+    "valid": true,
+    "missing_sku": 1712,
+    "reused_sku_rows": 90,
+    "crosswalk_status": {
+      "candidate": 1092,
+      "unmatched": 832,
+      "review_required": 56
+    },
+    "crosswalk_method": {
+      "normalized_name_variation": 1037,
+      "none": 832,
+      "exact_sku": 111
+    },
+    "recovered_csv_ids_quantities_equal": true
+  },
+  "refund": {
+    "sha256": "5c5b47ba3a7a0d3345d6163712ccebc90e239401a521de8afd70c93046a894b7",
+    "rows": 3705,
+    "columns": [
+      "Return ID",
+      "Order ID",
+      "Product Name",
+      "Variation Name",
+      "product_key",
+      "Return Creation Time",
+      "Return / Refund Status",
+      "Return Quantity",
+      "Return/Refund Solution",
+      "Refund Completed Time",
+      "Order Creation Date",
+      "Parent SKU",
+      "SKU",
+      "Unit Price",
+      "Return Type",
+      "Return Reason",
+      "Refund Total Amount",
+      "Return Delivery Completed Time",
+      "Available to Raise Dispute by",
+      "Dispute Reason",
+      "Forward Shipping Fee",
+      "Reverse Shipping Fee",
+      "Adjustment Amount",
+      "Reassessed Return Reason",
+      "Order Total Amount",
+      "Payment Method",
+      "final_base_product_name",
+      "final_category",
+      "source_file",
+      "source_year_month",
+      "source_sheet",
+      "source_row_number",
+      "match_method",
+      "match_status"
+    ],
+    "loaded_types": "literal strings for identifiers and other source fields; parsed dates and integral quantities for evaluation",
+    "missing_cells_by_column": {
+      "Return ID": 0,
+      "Order ID": 0,
+      "Product Name": 0,
+      "Variation Name": 220,
+      "product_key": 0,
+      "Return Creation Time": 0,
+      "Return / Refund Status": 0,
+      "Return Quantity": 0,
+      "Return/Refund Solution": 0,
+      "Refund Completed Time": 1555,
+      "Order Creation Date": 0,
+      "Parent SKU": 3705,
+      "SKU": 3702,
+      "Unit Price": 0,
+      "Return Type": 0,
+      "Return Reason": 0,
+      "Refund Total Amount": 0,
+      "Return Delivery Completed Time": 3310,
+      "Available to Raise Dispute by": 3029,
+      "Dispute Reason": 3432,
+      "Forward Shipping Fee": 2,
+      "Reverse Shipping Fee": 2,
+      "Adjustment Amount": 0,
+      "Reassessed Return Reason": 3705,
+      "Order Total Amount": 0,
+      "Payment Method": 3571,
+      "final_base_product_name": 0,
+      "final_category": 0,
+      "source_file": 0,
+      "source_year_month": 0,
+      "source_sheet": 0,
+      "source_row_number": 0,
+      "match_method": 0,
+      "match_status": 0
+    },
+    "duplicate_rows": 0,
+    "duplicate_return_product_pairs": 0,
+    "observed_request_dates": [
+      "2020-06-02 14:18:00",
+      "2026-04-22 18:15:00"
+    ],
+    "observed_order_dates": [
+      "2020-05-27 21:49:00",
+      "2026-04-21 14:33:00"
+    ],
+    "positive_integral_quantities": true,
+    "quantity_all_statuses": 11596,
+    "source_months_with_rows": 68,
+    "all_request_dates_match_source_month": true,
+    "source_status_counts": {
+      "Request Refunded": 2134,
+      "Request Cancelled": 1495,
+      "Dispute Rejected": 47,
+      "Request Rejected": 28,
+      "Dispute Approved": 1
+    },
+    "match_status_counts": {
+      "MATCHED": 3705
+    },
+    "match_methods": {
+      "exact_order_product_variation": 3705
+    },
+    "missing_refunded_completion_dates": 31,
+    "distinct_return_ids": 2839,
+    "distinct_order_ids": 2610,
+    "distinct_product_keys": 824,
+    "distinct_categories": 20,
+    "distinct_refunded_requests_missing_completion_date": 29
+  }
+}

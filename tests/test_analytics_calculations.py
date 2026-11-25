@@ -42,6 +42,23 @@ def sample_transactions() -> pd.DataFrame:
     )
 
 
+def test_excluded_status_with_return_flag_does_not_enter_forecast_demand():
+    from analytics_calculations import prepare_transactions
+
+    statuses = ["Delivered", "Cancelled", "Shipping", "To ship",
+                "Order Received, but buyer can raise return/refund until 2026-01-05",
+                "Refunded", "Unknown", None, "Completed", "Completed", "Order Received"]
+    tx = sample_transactions().iloc[[0] * len(statuses)].reset_index(drop=True)
+    tx["Order Status"] = statuses
+    tx.loc[8, "Quantity"] = 0
+    prepared = prepare_transactions(tx)
+    assert prepared["Completed Quantity"].tolist() == [0] * 9 + [2, 2]
+    assert prepared["Gross Demand"].tolist() == [0] * 9 + [2, 2]
+    assert prepared["Gross Revenue"].tolist() == [0] * 9 + [20, 20]
+    assert prepared["Demand Returned Quantity"].tolist() == [0] * 9 + [1, 1]
+    assert prepared["Net Inventory Demand"].tolist() == [0] * 9 + [1, 1]
+
+
 class ManualCalculationTests(unittest.TestCase):
     def setUp(self) -> None:
         self.transactions = sample_transactions()
@@ -55,9 +72,9 @@ class ManualCalculationTests(unittest.TestCase):
         self.assertEqual(result["Net Inventory Demand"], 1 + 4 + 1 + 2)
         self.assertEqual(result["Cancelled Quantity"], 3)
         self.assertEqual(result["Returned Quantity"], 1)
-        self.assertEqual(result["Gross Revenue"], 20 + 20 + 10)
-        self.assertEqual(result["Net Revenue After Returns"], 10 + 20 + 10)
-        self.assertAlmostEqual(result["Average Order Value"], 50 / 3)
+        self.assertEqual(result["Gross Revenue"], 20 + 20 + 7 + 10)
+        self.assertEqual(result["Net Revenue After Returns"], 10 + 20 + 7 + 10)
+        self.assertAlmostEqual(result["Average Order Value"], 57 / 4)
         self.assertAlmostEqual(result["Return Quantity Rate"], 1 / 9)
         self.assertAlmostEqual(result["Cancellation Order Rate"], 1 / 5)
 
@@ -95,7 +112,7 @@ class ManualCalculationTests(unittest.TestCase):
         result = calculate_net_seller_payout(
             self.transactions, transaction_fee_column="Transaction Fee"
         ).iloc[0]
-        self.assertEqual(result["Net Seller Payout"], (20 - 2 - 1) / 2 + (20 - 2 - 1) + (10 - 1 - 1))
+        self.assertEqual(result["Net Seller Payout"], (20 - 2 - 1) / 2 + (20 - 2 - 1) + (10 - 1 - 1) + (7 - 1 - 1))
 
     def test_product_movement_uses_consistent_terms_and_review_flag(self) -> None:
         metrics = pd.DataFrame(
@@ -157,7 +174,7 @@ class ManualCalculationTests(unittest.TestCase):
         yoy = calculate_yoy_revenue_growth(transactions, through_month=1)
 
         self.assertTrue(velocity["Sales Velocity"].ge(0).all())
-        self.assertAlmostEqual(yoy.iloc[-1]["YoY Revenue Growth"], 1.0)
+        self.assertAlmostEqual(yoy.iloc[-1]["YoY Revenue Growth"], (107 - 57) / 57)
 
     def test_star_schema_join_uses_order_dimension(self) -> None:
         fact = pd.DataFrame(

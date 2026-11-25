@@ -1,0 +1,10 @@
+{
+  "archival_fetch_exit_code": 0,
+  "archival_retry_exit_codes": [],
+  "archive_file_count": 577,
+  "archive_sha256": "6a1b3cb64515da94645465390edae96356f3c167c983c359e550d857df600630",
+  "base_main_commit": "216590158c96740a9190a5ebfaefa35e107478a7",
+  "exceptions": [],
+  "manifest_sha256": "739a118a485d94e20a5730935bd5247e832ea9ddd13cafa16d2ae8b8abe7a001",
+  "publication_mode": "complete-runtime"
+}

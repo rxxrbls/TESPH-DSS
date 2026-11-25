@@ -93,7 +93,14 @@ def _category_color(category: object, domain: list[str]) -> str:
     category_text = str(category)
     if category_text not in domain:
         return OTHER_CATEGORY_COLOR
-    return WARM_PALETTE[domain.index(category_text) % len(WARM_PALETTE)]
+    position = domain.index(category_text)
+    if position < len(WARM_PALETTE):
+        return WARM_PALETTE[position]
+    # Preserve the warm palette without cycling back to another category's color.
+    import colorsys
+    extra = position - len(WARM_PALETTE)
+    rgb = colorsys.hsv_to_rgb((25 + (extra * 17) % 35) / 360, .78, .58 + .04 * (extra % 5))
+    return "#" + "".join(f"{round(channel * 255):02X}" for channel in rgb)
 
 
 def render_category_mix(trends: pd.DataFrame, *, height: int = 360, limit: int = 6) -> bool:
@@ -245,6 +252,7 @@ def render_sales_trend(trends: pd.DataFrame, *, height: int = 360) -> bool:
     frame["Time"] = pd.to_datetime(
         frame["Time"],
         errors="coerce",
+        utc=True,
     )
 
     frame["Net Revenue After Returns"] = pd.to_numeric(
@@ -262,7 +270,13 @@ def render_sales_trend(trends: pd.DataFrame, *, height: int = 360) -> bool:
     categories = sorted(
         frame["Category"].astype(str).unique().tolist()
     )
-
+    months = sorted(frame["Time"].dt.strftime("%Y-%m").unique())
+    step = max(1, (len(months) + 10) // 11)
+    labeled_months = sorted(set(months[::step]) | {months[-1]})
+    month_ticks = [
+        {"year": int(month[:4]), "month": int(month[5:]), "date": 1, "utc": True}
+        for month in labeled_months
+    ]
 
     chart = {
         "mark": {
@@ -279,8 +293,10 @@ def render_sales_trend(trends: pd.DataFrame, *, height: int = 360) -> bool:
                 "field": "Time",
                 "type": "temporal",
                 "title": "Month",
+                "scale": {"type": "utc"},
                 "axis": {
                     "format": "%b %Y",
+                    "values": month_ticks,
                     "labelAngle": -35,
                     "labelOverlap": "greedy",
                     "labelFlush": True,
@@ -302,7 +318,7 @@ def render_sales_trend(trends: pd.DataFrame, *, height: int = 360) -> bool:
                 "title": "Category",
                 "scale": {
                     "domain": categories,
-                    "range": WARM_PALETTE[:len(categories)],
+                    "range": [_category_color(category, categories) for category in categories],
                 },
                 "legend": None,
             },
@@ -349,23 +365,44 @@ def render_sales_trend(trends: pd.DataFrame, *, height: int = 360) -> bool:
     return True
 
 
-def render_product_performance(products: pd.DataFrame, *, height: int = 310, limit: int = 10) -> bool:
+def product_chart_rows(products: pd.DataFrame, *, transactions=None, limit=10) -> pd.DataFrame:
+    """Keep one bar per governed product identity, including source variations."""
+    frame = products.copy()
+    frame["Gross Revenue"] = pd.to_numeric(frame["Gross Revenue"], errors="coerce")
+    frame = frame.dropna(subset=["Gross Revenue"]).nlargest(limit, "Gross Revenue").reset_index(drop=True)
+    if transactions is not None and {"product_key", "Variation Name"}.issubset(transactions.columns) and "Product Key" in frame:
+        lookup = transactions.loc[transactions["product_key"].isin(frame["Product Key"]), ["product_key", "Variation Name"]].copy()
+        lookup["Variation Name"] = lookup["Variation Name"].fillna("").astype(str).str.strip()
+        variations = lookup.groupby("product_key")["Variation Name"].agg(lambda values: " / ".join(sorted(set(values) - {""})))
+        frame["Variation"] = frame["Product Key"].map(variations).fillna("")
+    else:
+        frame["Variation"] = frame.get("Variation", pd.Series("", index=frame.index)).fillna("")
+    frame["Rank"] = range(1, len(frame) + 1)
+    frame["Product / Variation"] = frame["Product"].astype(str) + frame["Variation"].map(lambda value: " / " + value if value else "")
+    duplicate_labels = frame["Product / Variation"].duplicated(keep=False)
+    frame.loc[duplicate_labels, "Product / Variation"] += " (rank " + frame.loc[duplicate_labels, "Rank"].astype(str) + ")"
+    if "SKU" in frame:
+        frame["SKU"] = frame["SKU"].fillna("Not recorded")
+    return frame
+
+
+def render_product_performance(products: pd.DataFrame, *, height: int = 310, limit: int = 10, transactions=None) -> bool:
     """Plot top products by the analytics pipeline's gross-revenue output."""
     needed = {"Product", "Gross Revenue"}
     if products is None or products.empty or not needed.issubset(products.columns):
         return False
-    frame = products.copy()
-    frame["Gross Revenue"] = pd.to_numeric(frame["Gross Revenue"], errors="coerce")
-    frame = frame.dropna(subset=["Gross Revenue"]).nlargest(limit, "Gross Revenue").sort_values("Gross Revenue")
+    frame = product_chart_rows(products, transactions=transactions, limit=limit)
     if frame.empty:
         return False
     chart = {
         "mark": {"type": "bar", "cornerRadiusEnd": 3, "color": "#D9980F"},
         "encoding": {
-            "y": {"field": "Product", "type": "nominal", "sort": "-x", "title": None, "axis": {"labelLimit": 190}},
+            "y": {"field": "Product / Variation", "type": "nominal", "sort": "-x", "title": None, "axis": {"labelLimit": 190}},
             "x": {"field": "Gross Revenue", "type": "quantitative", "title": "Gross revenue (₱)", "axis": {"format": ",.0f"}},
             "tooltip": [
                 {"field": "Product", "type": "nominal"},
+                {"field": "Variation", "type": "nominal"},
+                {"field": "SKU", "type": "nominal"},
                 {"field": "Category", "type": "nominal"},
                 {"field": "Gross Revenue", "type": "quantitative", "title": "Gross revenue (₱)", "format": ",.2f"},
                 {"field": "Net Inventory Demand", "type": "quantitative", "title": "Net demand", "format": ",.0f"},
@@ -467,9 +504,10 @@ def render_priority_recommendations(recommendations: pd.DataFrame, *, height: in
         frame["_priority_sort"] = frame["Priority Level"].map(priority_order).fillna(4)
     else:
         frame["_priority_sort"] = 4
+    frame["_rank_sort"] = pd.to_numeric(frame.get("Priority Rank", pd.Series(index=frame.index, dtype=float)), errors="coerce").fillna(float("inf"))
     frame = frame.sort_values(
-        ["_priority_sort", "Recommended Quantity", "Product"],
-        ascending=[True, False, True],
+        ["_priority_sort", "Recommended Quantity", "_rank_sort", "Product"],
+        ascending=[True, False, True, True], kind="stable",
     ).head(limit)
 
     rows: list[str] = []
@@ -477,22 +515,19 @@ def render_priority_recommendations(recommendations: pd.DataFrame, *, height: in
         product = escape(str(row["Product"]))
         quantity = number(row["Recommended Quantity"])
         priority = row.get("Recommendation Priority")
-        if pd.isna(priority) or str(priority).strip() in {"", "None", "nan"}:
-            priority = row.get("Priority Level")
-        if pd.isna(priority) or str(priority).strip() in {"", "None", "nan"}:
-            priority = "Monitor"
-        badge_text = {
-            "Immediate": "Urgent",
-            "High": "Urgent",
-            "Medium": "Medium",
-            "Low": "Low",
-            "None": "Monitor",
-        }.get(str(priority), str(priority))
+        if row["Recommended Quantity"] <= 0:
+            badge_text = "Monitor"
+        elif pd.isna(priority) or str(priority).strip() in {"", "None", "nan"}:
+            badge_text = "Review"
+        else:
+            badge_text = {"Immediate": "Urgent", "High": "Urgent", "Medium": "Medium", "Low": "Low"}.get(str(priority), str(priority))
+        sku = row.get("SKU")
+        identity = f'<div class="priority-units">SKU: {escape(str(sku))}</div>' if pd.notna(sku) and str(sku).strip() else ""
         badge = escape(badge_text)
         rows.append(
             '<div class="priority-row">'
             f'<div class="priority-item"><div class="priority-product">{product}</div>'
-            f'<div class="priority-units">{quantity} units</div></div>'
+            f'{identity}<div class="priority-units">{quantity} units to restock</div></div>'
             f'<span class="priority-badge">{badge}</span>'
             '</div>'
         )

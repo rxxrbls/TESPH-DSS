@@ -29,7 +29,8 @@ from etl_config import (
     TEXT_IDENTIFIER_COLUMNS,
 )
 from final_etl_handoff import build_star_schema_tables
-from star_schema_db import LOAD_ORDER, load_runtime_snapshot
+from star_schema_db import LOAD_ORDER, guard_database_destination, load_runtime_snapshot
+from sales_processing import SALES_RULE_VERSION
 
 
 BASELINE_PATH = FINAL_OUTPUT_DIR / "prepared_transactions.csv"
@@ -59,6 +60,7 @@ MISSING = "<TESPH:missing>"
 def runtime_database_lock(db_path: Path, *, timeout: float = 30) -> FileLock:
     """Return a cross-process lock shared by upload workflows for one database."""
     destination = Path(db_path).resolve()
+    guard_database_destination(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     return FileLock(f"{destination}.upload.lock", timeout=timeout)
 
@@ -71,6 +73,7 @@ class RuntimeState:
     batches: pd.DataFrame
     dataset_id: str
     bootstrapped_from_baseline: bool
+    sales_rule_version: str | None = None
 
 
 @dataclass(frozen=True)
@@ -202,6 +205,9 @@ def _read_runtime_database(db_path: Path) -> RuntimeState | None:
         )
         batches = pd.read_sql_query("SELECT * FROM ingestion_batches ORDER BY uploaded_at, batch_id", conn)
         metadata = dict(conn.execute("SELECT key, value FROM runtime_metadata"))
+        has_sales_projection = "actual_sales_lines" in tables and conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='view' AND name='processed_sales'"
+        ).fetchone() is not None
     validate_final_schema(transactions.columns, "prepared_transactions")
     if list(batches.columns) != BATCH_COLUMNS:
         raise RuntimeError("Runtime database has an invalid ingestion audit schema")
@@ -210,6 +216,7 @@ def _read_runtime_database(db_path: Path) -> RuntimeState | None:
         batches=batches,
         dataset_id=metadata.get("dataset_id") or _dataset_id(payload_fingerprints(transactions)),
         bootstrapped_from_baseline=False,
+        sales_rule_version=metadata.get("sales_rule_version") if has_sales_projection else None,
     )
 
 
@@ -227,6 +234,30 @@ def load_active_state(
         dataset_id=_dataset_id(payload_fingerprints(baseline)),
         bootstrapped_from_baseline=True,
     )
+
+
+def load_active_processed_sales(
+    dataset_id: str, *, db_path: Path = RUNTIME_DB_PATH
+) -> pd.DataFrame | None:
+    """Read the persisted sales projection for this dataset and rule version."""
+    path = Path(db_path)
+    if not path.is_file():
+        return None
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+        conn.execute("BEGIN")
+        if conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='view' AND name='processed_sales'"
+        ).fetchone() is None:
+            return None
+        metadata = dict(conn.execute(
+            "SELECT key, value FROM runtime_metadata WHERE key IN ('dataset_id', 'sales_rule_version')"
+        ))
+        if (metadata.get("dataset_id") != dataset_id
+                or metadata.get("sales_rule_version") != SALES_RULE_VERSION):
+            return None
+        sales = pd.read_sql_query("SELECT * FROM processed_sales", conn)
+    sales["Sales Date"] = pd.to_datetime(sales["Sales Date"]).dt.date
+    return _restore_prepared_dtypes(sales)
 
 
 def reconcile_validated_upload(

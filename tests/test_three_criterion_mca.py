@@ -169,13 +169,21 @@ def test_three_criterion_connected_pipeline_and_frontend(tmp_path):
     for key, value in {**DEFAULT_STATE, "authenticated": True,
         "data_status": DataStatus.DATA_READY.value, "active_dataset_id": "test",
         "forecast_dataset_id": "test", "analytics_dataset_id": "test", "prepared_transactions": tx,
-        "analytics_results": analytics, "forecast_results": forecasts, **result}.items():
+        "analytics_results": analytics, "forecast_results": forecasts,
+        "prescriptive_dataset_id": "test", "inventory_snapshot_id": None,
+        "forecast_inventory_snapshot_id": None, "prescriptive_inventory_snapshot_id": None,
+        "_runtime_authority_loaded": True, **result}.items():
         app.session_state[key] = value
     app.run()
     assert not app.exception
-    shown = next(table.value for table in app.dataframe if "SKU Priority Score" in table.value)
-    pd.testing.assert_frame_equal(shown, result["mca_results"], check_dtype=False)
-    assert any("historical validation accepted" in x.value for x in app.caption)
+    ranking = next(m.value for m in app.markdown if '<table class="pf-table">' in m.value)
+    for sku, row in scores.iterrows():
+        assert f"SKU: {sku}</small>" in ranking
+        assert f'class="pf-rank">{int(row["Priority Rank"])}<' in ranking
+        assert f'class="pf-score">{row["SKU Priority Score"]:.3f}<' in ranking
+    assert any(b.label == "Download MCA rankings" for b in app.get("download_button"))
+    assert any("33.33%" in m.value for m in app.markdown)
+    pd.testing.assert_frame_equal(app.session_state["mca_results"], result["mca_results"])
 
 
 def test_assessment_dates_cannot_disagree_or_use_a_later_forecast():
@@ -191,3 +199,53 @@ def test_assessment_dates_cannot_disagree_or_use_a_later_forecast():
     forecasts["forecast_output"]["Time"] += pd.Timedelta(days=1)
     with pytest.raises(ValueError, match="Forecast horizon must start"):
         run_prescriptive_pipeline(tx, analytics, forecasts, stock, mca_coverage=cov, as_of="2026-09-28")
+
+
+def test_refund_evidence_saved_without_stock_or_forecasts_and_invalid_upload_rolls_back(tmp_path):
+    from mca_refresh import save_return_evidence
+    from return_refund_store import load_upload_summary, load_persisted_outputs
+    tx, rr, _, cov = inputs()
+    path = tmp_path / "review.db"
+    result = save_return_evidence(tx, rr, cov, store_path=path)
+    assert result["mca_results"].empty
+    assert result["risk_results"].empty
+    assert result["recommendation_results"].empty
+    assert result["return_request_review"]["Review Decision"].tolist() == ["Counted"]
+    assert load_upload_summary(path)["counted_units"] == 2
+    assert load_persisted_outputs(path)["mca_results"].empty
+    previous = load_evidence(path)
+    with pytest.raises(ValueError):
+        save_return_evidence(tx, rr.drop(columns="Return ID"), cov, store_path=path)
+    pd.testing.assert_frame_equal(load_evidence(path)[0], previous[0])
+    with pytest.raises(ValueError):
+        save_return_evidence(tx, rr, replace(cov, established=False), store_path=path)
+    pd.testing.assert_frame_equal(load_evidence(path)[0], previous[0])
+    # A corrected request replaces its item; repeat uploads never double-count it.
+    save_return_evidence(tx, rr.assign(**{"Return Quantity": 3}), cov, store_path=path)
+    save_return_evidence(tx, rr.assign(**{"Return Quantity": 3}), cov, store_path=path)
+    assert load_upload_summary(path)["counted_units"] == 3
+
+def test_saved_refunds_are_used_when_stock_and_forecasts_become_available(tmp_path):
+    from test_week3_prescriptive_pipeline import _pipeline_inputs
+    from mca_refresh import save_return_evidence, refresh_connected
+    from return_refund_store import load_persisted_outputs
+    tx, analytics, forecasts, stock = _pipeline_inputs()
+    tx["Variation Name"] = ""
+    _, rr, _, _ = inputs()
+    rr["Product Name"] = "Item A"
+    rr["product_key"] = "P1"
+    rr["Return Creation Time"] = "2026-09-02"
+    rr["Return Quantity"] = 1
+    cov = Coverage("2026-09-01", "2026-09-02", "2026-09-01", "2026-09-02",
+                   "2026-10-15", "2026-10-16", True)
+    path = tmp_path / "review.db"
+    save_return_evidence(tx, rr, cov, store_path=path)
+    result = refresh_connected(tx, analytics, forecasts, stock, batch_type="stock",
+                              store_path=path, as_of="2026-09-28")
+    assert result["mca_results"].set_index("SKU").loc["SKU-A", RATE] == 20
+    # New evidence cannot leave old rankings in the review store.
+    save_return_evidence(tx, rr.assign(**{"Return Quantity": 2}), cov, store_path=path)
+    assert load_persisted_outputs(path)["mca_results"].empty
+    refreshed = refresh_connected(tx, analytics, forecasts, stock, batch_type="stock",
+                                  store_path=path, as_of="2026-09-28")
+    assert refreshed["mca_results"].set_index("SKU").loc["SKU-A", RATE] == 40

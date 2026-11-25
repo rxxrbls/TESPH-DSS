@@ -53,39 +53,24 @@ def test_return_rate_uses_units_percentage_and_invalid_denominators():
     assert result.iloc[1:].isna().all()
 
 
-def test_complete_approved_inputs_flow_and_missing_sku_exclusion():
+def test_legacy_financial_inputs_cannot_supply_recorded_refund_evidence():
     tx, analytics, forecast, stock = _pipeline_inputs()
     stock["Supplier Lead Time"] = [5., 7.]
-    kwargs = dict(as_of="2026-09-28", mca_financial_lines=financial(),
-                  mca_period_start=PERIOD["period_start"], mca_period_end=PERIOD["period_end"])
-    result = run_prescriptive_pipeline(tx, analytics, forecast, stock, **kwargs)
-    scores = result["mca_results"].set_index("SKU")
-    assert set(scores.index) == {"SKU-A", "SKU-B"}
-    assert scores.loc["SKU-A", "Profit Margin"] == 50
-    assert scores.loc["SKU-B", "Profit Margin"] == 80
-    assert "Stock-Out Frequency" not in scores
-    assert "Stock-Out Frequency" not in result["mca_audit"]
-    assert scores.loc["SKU-A", "Return Rate"] == 20
-    assert scores.loc["SKU-B", "SKU Priority Score"] == pytest.approx(4 / 5)
-    assert scores.loc["SKU-B", "Priority Rank"] == 1
-    assert "Gross Revenue" not in scores and "Projected Stock-Out Risk" not in scores
-    kwargs["mca_financial_lines"] = financial().iloc[:1]
-    partial = run_prescriptive_pipeline(tx, analytics, forecast, stock, **kwargs)
-    assert partial["mca_results"].SKU.tolist() == ["SKU-A"]
-    assert partial["mca_results"]["SKU Priority Score"].iloc[0] == pytest.approx(.5)
-    assert partial["mca_results"]["Priority Level"].iloc[0] == "High"
-    assert partial["mca_audit"].set_index("SKU").loc["SKU-B", "MCA Status"] == "Unavailable: Profit Margin"
+    result = run_prescriptive_pipeline(tx, analytics, forecast, stock,
+        as_of="2026-09-28", mca_financial_lines=financial(),
+        mca_period_start=PERIOD["period_start"], mca_period_end=PERIOD["period_end"])
+    assert result["mca_results"].empty
+    assert result["mca_audit"]["Recorded Return/Refund Quantity Rate"].isna().all()
+    assert "Profit Margin" not in result["mca_audit"]
+    assert len(result["recommendation_results"]) == 2
 
 
 def test_replenishment_fallback_does_not_implicitly_become_mca_evidence():
     tx, analytics, forecast, stock = _pipeline_inputs()
-    kwargs = dict(as_of="2026-09-28", mca_financial_lines=financial(),
-                  mca_period_start=PERIOD["period_start"], mca_period_end=PERIOD["period_end"])
-    result = run_prescriptive_pipeline(tx, analytics, forecast, stock, **kwargs)
+    result = run_prescriptive_pipeline(tx, analytics, forecast, stock,
+        as_of="2026-09-28", mca_use_lead_time_fallback=True)
     assert result["mca_results"].empty
     assert result["risk_results"]["Supplier Lead Time"].eq(7).all()
-    explicit = run_prescriptive_pipeline(tx, analytics, forecast, stock, mca_use_lead_time_fallback=True, **kwargs)
-    assert len(explicit["mca_results"]) == 2
 
 
 def test_min_max_does_not_treat_distinct_small_values_as_equal():
@@ -119,7 +104,7 @@ def test_six_criterion_state_invalidates_scores_and_dependents(monkeypatch, key)
     assert values["risk_results"] is risk
 
 
-def test_stock_history_has_no_effect_on_active_five_criterion_outputs():
+def test_stock_history_has_no_effect_on_active_three_criterion_outputs():
     tx, analytics, forecast, stock = _pipeline_inputs()
     stock["Supplier Lead Time"] = [5., 7.]
     kwargs = dict(as_of="2026-09-28", mca_financial_lines=financial(),
@@ -130,40 +115,3 @@ def test_stock_history_has_no_effect_on_active_five_criterion_outputs():
                                       mca_stock_history=pd.DataFrame({"invalid": [None]}), **kwargs)
     for name in baseline:
         pd.testing.assert_frame_equal(baseline[name], legacy[name])
-
-
-@pytest.mark.parametrize("complete", [True, False])
-def test_five_criterion_frontend_displays_backend_scores_and_downloads(complete):
-    from pathlib import Path
-    from streamlit.testing.v1 import AppTest
-    from utils.state import DEFAULT_STATE, DataStatus
-    tx, analytics, forecast, stock = _pipeline_inputs()
-    stock["Supplier Lead Time"] = [5., 7.]
-    result = run_prescriptive_pipeline(tx, analytics, forecast, stock, as_of="2026-09-28",
-        mca_financial_lines=financial() if complete else None, mca_period_start=PERIOD["period_start"],
-        mca_period_end=PERIOD["period_end"])
-    app = AppTest.from_file(Path(__file__).resolve().parents[1] / "pages/product_prioritization.py")
-    values = {**DEFAULT_STATE, "authenticated": True, "data_status": DataStatus.DATA_READY.value,
-              "active_dataset_id": "fixture", "forecast_dataset_id": "fixture",
-              "analytics_dataset_id": "fixture", "prepared_transactions": tx,
-              "analytics_results": analytics, "forecast_results": forecast, **result}
-    for key, value in values.items():
-        app.session_state[key] = value
-    app.run()
-    assert not app.exception
-    audit_table = next(table for table in app.dataframe if "MCA Status" in table.value)
-    expected_audit = result["mca_audit"].copy()
-    for criterion in MCA_CRITERIA:
-        expected_audit[criterion] = expected_audit[criterion].map(
-            lambda value: "N/A" if pd.isna(value) else format(value, ".6g"))
-    pd.testing.assert_frame_equal(audit_table.value, expected_audit, check_dtype=False)
-    assert "Stock-Out Frequency" not in audit_table.value
-    downloads = {button.label for button in app.get("download_button")}
-    if complete:
-        shown = next(table.value for table in app.dataframe if "SKU Priority Score" in table.value)
-        pd.testing.assert_frame_equal(shown, result["mca_results"], check_dtype=False)
-        assert downloads == {"Download MCA rankings", "Download MCA readiness audit"}
-    else:
-        assert audit_table.value["Profit Margin"].eq("N/A").all()
-        assert downloads == {"Download MCA readiness audit"}
-    assert any("20%" in caption.value and "five criteria" in caption.value for caption in app.caption)

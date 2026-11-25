@@ -11,7 +11,7 @@ from src.prescriptive.mca import (
 
 
 def test_equal_mca_weights():
-    assert MCA_WEIGHTS == {criterion: 1 / 5 for criterion in MCA_WEIGHTS}
+    assert MCA_WEIGHTS == {criterion: 1 / 3 for criterion in MCA_WEIGHTS}
 
 
 def test_weights_sum_to_one():
@@ -21,30 +21,24 @@ def test_weights_sum_to_one():
 def test_weighted_contributions():
     normalized_scores = {
         "Sales Velocity": 0.80,
-        "Profit Margin": 0.60,
-        "Supplier Lead Time": 0.70,
         "Forecasted Demand": 0.90,
-        "Return Rate": 0.40,
+        "Recorded Return/Refund Quantity Rate": 0.40,
     }
 
     contributions = calculate_weighted_contributions(
         normalized_scores
     )
 
-    assert contributions["Sales Velocity"] == pytest.approx(0.8 / 5)
-    assert contributions["Profit Margin"] == pytest.approx(0.6 / 5)
-    assert contributions["Supplier Lead Time"] == pytest.approx(0.7 / 5)
-    assert contributions["Forecasted Demand"] == pytest.approx(0.9 / 5)
-    assert contributions["Return Rate"] == pytest.approx(0.4 / 5)
+    assert contributions["Sales Velocity"] == pytest.approx(0.8 / 3)
+    assert contributions["Forecasted Demand"] == pytest.approx(0.9 / 3)
+    assert contributions["Recorded Return/Refund Quantity Rate"] == pytest.approx(0.4 / 3)
 
 
 def test_final_weighted_score():
     normalized_scores = {
         "Sales Velocity": 0.80,
-        "Profit Margin": 0.60,
-        "Supplier Lead Time": 0.70,
         "Forecasted Demand": 0.90,
-        "Return Rate": 0.40,
+        "Recorded Return/Refund Quantity Rate": 0.40,
     }
 
     contributions = calculate_weighted_contributions(
@@ -55,4 +49,4 @@ def test_final_weighted_score():
         contributions
     )
 
-    assert priority_score == pytest.approx(0.68)
+    assert priority_score == pytest.approx(0.7)

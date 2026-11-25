@@ -378,7 +378,7 @@ def write_excel(path, sheets):
                 sheet.column_dimensions[cells[0].column_letter].width = min(max(len(str(c.value or "")) for c in cells) + 2, 70)
 
 
-def build_star_schema_tables(transformed: pd.DataFrame) -> dict[str, pd.DataFrame]:
+def prepare_product_dimension(transformed: pd.DataFrame) -> pd.DataFrame:
     """Build all star schema tables from a transformed DataFrame.
     
     Returns dict with keys: fact_sales, dim_product, dim_date,
@@ -410,24 +410,74 @@ def build_star_schema_tables(transformed: pd.DataFrame) -> dict[str, pd.DataFram
     product["final_category"] = pd.NA
 
     # This file is a governed product/category reference, never a replacement
-    # transaction source. New/renamed products deliberately remain unmapped
-    # so downstream eligibility can require business-owner review.
+    # transaction source. If dim_product.csv is missing or an LFS pointer,
+    # fall back to product_master_final.xlsx.
+    reference = None
     reference_path = FINAL / "dim_product.csv"
     if reference_path.is_file():
-        reference = pd.read_csv(reference_path, dtype="string", usecols=lambda c: c in {"product_key", "final_base_product_name", "final_category"})
-        if {"product_key", "final_base_product_name", "final_category"}.issubset(reference.columns):
-            reference = reference.drop_duplicates("product_key", keep="last").rename(columns={
-                "final_base_product_name": "_governed_name", "final_category": "_governed_category",
-            })
-            product = product.merge(reference, on="product_key", how="left", validate="one_to_one")
-            product["final_base_product_name"] = product["_governed_name"].fillna(product["final_base_product_name"])
-            product["final_category"] = product["_governed_category"]
-            product = product.drop(columns=["_governed_name", "_governed_category"])
+        try:
+            candidate = pd.read_csv(reference_path, dtype="string", usecols=lambda c: c in {"product_key", "final_base_product_name", "final_category"})
+            if {"product_key", "final_base_product_name", "final_category"}.issubset(candidate.columns):
+                reference = candidate
+        except Exception:
+            pass
+
+    if reference is None:
+        excel_path = FINAL / "product_master_final.xlsx"
+        if excel_path.is_file():
+            try:
+                candidate = pd.read_excel(excel_path, sheet_name="Product_Master", dtype="string")
+                if {"product_key", "final_base_product_name", "final_category"}.issubset(candidate.columns):
+                    reference = candidate[["product_key", "final_base_product_name", "final_category"]]
+            except Exception:
+                pass
+
+    if reference is not None and not reference.empty:
+        reference = reference.drop_duplicates("product_key", keep="last").rename(columns={
+            "final_base_product_name": "_governed_name", "final_category": "_governed_category",
+        })
+        product = product.merge(reference, on="product_key", how="left", validate="one_to_one")
+        product["final_base_product_name"] = product["_governed_name"].fillna(product["final_base_product_name"])
+        product["final_category"] = product["_governed_category"].fillna("Uncategorized")
+        product = product.drop(columns=["_governed_name", "_governed_category"])
+    else:
+        product["final_category"] = product["final_category"].fillna("Uncategorized")
 
     final_master = product[[
         "product_key", "original Product Name", "original Variation Name", "final_base_product_name",
         "standardized Product Name", "standardized Variation Name", "Parent SKU", "SKU", "final_category",
     ]].copy()
+    return final_master
+
+
+def product_dimension_from_prepared(prepared: pd.DataFrame) -> pd.DataFrame:
+    """Use the active prepared dataset's labels, never a stale packaged dimension."""
+    mapping = {"Product Name": "original Product Name", "Variation Name": "original Variation Name",
+               "standardized_product_name": "standardized Product Name",
+               "standardized_variation_name": "standardized Variation Name",
+               "Parent SKU Reference No.": "Parent SKU", "SKU Reference No.": "SKU"}
+    fields = ["product_key", *mapping, "final_base_product_name", "final_category"]
+    if not set(fields).issubset(prepared):
+        raise ValueError("Active prepared history is missing product dimension fields")
+    return create_dim_product(prepared[fields].rename(columns=mapping).drop_duplicates("product_key"))
+
+
+def star_schema_from_prepared(prepared: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """Rebuild dimensions from the same validated, active prepared history."""
+    dim_date = create_dim_date(prepared)
+    return {
+        "fact_sales": create_fact(prepared, dim_date),
+        "dim_product": product_dimension_from_prepared(prepared),
+        "dim_date": dim_date,
+        "dim_order": create_dim_order(prepared),
+        "dim_shipping": create_context_dimension(prepared, SHIPPING_FIELDS, "shipping_key", "shp_"),
+        "dim_payment": create_context_dimension(prepared, PAYMENT_FIELDS, "payment_key", "pay_"),
+    }
+
+
+def build_star_schema_tables(transformed: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """Build all star schema tables from a transformed DataFrame."""
+    final_master = prepare_product_dimension(transformed)
     _, prepared, _ = create_prepared(final_master, transactions=transformed, save_to_disk=False)
     
     dim_product = create_dim_product(final_master)

@@ -374,7 +374,7 @@ class StockRiskTests(unittest.TestCase):
 
 
 class MCATests(unittest.TestCase):
-    def test_five_criteria_are_normalized_and_weighted(self) -> None:
+    def test_three_criteria_are_normalized_and_weighted(self) -> None:
         alternatives = pd.DataFrame(
             {
                 "SKU": ["A", "B"],
@@ -382,7 +382,7 @@ class MCATests(unittest.TestCase):
                 "Profit Margin": [1000.0, 500.0],
                 "Supplier Lead Time": [20, 10],
                 "Forecasted Demand": [120, 80],
-                "Return Rate": [0.1, 0.2],
+                "Recorded Return/Refund Quantity Rate": [0.1, 0.2],
             }
         )
         weights = {criterion: 1 / len(MCA_CRITERIA) for criterion in MCA_CRITERIA}

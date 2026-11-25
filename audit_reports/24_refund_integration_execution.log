@@ -1,0 +1,209 @@
+loaded 226203
+mapping 1092
+forecast complete
+analytics complete
+connected MCA complete
+review {'Counted': 2134, 'Not counted': 1523, 'Unresolved': 48} ranked 462
+display accepted 480 of 480 SKU forecasts {'Exponential Smoothing': 432, 'Linear Regression': 42, 'Moving Average': 6}
+{
+  "scope": [
+    "Electronics & Accessories",
+    "Kitchenware",
+    "Toys"
+  ],
+  "active_mapping": 1092,
+  "forecast_skus": 480,
+  "forecast_rows": 3360,
+  "methods": {
+    "Exponential Smoothing": 432,
+    "Linear Regression": 42,
+    "Moving Average": 6
+  },
+  "forecast_dates": [
+    "2026-04-25",
+    "2026-05-01"
+  ],
+  "risk_counts": {
+    "No Forecast Demand": 480
+  },
+  "risk_rows": 480,
+  "risk_missing_stock": 0,
+  "risk_zero_stock": 336,
+  "recommendation_rows": 480,
+  "recommendation_counts": {
+    "No Immediate Restock / Monitor Demand": 480
+  },
+  "mca_audit_rows": 480,
+  "mca_ranked": 462,
+  "eligibility": {
+    "Missing SKU mapping": 1024,
+    "Outside selected Top 3 eligible category scope": 610,
+    "Eligible": 480,
+    "Insufficient history for training and holdout horizon": 2
+  },
+  "descriptive_categories": 20,
+  "sales_summary": [
+    {
+      "First Transaction Time": "2020-05-22 00:00:00",
+      "Last Transaction Time": "2026-04-24 00:00:00",
+      "Order Count": 133586,
+      "Line Count": 226203,
+      "Product Count": 2116,
+      "Category Count": 20,
+      "All Ordered Quantity": 740209,
+      "Gross Demand": 637356.0,
+      "Net Inventory Demand": 637133.0,
+      "Completed Quantity": 637356.0,
+      "Cancelled Quantity": 102790,
+      "Returned Quantity": 223.0,
+      "Gross Revenue": 25911943,
+      "Net Revenue After Returns": 25892776.0,
+      "Completed Order Count": 113871,
+      "Demand Order Count": 113871,
+      "Cancelled Order Count": 19657,
+      "Return Order Count": 1728,
+      "Return-Flagged Line Count": 5181,
+      "Returned-Quantity Line Count": 111,
+      "Demand Line Count": 196013,
+      "Average Order Value": 227.5552423356254,
+      "Return Quantity Rate": 0.0003498829539535205,
+      "Return Order Rate": 0.015175066522644045,
+      "Cancellation Order Rate": 0.14714865330199273
+    }
+  ],
+  "refund_sha256": "5c5b47ba3a7a0d3345d6163712ccebc90e239401a521de8afd70c93046a894b7",
+  "refund_rows": 3705,
+  "refund_ids": 2839,
+  "refund_orders": 2610,
+  "refund_product_keys": 824,
+  "refund_columns": [
+    "Return ID",
+    "Order ID",
+    "Product Name",
+    "Variation Name",
+    "product_key",
+    "Return Creation Time",
+    "Return / Refund Status",
+    "Return Quantity",
+    "Return/Refund Solution",
+    "Refund Completed Time",
+    "Order Creation Date",
+    "Parent SKU",
+    "SKU",
+    "Unit Price",
+    "Return Type",
+    "Return Reason",
+    "Refund Total Amount",
+    "Return Delivery Completed Time",
+    "Available to Raise Dispute by",
+    "Dispute Reason",
+    "Forward Shipping Fee",
+    "Reverse Shipping Fee",
+    "Adjustment Amount",
+    "Reassessed Return Reason",
+    "Order Total Amount",
+    "Payment Method",
+    "final_base_product_name",
+    "final_category",
+    "source_file",
+    "source_year_month",
+    "source_sheet",
+    "source_row_number",
+    "match_method",
+    "match_status"
+  ],
+  "refund_missing_by_column": {
+    "Return ID": 0,
+    "Order ID": 0,
+    "Product Name": 0,
+    "Variation Name": 220,
+    "product_key": 0,
+    "Return Creation Time": 0,
+    "Return / Refund Status": 0,
+    "Return Quantity": 0,
+    "Return/Refund Solution": 0,
+    "Refund Completed Time": 1555,
+    "Order Creation Date": 0,
+    "Parent SKU": 3705,
+    "SKU": 3702,
+    "Unit Price": 0,
+    "Return Type": 0,
+    "Return Reason": 0,
+    "Refund Total Amount": 0,
+    "Return Delivery Completed Time": 3310,
+    "Available to Raise Dispute by": 3029,
+    "Dispute Reason": 3432,
+    "Forward Shipping Fee": 2,
+    "Reverse Shipping Fee": 2,
+    "Adjustment Amount": 0,
+    "Reassessed Return Reason": 3705,
+    "Order Total Amount": 0,
+    "Payment Method": 3571,
+    "final_base_product_name": 0,
+    "final_category": 0,
+    "source_file": 0,
+    "source_year_month": 0,
+    "source_sheet": 0,
+    "source_row_number": 0,
+    "match_method": 0,
+    "match_status": 0
+  },
+  "refund_source_statuses": {
+    "Request Refunded": 2134,
+    "Request Cancelled": 1495,
+    "Dispute Rejected": 47,
+    "Request Rejected": 28,
+    "Dispute Approved": 1
+  },
+  "review_decisions": {
+    "Counted": 2134,
+    "Not counted": 1523,
+    "Unresolved": 48
+  },
+  "review_reasons": {
+    "Recorded Request Refunded outcome": 2134,
+    "Cancelled/rejected request": 1523,
+    "Unresolved source status/dispute": 48
+  },
+  "counted_units": 7451.0,
+  "unmatched_sales_lines": 0,
+  "mca_review_status": {
+    "Ready within selected request-date coverage": 462,
+    "Unavailable: unresolved request evidence": 14,
+    "Unavailable: no eligible ordered units": 4
+  },
+  "mca_priority_levels": {
+    "Medium": 231,
+    "High": 116,
+    "Low": 115
+  },
+  "mca_criterion_unique": {
+    "Sales Velocity": 5,
+    "Forecasted Demand": 1,
+    "Recorded Return/Refund Quantity Rate": 158
+  },
+  "mca_criterion_ranges": {
+    "Sales Velocity": [
+      0.0,
+      1.3333333333333333
+    ],
+    "Forecasted Demand": [
+      0.0,
+      0.0
+    ],
+    "Recorded Return/Refund Quantity Rate": [
+      0.0,
+      100.0
+    ]
+  },
+  "mca_zero_refund_rates": 262,
+  "mca_positive_refund_rates": 200,
+  "mca_score_range": [
+    0.16666666666666666,
+    0.8111111111111111
+  ],
+  "rank_filter_preserved": true,
+  "persisted_ranking_roundtrip": true,
+  "sales_invalidation": true,
+  "upload_summary_status": "Needs Review"
+}

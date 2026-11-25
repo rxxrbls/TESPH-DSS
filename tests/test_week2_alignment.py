@@ -10,7 +10,19 @@ from forecasting_calculations import calculate_forecast_metrics, select_best_for
 from forecasting_pipeline import run_forecasting_pipeline
 from methodology_config import ForecastConfig
 from sku_forecasting import tune_parameters
+import sku_forecasting
 from test_week2 import approved_mapping, settings, transactions
+
+
+@pytest.fixture(autouse=True)
+def selected_category_contract(monkeypatch):
+    """These are SKU-model tests; category-scope behavior has dedicated tests."""
+
+    def selected_scope(data, **_):
+        categories = sorted(pd.Series(data.get("final_category", pd.Series(dtype="string"))).dropna().unique())
+        return pd.DataFrame({"Category": categories, "Selected": True})
+
+    monkeypatch.setattr(sku_forecasting, "build_category_eligibility", selected_scope)
 
 
 def scores(mape=(10.0, 20.0), rmse=(9.0, 1.0)):
@@ -132,8 +144,10 @@ def test_bad_descriptive_inputs_raise_instead_of_silently_changing_totals(column
 
 def test_product_return_line_denominator_matches_return_view():
     data = transactions().iloc[:3].copy()
+    data["Order Status"] = ["Completed", "Completed", "Cancelled"]
     data["is_completed"] = [True, True, False]
     data["is_cancelled"] = [False, False, True]
+    data["Quantity"] = [1, 1, 1]  # Both qualifying lines need a positive recorded quantity.
     data["Returned quantity"] = [0, 1, 0]
     product = calculate_product_performance(data).iloc[0]
     overall = calculate_return_indicators(data).iloc[0]

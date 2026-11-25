@@ -34,7 +34,19 @@ def test_backtest_rejects_calendar_misalignment():
 def test_constant_actual_reason_and_real_page_binding():
     from pathlib import Path
     from utils.state import DEFAULT_STATE, DataStatus
-    data = transactions().assign(Quantity=0, **{"Total Buyer Payment": 0})
+    data = transactions()
+    data.loc[data["SKU Reference No."].eq("002"), ["Quantity", "Total Buyer Payment"]] = 0
+    historical_rows = []
+    for sku, quantity in (("001", 1), ("002", 0)):
+        template = data.loc[data["SKU Reference No."].eq(sku)].iloc[0].copy()
+        for day in pd.date_range("2024-01-01", periods=24, freq="MS"):
+            row = template.copy()
+            row["Order ID"] = f"{sku}-monthly-{day:%Y-%m}"
+            row["order_date"] = day
+            row["Quantity"] = quantity
+            row["Total Buyer Payment"] = quantity * 10
+            historical_rows.append(row)
+    data = pd.concat([data, pd.DataFrame(historical_rows)], ignore_index=True)
     results = run_forecasting_pipeline(data, mapping=approved_mapping(data), config=settings())
     app = AppTest.from_file(Path(__file__).resolve().parents[1] / "pages/demand_forecast.py")
     state = {**DEFAULT_STATE, "authenticated": True, "data_status": DataStatus.DATA_READY.value,
@@ -46,9 +58,10 @@ def test_constant_actual_reason_and_real_page_binding():
     assert not app.exception
     table = next(item.value for item in app.dataframe if "R² Status" in item.value)
     pd.testing.assert_frame_equal(table, accuracy_table(results["validation_metrics"], results["best_methods"], results["validation_detail"]))
-    assert table["R² Status"].eq("N/A: constant actual demand").all()
-    assert table["MAE"].eq("0.00").all()
-    assert table["Raw MAPE (%)"].eq("N/A").all()
+    zero_demand = table.loc[table["SKU"].eq("002")]
+    assert zero_demand["R² Status"].eq("N/A: constant actual demand").all()
+    assert zero_demand["MAE"].eq("0.00").all()
+    assert zero_demand["Raw MAPE (%)"].eq("N/A").all()
     assert table.Selection.eq("Selected").sum() == 2
 
 

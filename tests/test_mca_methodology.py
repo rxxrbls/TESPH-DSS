@@ -12,7 +12,7 @@ from src.prescriptive.mca import (
 
 
 def test_equal_weights_have_no_unsubstantiated_differences():
-    assert MCA_WEIGHTS == {criterion: 1 / 5 for criterion in MCA_WEIGHTS}
+    assert MCA_WEIGHTS == {criterion: 1 / 3 for criterion in MCA_WEIGHTS}
 
     assert sum(MCA_WEIGHTS.values()) == pytest.approx(1.0)
 
@@ -20,26 +20,20 @@ def test_equal_weights_have_no_unsubstantiated_differences():
 def test_normalized_values_and_priority_score():
     sku_values = {
         "Sales Velocity": 60,
-        "Profit Margin": 40,
-        "Supplier Lead Time": 10,
         "Forecasted Demand": 80,
-        "Return Rate": 4,
+        "Recorded Return/Refund Quantity Rate": 4,
     }
 
     dataset_minimums = {
         "Sales Velocity": 20,
-        "Profit Margin": 20,
-        "Supplier Lead Time": 5,
         "Forecasted Demand": 40,
-        "Return Rate": 2,
+        "Recorded Return/Refund Quantity Rate": 2,
     }
 
     dataset_maximums = {
         "Sales Velocity": 100,
-        "Profit Margin": 60,
-        "Supplier Lead Time": 15,
         "Forecasted Demand": 120,
-        "Return Rate": 10,
+        "Recorded Return/Refund Quantity Rate": 10,
     }
 
     result = calculate_sku_priority(
@@ -53,40 +47,32 @@ def test_normalized_values_and_priority_score():
     # Return Rate (Cost) = 0.75
 
     assert result["normalized_scores"]["Sales Velocity"] == 0.5
-    assert result["normalized_scores"]["Profit Margin"] == 0.5
-    assert result["normalized_scores"]["Supplier Lead Time"] == 0.5
     assert result["normalized_scores"]["Forecasted Demand"] == 0.5
-    assert result["normalized_scores"]["Return Rate"] == 0.75
+    assert result["normalized_scores"]["Recorded Return/Refund Quantity Rate"] == 0.75
 
     # Expected weighted score:
-    # Four criteria score 0.50 and Return Rate scores 0.75, all weighted 20%.
+    # Two benefits score 0.50 and the cost scores 0.75, weighted one third.
 
-    assert result["priority_score"] == pytest.approx(0.55)
+    assert result["priority_score"] == pytest.approx(7 / 12)
 
 
 def test_weighted_contributions():
     sku_values = {
         "Sales Velocity": 60,
-        "Profit Margin": 40,
-        "Supplier Lead Time": 10,
         "Forecasted Demand": 80,
-        "Return Rate": 4,
+        "Recorded Return/Refund Quantity Rate": 4,
     }
 
     dataset_minimums = {
         "Sales Velocity": 20,
-        "Profit Margin": 20,
-        "Supplier Lead Time": 5,
         "Forecasted Demand": 40,
-        "Return Rate": 2,
+        "Recorded Return/Refund Quantity Rate": 2,
     }
 
     dataset_maximums = {
         "Sales Velocity": 100,
-        "Profit Margin": 60,
-        "Supplier Lead Time": 15,
         "Forecasted Demand": 120,
-        "Return Rate": 10,
+        "Recorded Return/Refund Quantity Rate": 10,
     }
 
     result = calculate_sku_priority(
@@ -97,11 +83,9 @@ def test_weighted_contributions():
 
     contributions = result["weighted_contributions"]
 
-    assert contributions["Sales Velocity"] == pytest.approx(1 / 10)
-    assert contributions["Profit Margin"] == pytest.approx(1 / 10)
-    assert contributions["Supplier Lead Time"] == pytest.approx(1 / 10)
-    assert contributions["Forecasted Demand"] == pytest.approx(1 / 10)
-    assert contributions["Return Rate"] == pytest.approx(0.15)
+    assert contributions["Sales Velocity"] == pytest.approx(1 / 6)
+    assert contributions["Forecasted Demand"] == pytest.approx(1 / 6)
+    assert contributions["Recorded Return/Refund Quantity Rate"] == pytest.approx(0.25)
 
 
 def test_product_ranking():

@@ -43,8 +43,12 @@ def refresh_batch(path, *, batch_type, calculate, snapshot=None, coverage=None):
         connection.execute("CREATE TABLE IF NOT EXISTS snapshots(fingerprint TEXT PRIMARY KEY,payload TEXT NOT NULL)")
         connection.commit()
         connection.execute("BEGIN IMMEDIATE")
-        previous = pd.DataFrame(_read(connection, "snapshot", []))
-        if previous.empty:
+        prior_rows = _read(connection, "snapshot", [])
+        prior_columns = _read(connection, "snapshot_columns", None)
+        if not prior_rows and prior_columns is None and snapshot is None:
+            raise ValueError("Supply a schema-valid return/refund evidence snapshot; coverage alone is insufficient")
+        previous = pd.DataFrame(prior_rows, columns=prior_columns)
+        if previous.empty and prior_columns is None:
             previous = pd.DataFrame(columns=REQUIRED)
         current = previous
         if snapshot is not None:
@@ -80,6 +84,7 @@ def refresh_batch(path, *, batch_type, calculate, snapshot=None, coverage=None):
             }
             connection.execute("INSERT INTO audit(run_id,payload) VALUES (?,?)", (run_id, json.dumps(event, default=str)))
         _write(connection, "snapshot", current.to_dict("records"))
+        _write(connection, "snapshot_columns", list(current.columns))
         _write(connection, "coverage", policy)
         _write(connection, "review", review.to_dict("records"))
         # JSON table schemas preserve empty output columns and numeric precision.
@@ -106,7 +111,12 @@ def load_evidence(path):
         policy = _read(connection, "coverage", None)
         if policy is None:
             return None
-        return pd.DataFrame(_read(connection, "snapshot", []), columns=None), policy
+        rows = _read(connection, "snapshot", [])
+        columns = _read(connection, "snapshot_columns", None)
+        # Legacy empty payloads did not preserve schema or distinguish absence.
+        if not rows and columns is None:
+            return None
+        return pd.DataFrame(rows, columns=columns), policy
 
 
 def load_persisted_outputs(path: str | Path) -> dict[str, pd.DataFrame] | None:
@@ -115,6 +125,9 @@ def load_persisted_outputs(path: str | Path) -> dict[str, pd.DataFrame] | None:
         return None
     with closing(sqlite3.connect(path)) as connection:
         if not connection.execute("SELECT 1 FROM sqlite_master WHERE name='state'").fetchone():
+            return None
+        # A legacy empty payload without a recorded schema cannot establish evidence.
+        if not _read(connection, "snapshot", []) and _read(connection, "snapshot_columns", None) is None:
             return None
         raw_outputs = _read(connection, "outputs", None)
         if not raw_outputs or not isinstance(raw_outputs, dict):
@@ -128,3 +141,41 @@ def load_persisted_outputs(path: str | Path) -> dict[str, pd.DataFrame] | None:
                     pass
         return outputs if outputs else None
 
+
+
+def load_upload_summary(path):
+    """Read persisted upload/review status without relying on a browser session or MCA subset."""
+    if not Path(path).exists():
+        return None
+    with closing(sqlite3.connect(path)) as connection:
+        if not connection.execute("SELECT 1 FROM sqlite_master WHERE name='state'").fetchone():
+            return None
+        coverage = _read(connection, "coverage", None)
+        if coverage is None:
+            return None
+        snapshot = pd.DataFrame(_read(connection, "snapshot", []))
+        review = pd.DataFrame(_read(connection, "review", []))
+        has_evidence = not snapshot.empty or _read(connection, "snapshot_columns", None) is not None
+        complete = has_evidence and _read(connection, "review_state", "pending") == "complete"
+        requests = int(snapshot["Return ID"].nunique()) if "Return ID" in snapshot else 0
+        units = None
+        unresolved = 0
+        if complete and {"Review Decision", "Recorded Units"}.issubset(review.columns):
+            counted = review.loc[review["Review Decision"].eq("Counted"), "Recorded Units"]
+            units = float(pd.to_numeric(counted, errors="raise").sum())
+            unresolved = int(review["Review Decision"].eq("Unresolved").sum())
+        elif complete and snapshot.empty:
+            units = 0.0
+        return {"status": "Ready" if complete and units is not None and not unresolved and coverage.get("established") else "Needs Review",
+                "requests": requests, "counted_units": units, "unresolved_lines": unresolved,
+                "last_run": _read(connection, "last_run", {}), "coverage": coverage}
+
+
+def load_request_review(path):
+    """Read the latest persisted line-level review for local inspection/export."""
+    if not Path(path).exists():
+        return pd.DataFrame()
+    with closing(sqlite3.connect(path)) as connection:
+        if not connection.execute("SELECT 1 FROM sqlite_master WHERE name='state'").fetchone():
+            return pd.DataFrame()
+        return pd.DataFrame(_read(connection, "review", []))

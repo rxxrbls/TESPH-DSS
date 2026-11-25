@@ -79,6 +79,29 @@ Forecast preparation should receive a category/product time series containing at
 
 Forecast-category selection must support **up to three** eligible categories: select three when at least three are eligible, otherwise select the number available; zero eligible categories produces an insufficient-data state. No category names are assumed by this contract.
 
+## Approved Top 3 scope contract
+
+Descriptive analytics always reads the complete validated transaction dataset and
+therefore retains every available category. Restricted analytics receives the
+single `category_eligibility` result produced from that same full historical
+dataset. The current implementation preserves the approved selection method:
+the latest 24 complete months, at least 24 historical periods, at least 18
+observed periods and 18 positive-demand periods, then a 50% demand-contribution
+and 50% revenue-contribution score. Eligible categories are ranked
+deterministically and at most the first three are selected.
+
+SKU forecasting applies that selected identifier set before preparing SKU
+histories and before model fitting. Category forecasts are bottom-up aggregates
+of those scoped SKU forecasts. Stock-out risk, product prioritization, and
+replenishment consume the scoped forecast output and defensively remove any
+out-of-scope forecast passed by a compatibility caller. Dataset or implementation
+changes invalidate persisted recommendation bundles through their dependency
+version; packaged precomputed results are not revived as current outputs.
+
+Products outside the selected Top 3 categories are excluded from predictive and
+prescriptive assessment. This does not imply that those products have no demand,
+inventory risk, or replenishment needs.
+
 ## Forecast output interface: predictive analytics → risk/prescriptive/UI
 
 | Field | Type | Origin | Convention |

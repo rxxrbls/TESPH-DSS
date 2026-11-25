@@ -1,0 +1,30 @@
+............................F........................................... [ 96%]
+...                                                                      [100%]
+=================================== FAILURES ===================================
+_____________ test_three_criterion_connected_pipeline_and_frontend _____________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-13/test_three_criterion_connected0')
+
+    def test_three_criterion_connected_pipeline_and_frontend(tmp_path):
+        from pathlib import Path
+>       from streamlit.testing.v1 import AppTest
+E       ModuleNotFoundError: No module named 'streamlit'
+
+tests/test_three_criterion_mca.py:143: ModuleNotFoundError
+=============================== warnings summary ===============================
+tests/test_three_criterion_mca.py::test_refresh_persistence_repeat_partial_resolution_and_rollback
+tests/test_three_criterion_mca.py::test_refund_evidence_saved_without_stock_or_forecasts_and_invalid_upload_rolls_back
+tests/test_three_criterion_mca.py::test_saved_refunds_are_used_when_stock_and_forecasts_become_available
+  /mnt/data/acceptance_work/three_criterion_mca.py:66: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+    result = snapshot.copy().fillna("")
+
+tests/test_three_criterion_mca.py::test_refresh_persistence_repeat_partial_resolution_and_rollback
+tests/test_three_criterion_mca.py::test_refund_evidence_saved_without_stock_or_forecasts_and_invalid_upload_rolls_back
+tests/test_three_criterion_mca.py::test_saved_refunds_are_used_when_stock_and_forecasts_become_available
+  /mnt/data/acceptance_work/three_criterion_mca.py:57: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+    canonical = frame.fillna("").astype(str)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_three_criterion_mca.py::test_three_criterion_connected_pipeline_and_frontend - ModuleNotFoundError: No module named 'streamlit'
+1 failed, 74 passed, 6 warnings in 4.33s

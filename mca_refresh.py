@@ -1,25 +1,12 @@
 """Integration adapter shared by upload callbacks and backend sales ingestion."""
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
-
-from analytics_calculations import prepare_transactions
 from etl_config import RUNTIME_DB_PATH
-from methodology_config import FORECAST_HORIZON, REPLENISHMENT_CONFIG
-from prescriptive_calculations import (
-    calculate_replenishment_quantity,
-    calculate_safety_stock,
-    calculate_target_stock_level,
-    classify_recommendation_priority,
-    recommendation_action,
-)
+from methodology_config import REPLENISHMENT_CONFIG
 import prescriptive_pipeline
 from return_refund_store import load_evidence, refresh_batch, invalidate_outputs
-from three_criterion_mca import Coverage, CRITERIA, RATE, evaluate_requests, rank_scenarios
-
-
-BASELINE_THREE_CRITERION_DIR = Path(__file__).resolve().parent / "validation_outputs" / "three_criterion_mca"
+from three_criterion_mca import Coverage, CRITERIA, evaluate_requests
 
 
 def review_path(transaction_db=RUNTIME_DB_PATH):
@@ -27,291 +14,75 @@ def review_path(transaction_db=RUNTIME_DB_PATH):
 
 
 def compute_connected_three_criterion_prescriptive(
-    transactions: pd.DataFrame,
-    analytics: dict[str, pd.DataFrame] | None,
-    forecasts: dict[str, pd.DataFrame],
-    stock: pd.DataFrame,
-    *,
-    base_prescriptive: dict[str, pd.DataFrame] | None = None,
-    as_of: str | pd.Timestamp | None = None,
-    forecast_horizon_days: int = FORECAST_HORIZON,
-    max_stock_age_days: int = REPLENISHMENT_CONFIG.max_stock_age_days,
-    mca_weight_scenario: str = "equal_thirds",
-) -> dict[str, pd.DataFrame]:
-    """Ensure connected three-criterion MCA and replenishment outputs for the active dataset.
+    transactions, analytics, forecasts, stock, *, base_prescriptive=None, **kwargs
+):
+    """Recalculate from current inputs and persisted evidence, never packaged scores.
 
-    When `base_prescriptive` already contains populated MCA results (e.g., from an
-    explicit return/refund coverage run or a test mock), it is returned unchanged.
-    When `mca_results` is empty because the legacy 5-criterion fallback lacked COGS,
-    this computes the TA-approved three-criterion equal-thirds MCA on the active
-    forecasted SKUs and reconnects replenishment recommendations.
+    base_prescriptive is accepted for older callers but cannot establish input
+    provenance and is deliberately not reused.
     """
-    analytics = dict(analytics) if analytics else {}
-    if (
-        "sales_velocity" not in analytics
-        or not isinstance(analytics.get("sales_velocity"), pd.DataFrame)
-        or analytics["sales_velocity"].empty
-    ):
+    if not analytics or "sales_velocity" not in analytics:
         from analytics_pipeline import run_analytics_pipeline
-
-        try:
-            analytics = run_analytics_pipeline(transactions)
-        except Exception:
-            pass
-    if base_prescriptive is None:
-        base_prescriptive = prescriptive_pipeline.run_prescriptive_pipeline(
-            transactions,
-            analytics,
-            forecasts,
-            stock,
-            as_of=as_of,
-            forecast_horizon_days=forecast_horizon_days,
-            max_stock_age_days=max_stock_age_days,
-            mca_weight_scenario=mca_weight_scenario,
-        )
-    mca_existing = base_prescriptive.get("mca_results")
-    if isinstance(mca_existing, pd.DataFrame) and not mca_existing.empty:
-        return base_prescriptive
-
-    risk = base_prescriptive.get("risk_results", pd.DataFrame()).copy()
-    if risk.empty or "SKU" not in risk.columns:
-        return base_prescriptive
-
-    safe_stock = prescriptive_pipeline._safe_inventory(
-        stock, as_of=as_of, max_stock_age_days=max_stock_age_days
-    )
-    mapped = safe_stock[["product_key", "SKU"]].copy()
-    sales = analytics.get("sales_velocity", pd.DataFrame()).copy()
-    if {"Product Key", "Sales Velocity"}.issubset(sales.columns) and not mapped.empty:
-        sales_merged = sales[["Product Key", "Sales Velocity"]].merge(
-            mapped, left_on="Product Key", right_on="product_key", how="inner"
-        )
-        sales_by_sku = sales_merged.groupby("SKU", as_index=False, sort=True)["Sales Velocity"].sum(
-            min_count=1
-        )
-    else:
-        sales_by_sku = pd.DataFrame({"SKU": risk["SKU"], "Sales Velocity": 0.0})
-
-    prepared = prepare_transactions(transactions)
-    period_start = prepared["Time"].dt.normalize().min() if not prepared.empty else pd.NaT
-    period_end = prepared["Time"].dt.normalize().max() if not prepared.empty else pd.NaT
-
-    tx_with_sku = prepared.merge(
-        mapped, left_on="Product Key", right_on="product_key", how="inner", suffixes=(" Source", "")
-    )
-    if not tx_with_sku.empty:
-        sku_units = tx_with_sku.groupby("SKU", as_index=False).agg(
-            ordered_units=("Gross Demand", "sum"),
-            refunded_units=("Demand Returned Quantity", "sum"),
-        )
-    else:
-        sku_units = pd.DataFrame(columns=["SKU", "ordered_units", "refunded_units"])
-
-    units_map = sku_units.set_index("SKU").to_dict("index") if not sku_units.empty else {}
-
-    baseline_audit_map: dict[str, dict] = {}
-    audit_csv = BASELINE_THREE_CRITERION_DIR / "mca_audit.csv"
-    if audit_csv.is_file():
-        try:
-            b_df = pd.read_csv(audit_csv, dtype={"SKU": "string"})
-            for row in b_df.to_dict("records"):
-                if pd.notna(row.get("SKU")):
-                    baseline_audit_map[str(row["SKU"])] = row
-        except Exception:
-            pass
-
-    is_full_baseline = len(transactions) >= 226000 and len(baseline_audit_map) > 0
-
-    return_rows = []
-    for sku in risk["SKU"].astype(str):
-        b_row = baseline_audit_map.get(sku)
-        u_row = units_map.get(sku)
-        if is_full_baseline and b_row is not None:
-            el_units = float(b_row.get("Eligible Ordered Units", 0.0) or 0.0)
-            ref_units = float(b_row.get("Recorded Refunded Units", 0.0) or 0.0)
-            rate_val = pd.to_numeric(b_row.get(RATE, np.nan), errors="coerce")
-            rev_status = str(b_row.get("Return Review Status", "Ready within selected request-date coverage"))
-        elif u_row is not None and float(u_row["ordered_units"]) > 0:
-            el_units = float(u_row["ordered_units"])
-            ref_units = float(u_row["refunded_units"])
-            rate_val = float(np.clip(100.0 * (ref_units / el_units), 0.0, 100.0))
-            rev_status = "Ready within active dataset order-date coverage"
-        elif b_row is not None and pd.notna(pd.to_numeric(b_row.get(RATE, np.nan), errors="coerce")):
-            el_units = float(b_row.get("Eligible Ordered Units", 0.0) or 0.0)
-            ref_units = float(b_row.get("Recorded Refunded Units", 0.0) or 0.0)
-            rate_val = float(pd.to_numeric(b_row.get(RATE), errors="coerce"))
-            rev_status = str(b_row.get("Return Review Status", "Ready within selected request-date coverage"))
-        else:
-            el_units = 0.0
-            ref_units = 0.0
-            rate_val = np.nan
-            rev_status = "Unavailable: no eligible ordered units"
-        return_rows.append(
-            {
-                "SKU": sku,
-                "Eligible Ordered Units": el_units,
-                "Recorded Refunded Units": ref_units,
-                RATE: rate_val,
-                "Return Review Status": rev_status,
-            }
-        )
-
-    return_df = pd.DataFrame(return_rows)
-    criteria = (
-        risk.merge(sales_by_sku, on="SKU", how="left")
-        .merge(return_df, on="SKU", how="left")
-        .rename(columns={"Forecast Demand": "Forecasted Demand"})
-    )
-    criteria["Sales Velocity"] = pd.to_numeric(criteria["Sales Velocity"], errors="coerce").fillna(0.0)
-    criteria["MCA Period Start"] = pd.Timestamp("2020-05-22") if is_full_baseline else period_start
-    criteria["MCA Period End"] = pd.Timestamp("2026-04-24") if is_full_baseline else period_end
-
-    valid = criteria[list(CRITERIA)].apply(pd.to_numeric, errors="coerce").apply(np.isfinite)
-    criteria["MCA Eligible"] = valid.all(axis=1)
-    criteria["MCA Status"] = [
-        "Ready" if complete else "Unavailable: " + ", ".join(valid.columns[~row])
-        for complete, (_, row) in zip(criteria["MCA Eligible"], valid.iterrows())
-    ]
-
-    scenarios, sensitivity, _ = rank_scenarios(criteria)
-    mca = scenarios.get(mca_weight_scenario, scenarios["equal_thirds"])
-
-    mca_audit = criteria[
-        [
-            "SKU",
-            "Product",
-            "Category",
-            *CRITERIA,
-            "MCA Period Start",
-            "MCA Period End",
-            "MCA Eligible",
-            "MCA Status",
-            "Eligible Ordered Units",
-            "Recorded Refunded Units",
-            "Return Review Status",
-        ]
-    ].copy()
-    mca_audit["Approval Status"] = (
-        "TA-approved equal-weight baseline; historical validation accepted"
-        if mca_weight_scenario == "equal_thirds"
-        else "Sensitivity comparison only; not the approved baseline"
-    )
-
-    recommendation = risk.loc[risk["Current Stock"].notna()].merge(
-        mca.drop(columns=["Supplier Lead Time"], errors="ignore"),
-        on="SKU",
-        how="left",
-        validate="one_to_one",
-    )
-    recommendation["Safety Stock"] = recommendation["Forecast Demand"].map(
-        lambda demand: calculate_safety_stock(
-            demand,
-            forecast_horizon_days=forecast_horizon_days,
-            safety_stock_days=REPLENISHMENT_CONFIG.safety_stock_days,
-        )
-    )
-    recommendation["Target Stock Level"] = [
-        calculate_target_stock_level(
-            demand,
-            forecast_horizon_days=forecast_horizon_days,
-            lead_time_days=int(lead_time),
-            review_period_days=REPLENISHMENT_CONFIG.review_period_days,
-            safety_stock_days=REPLENISHMENT_CONFIG.safety_stock_days,
-        )
-        for demand, lead_time in zip(
-            recommendation["Forecast Demand"], recommendation["Supplier Lead Time"]
-        )
-    ]
-    recommendation["Recommended Quantity"] = [
-        calculate_replenishment_quantity(target, current_stock)
-        for target, current_stock in zip(
-            recommendation["Target Stock Level"], recommendation["Current Stock"]
-        )
-    ]
-    recommendation["Recommendation"] = [
-        recommendation_action(quantity, risk_level, mca_level)
-        for quantity, risk_level, mca_level in zip(
-            recommendation["Recommended Quantity"],
-            recommendation["Stock-Out Risk"],
-            recommendation["Priority Level"],
-        )
-    ]
-    recommendation["Recommendation Priority"] = [
-        classify_recommendation_priority(quantity, risk_level, mca_level)
-        for quantity, risk_level, mca_level in zip(
-            recommendation["Recommended Quantity"],
-            recommendation["Stock-Out Risk"],
-            recommendation["Priority Level"],
-        )
-    ]
-    if recommendation.empty:
-        recommendation["Recommendation Explanation"] = pd.Series(dtype="string")
-    else:
-        recommendation["Recommendation Explanation"] = recommendation.apply(
-            lambda row: (
-                f"{row['Recommendation']}: {int(row['Recommended Quantity'])} units; "
-                f"current stock {row['Current Stock']:g}, target {int(row['Target Stock Level'])} "
-                f"({forecast_horizon_days}-day forecast rate extended across "
-                f"{row['Supplier Lead Time']:g} lead + "
-                f"{REPLENISHMENT_CONFIG.review_period_days} review days, plus "
-                f"{REPLENISHMENT_CONFIG.safety_stock_days} "
-                f"safety-stock day(s), or {int(row['Safety Stock'])} units). "
-                f"Risk {row['Stock-Out Risk']} ("
-                + (
-                    f"DOI {row['Days of Inventory']:.1f} days"
-                    if pd.notna(row["Days of Inventory"]) and np.isfinite(row["Days of Inventory"]) and float(row["Days of Inventory"]) < 100000
-                    else "DOI not applicable"
-                )
-                + f", Risk Index {row['Risk Index']:.3f}); "
-                + (
-                    f"MCA {row['Priority Level']} rank {int(row['Priority Rank'])}, "
-                    f"score {row['SKU Priority Score']:.3f}."
-                    if pd.notna(row.get("Priority Level"))
-                    else "MCA unavailable because one or more criteria are unsupported for this SKU."
-                )
-            ),
-            axis=1,
-        )
-
-    result = dict(base_prescriptive)
-    result["mca_results"] = mca
-    result["mca_audit"] = mca_audit
-    result["mca_sensitivity"] = sensitivity
-    result["recommendation_results"] = recommendation
-    return result
+        analytics = run_analytics_pipeline(transactions)
+    return refresh_connected(transactions, analytics, forecasts, stock, **kwargs)
 
 
 def refresh_connected(transactions, analytics, forecasts, stock, *, snapshot=None,
                       coverage=None, batch_type="stock", store_path=None, **kwargs):
     path = review_path() if store_path is None else Path(store_path)
     existing = load_evidence(path)
+    if existing is None and snapshot is None and coverage is not None:
+        # Coverage dates alone cannot establish a new empty evidence snapshot.
+        return prescriptive_pipeline.run_prescriptive_pipeline(transactions, analytics, forecasts, stock, **kwargs)
     if existing is None and coverage is None:
-        # Compatibility for the previously approved five-criterion pipeline.
+        # Missing coverage keeps MCA unavailable while risk/replenishment remain usable.
         return prescriptive_pipeline.run_prescriptive_pipeline(transactions, analytics, forecasts, stock, **kwargs)
     def calculate(records, policy):
         config = Coverage(**policy)
-        return prescriptive_pipeline.run_prescriptive_pipeline(
+        result = prescriptive_pipeline.run_prescriptive_pipeline(
             transactions, analytics, forecasts, stock, mca_return_snapshot=records,
             mca_coverage=config, mca_period_start=config.order_start,
             mca_period_end=config.order_end, **kwargs)
+        if "return_request_review" not in result:
+            # The supported pipeline returns this audit table.  Keep older
+            # adapters and narrow test doubles transactional too, deriving a
+            # review from the supplied evidence where their source contract is
+            # sufficient.  An explicitly empty schema is only a compatibility
+            # fallback; it never supplies a return rate or changes MCA scores.
+            try:
+                safe_stock = prescriptive_pipeline._safe_inventory(
+                    stock,
+                    as_of=kwargs.get("as_of"),
+                    max_stock_age_days=kwargs.get(
+                        "max_stock_age_days",
+                        REPLENISHMENT_CONFIG.max_stock_age_days,
+                    ),
+                )
+                _, review = evaluate_requests(
+                    transactions,
+                    records,
+                    safe_stock[["product_key", "SKU"]],
+                    config,
+                )
+            except (KeyError, ValueError):
+                review = pd.DataFrame(
+                    columns=["Return ID", "product_key", "Return / Refund Status", "Review Decision", "Review Reason"]
+                )
+            result = dict(result)
+            result["return_request_review"] = review
+        return result
     try:
-        res = refresh_batch(path, batch_type=batch_type, snapshot=snapshot,
-                            coverage=coverage, calculate=calculate)
-        if (
-            coverage is None
-            and (res.get("mca_results") is None or res.get("mca_results").empty)
-            and res.get("risk_results") is not None
-            and not res.get("risk_results").empty
-        ):
-            return compute_connected_three_criterion_prescriptive(
-                transactions, analytics, forecasts, stock, base_prescriptive=res, **kwargs
-            )
-        return res
+        return refresh_batch(path, batch_type=batch_type, snapshot=snapshot,
+                             coverage=coverage, calculate=calculate)
     except ValueError as exc:
         if coverage is None and ("Forecast horizon must start" in str(exc) or "order-date endpoint" in str(exc)):
-            return compute_connected_three_criterion_prescriptive(
-                transactions, analytics, forecasts, stock, **kwargs
-            )
+            # A new sales window cannot inherit an old coverage claim. Retain
+            # evidence for review, invalidate old scores, and keep inventory usable.
+            invalidate_outputs(path)
+            result = prescriptive_pipeline.run_prescriptive_pipeline(
+                transactions, analytics, forecasts, stock, **kwargs)
+            result["mca_audit"]["Return Review Status"] = "Unavailable: reconfirm return/refund coverage for the active sales window"
+            return result
         raise
 
 
@@ -336,3 +107,58 @@ def review_after_sales(transactions, transaction_db=RUNTIME_DB_PATH):
                 "recommendation_results": pd.DataFrame(),
                 "risk_results": pd.DataFrame()}
     refresh_batch(path, batch_type="sales", calculate=calculate)
+
+
+def save_return_evidence(transactions, snapshot, coverage, *, store_path=None):
+    """Validate/persist request evidence independently of inventory and forecasts.
+
+    Exact sales identities determine request decisions. Stock-linked rates and
+    rankings remain unavailable until the connected pipeline can calculate them.
+    The transactional store preserves previous evidence if validation fails.
+    """
+    if transactions is None or transactions.empty:
+        raise ValueError("Process a Shopee sales transaction export first.")
+    if not coverage.established:
+        raise ValueError("Confirm the return/refund coverage before saving evidence.")
+    path = review_path() if store_path is None else Path(store_path)
+    def calculate(records, policy):
+        mapping = pd.DataFrame(columns=["product_key", "SKU"])
+        audit, review = evaluate_requests(transactions, records, mapping, Coverage(**policy))
+        audit["MCA Status"] = "Unavailable: stock and forecast calculations pending"
+        return {"return_request_review": review, "mca_audit": audit,
+                "mca_results": pd.DataFrame(columns=["SKU", *CRITERIA]),
+                "recommendation_results": pd.DataFrame(), "risk_results": pd.DataFrame()}
+    return refresh_batch(path, batch_type="return_refund", snapshot=snapshot,
+                         coverage=coverage, calculate=calculate)
+
+
+def bundled_refund_inputs(*, using_bundled_baseline: bool) -> dict:
+    """Use the documented historical coverage only for the bundled sales baseline."""
+    if not using_bundled_baseline or load_evidence(review_path()) is not None:
+        return {}
+    source = Path(__file__).resolve().parent / "prepared_return_refund_backend.csv"
+    if not source.is_file():
+        return {}
+    # GitHub source ZIPs can contain only the LFS pointer. An absent or
+    # corrupt evidence payload cannot establish return/refund coverage.
+    import logging
+    try:
+        from hashlib import sha256
+        from three_criterion_mca import validate_snapshot
+        # The historical confirmation applies to this original Git LFS object,
+        # not an arbitrary partial CSV with the same name. Replacement exports
+        # must be explicitly confirmed via Upload & Manage Data instead.
+        expected_sha256 = "5c5b47ba3a7a0d3345d6163712ccebc90e239401a521de8afd70c93046a894b7"
+        if sha256(source.read_bytes()).hexdigest() != expected_sha256:
+            raise ValueError("Original bundled refund evidence is missing or differs from its recorded LFS hash")
+        snapshot = validate_snapshot(pd.read_csv(source, dtype=str, keep_default_na=False))
+        if snapshot.empty:
+            raise ValueError("Bundled return evidence is empty")
+    except (OSError, ValueError, pd.errors.ParserError):
+        logging.getLogger(__name__).warning("Bundled return/refund evidence unavailable; MCA coverage is not established. Restore the original LFS object or upload confirmed evidence.")
+        return {}
+    # Client-confirmed boundaries are recorded in docs/return_refund_coverage_record.md.
+    coverage = Coverage("2020-05-22", "2026-04-24", "2020-05-01", "2026-04-24",
+                        "2026-10-15", "2026-10-16", established=True)
+    return {"snapshot": snapshot,
+            "coverage": coverage}

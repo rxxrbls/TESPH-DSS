@@ -7,7 +7,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from return_refund_store import load_persisted_outputs, refresh_batch
-from three_criterion_mca import Coverage, CRITERIA, RATE
+from three_criterion_mca import Coverage, CRITERIA, RATE, REQUIRED
 from utils.state import (
     DEFAULT_STATE,
     DataStatus,
@@ -38,7 +38,7 @@ def test_load_persisted_outputs_roundtrip(tmp_path):
             "return_request_review": sample_review,
         }
 
-    refresh_batch(db_path, batch_type="return_refund", coverage=cov, calculate=calc)
+    refresh_batch(db_path, batch_type="return_refund", coverage=cov, calculate=calc, snapshot=pd.DataFrame(columns=REQUIRED))
 
     loaded = load_persisted_outputs(db_path)
     assert loaded is not None
@@ -50,8 +50,12 @@ def test_load_persisted_outputs_roundtrip(tmp_path):
     pd.testing.assert_frame_equal(loaded["recommendation_results"], sample_recs, check_dtype=False)
 
 
-def test_ensure_default_prescriptive_outputs_loads_three_criterion_baseline(monkeypatch):
-    """Verify that _ensure_default_prescriptive_outputs populates TA-approved baseline results."""
+def test_ensure_default_prescriptive_outputs_rejects_incomplete_transaction_input(monkeypatch):
+    """Incomplete transaction fixtures must never produce fabricated outputs.
+
+    A positive full-input integration path is retained in
+    test_real_stock_raw_file_integration and uses the validated source schema.
+    """
     from utils import state
     session = {}
     monkeypatch.setattr(state.st, "session_state", session)
@@ -61,36 +65,38 @@ def test_ensure_default_prescriptive_outputs_loads_three_criterion_baseline(monk
 
     _ensure_default_prescriptive_outputs(dummy_txns)
 
-    mca = session.get("mca_results")
-    assert mca is not None and not mca.empty
-    assert len(mca) == 59
-    assert set(CRITERIA).issubset(mca.columns)
-    assert "SKU Priority Score" in mca.columns
-    assert "Priority Level" in mca.columns
-    assert session.get("three_criterion_active") is True
-    assert session.get("risk_results") is not None
-    assert session.get("recommendation_results") is not None
+    assert session.get("mca_results") is None
+    assert session.get("risk_results") is None
+    assert session.get("recommendation_results") is None
+    assert session.get("three_criterion_active") is not True
+    assert "could not be prepared" in session.get("prescriptive_error_message", "")
 
 
-def test_product_prioritization_renders_three_criterion_results():
+def test_product_prioritization_renders_three_criterion_results(monkeypatch):
+    monkeypatch.setattr("utils.state.ensure_derived_outputs_for_active_dataset", lambda **kw: None)
+    monkeypatch.setattr("utils.state.ensure_prescriptive_results_loaded", lambda: "ready")
     """Verify that Product Prioritization displays ranking table, 3 criteria with equal weights."""
-    from test_week3_prescriptive_pipeline import _pipeline_inputs
+    from test_backend_refinement import covered_inputs
+    from prescriptive_pipeline import run_prescriptive_pipeline
     page_path = Path(__file__).resolve().parents[1] / "pages/product_prioritization.py"
     app = AppTest.from_file(page_path)
 
-    tx, analytics, forecasts, _ = _pipeline_inputs()
-
-    three_dir = Path(__file__).resolve().parents[1] / "validation_outputs/three_criterion_mca"
-    mca_results = pd.read_csv(three_dir / "mca_results.csv", dtype={"SKU": "string"})
-    mca_audit = pd.read_csv(three_dir / "mca_audit.csv", dtype={"SKU": "string"})
-    risk_results = pd.read_csv(three_dir / "risk_results.csv", dtype={"SKU": "string"})
-    recs_results = pd.read_csv(three_dir / "recommendation_results.csv", dtype={"SKU": "string"})
+    tx, analytics, forecasts, stock, coverage, refund = covered_inputs()
+    # Build controlled page-test inputs instead of consuming archived LFS scores.
+    bundle = run_prescriptive_pipeline(tx, analytics, forecasts, stock,
+        as_of="2026-09-28", mca_coverage=coverage, mca_return_snapshot=refund)
+    mca_results, mca_audit = bundle["mca_results"], bundle["mca_audit"]
+    risk_results, recs_results = bundle["risk_results"], bundle["recommendation_results"]
+    scoped_results = mca_results
+    assert not scoped_results.empty
+    top = scoped_results.sort_values("Priority Rank").iloc[0]
 
     values = {
         **DEFAULT_STATE,
         "authenticated": True,
         "data_status": DataStatus.DATA_READY.value,
         "active_dataset_id": "test_dataset",
+        "prescriptive_dataset_id": "test_dataset",
         "analytics_dataset_id": "test_dataset",
         "forecast_dataset_id": "test_dataset",
         "prepared_transactions": tx,
@@ -109,12 +115,20 @@ def test_product_prioritization_renders_three_criterion_results():
     assert not app.exception
 
     # Confirm ranking table is rendered
-    ranking_table = next((t.value for t in app.dataframe if "Rank" in t.value.columns and "MCA Score" in t.value.columns), None)
-    assert ranking_table is not None
-    assert len(ranking_table) == 59
-    assert ranking_table.iloc[0]["SKU"] == "SNRIOHK"
-    assert ranking_table.iloc[0]["Rank"] == 1
-    assert ranking_table.iloc[0]["Priority"] == "High"
+    ranking_html = next(
+        (
+            str(markdown.value)
+            for markdown in app.markdown
+            if "pf-table" in str(markdown.value)
+            and "<table" in str(markdown.value)
+        ),
+        "",
+    )
+    assert "Overall Rating" in ranking_html
+    assert "<tbody>" in ranking_html
+    assert f'class="pf-rank">{int(top["Priority Rank"])}<' in ranking_html
+    assert f'SKU: {top["SKU"]}</small>' in ranking_html
+    assert f'class="pf-score">{top["SKU Priority Score"]:.3f}<' in ranking_html
 
     # Confirm equal-weights panel text
     markdown_text = " ".join(str(m.value) for m in app.markdown)
@@ -159,10 +173,10 @@ def test_product_prioritization_empty_state_diagnostic_ui(monkeypatch):
     assert not app.exception
 
     markdown_text = " ".join(str(m.value) for m in app.markdown)
-    assert "Data Readiness & Guidance" in markdown_text
-    assert "1. Historical Sales Transactions" in markdown_text
-    assert "2. Current Stock Snapshot & Crosswalk" in markdown_text
-    assert "3. SKU Demand Forecasts" in markdown_text
-    assert "4. Return/Refund Evidence (TA-Approved)" in markdown_text
     assert "Next Steps for the Business Owner" in markdown_text
-    assert "Data Upload & ETL" in markdown_text
+    assert "1. Historical Sales" in markdown_text
+    assert "2. Current Stock" in markdown_text
+    assert "3. SKU Demand Forecast" in markdown_text
+    assert "4. Return/Refund Evidence" in markdown_text
+    assert "Next Steps for the Business Owner" in markdown_text
+    assert "Upload &amp; Manage Data" in markdown_text

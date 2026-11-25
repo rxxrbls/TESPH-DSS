@@ -1,0 +1,67 @@
+{
+  "scope": [
+    "Electronics & Accessories",
+    "Kitchenware",
+    "Toys"
+  ],
+  "active_mapping": 1092,
+  "forecast_skus": 480,
+  "forecast_rows": 3360,
+  "methods": {
+    "Exponential Smoothing": 432,
+    "Linear Regression": 42,
+    "Moving Average": 6
+  },
+  "forecast_dates": [
+    "2026-04-25",
+    "2026-05-01"
+  ],
+  "risk_counts": {
+    "No Forecast Demand": 480
+  },
+  "risk_rows": 480,
+  "risk_missing_stock": 0,
+  "risk_zero_stock": 336,
+  "recommendation_rows": 480,
+  "recommendation_counts": {
+    "No Immediate Restock / Monitor Demand": 480
+  },
+  "mca_audit_rows": 480,
+  "mca_ranked": 0,
+  "eligibility": {
+    "Missing SKU mapping": 1024,
+    "Outside selected Top 3 eligible category scope": 610,
+    "Eligible": 480,
+    "Insufficient history for training and holdout horizon": 2
+  },
+  "descriptive_categories": 20,
+  "sales_summary": [
+    {
+      "First Transaction Time": "2020-05-22 00:00:00",
+      "Last Transaction Time": "2026-04-24 00:00:00",
+      "Order Count": 133586,
+      "Line Count": 226203,
+      "Product Count": 2116,
+      "Category Count": 20,
+      "All Ordered Quantity": 740209,
+      "Gross Demand": 637356.0,
+      "Net Inventory Demand": 637133.0,
+      "Completed Quantity": 637356.0,
+      "Cancelled Quantity": 102790,
+      "Returned Quantity": 223.0,
+      "Gross Revenue": 25911943,
+      "Net Revenue After Returns": 25892776.0,
+      "Completed Order Count": 113871,
+      "Demand Order Count": 113871,
+      "Cancelled Order Count": 19657,
+      "Return Order Count": 1728,
+      "Return-Flagged Line Count": 5181,
+      "Returned-Quantity Line Count": 111,
+      "Demand Line Count": 196013,
+      "Average Order Value": 227.5552423356254,
+      "Return Quantity Rate": 0.0003498829539535205,
+      "Return Order Rate": 0.015175066522644045,
+      "Cancellation Order Rate": 0.14714865330199273
+    }
+  ]
+}

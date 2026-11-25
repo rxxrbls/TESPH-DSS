@@ -1,0 +1,146 @@
+{
+  "fact_comparison": "exact match in seven tested governed fields, same row order",
+  "stock_rows": 1980,
+  "stock_total": 17333004.0,
+  "stock_zero": 1044,
+  "stock_missing": 0,
+  "stock_ids_quantities_match": true,
+  "prepared": {
+    "rows": 226203,
+    "quantity": 740209.0,
+    "gross_source_payment": 30743894.0,
+    "recognized_sold_quantity": 637356.0,
+    "recognized_sales_payment": 25911943.0,
+    "returned_quantity": 223.0,
+    "missing_return_quantity": 217425,
+    "cancelled_lines": 30128,
+    "orders": 133586,
+    "sku_nonblank": 94,
+    "date_range": [
+      "2020-05-22",
+      "2026-04-24"
+    ]
+  },
+  "categories": [
+    {
+      "final_category": "Automotive & Motorcycle",
+      "rows": 371,
+      "sold_units": 364.0,
+      "sales": 34558
+    },
+    {
+      "final_category": "Baby & Kids",
+      "rows": 12159,
+      "sold_units": 12679.0,
+      "sales": 1635283
+    },
+    {
+      "final_category": "Bath & Bathroom",
+      "rows": 2862,
+      "sold_units": 3313.0,
+      "sales": 216726
+    },
+    {
+      "final_category": "Beauty & Cosmetics",
+      "rows": 622,
+      "sold_units": 634.0,
+      "sales": 33568
+    },
+    {
+      "final_category": "Camping & Outdoor",
+      "rows": 4149,
+      "sold_units": 4355.0,
+      "sales": 844670
+    },
+    {
+      "final_category": "Electronics & Accessories",
+      "rows": 16083,
+      "sold_units": 18318.0,
+      "sales": 2732254
+    },
+    {
+      "final_category": "Fashion & Accessories",
+      "rows": 1655,
+      "sold_units": 1928.0,
+      "sales": 88623
+    },
+    {
+      "final_category": "Hair Accessories",
+      "rows": 2642,
+      "sold_units": 2659.0,
+      "sales": 177756
+    },
+    {
+      "final_category": "Health & Protective Supplies",
+      "rows": 39861,
+      "sold_units": 403175.0,
+      "sales": 4946492
+    },
+    {
+      "final_category": "Home & Living",
+      "rows": 3390,
+      "sold_units": 5409.0,
+      "sales": 293484
+    },
+    {
+      "final_category": "Home Care Supplies",
+      "rows": 4647,
+      "sold_units": 13943.0,
+      "sales": 209670
+    },
+    {
+      "final_category": "Home Entertainment",
+      "rows": 808,
+      "sold_units": 1085.0,
+      "sales": 11040
+    },
+    {
+      "final_category": "Kitchenware",
+      "rows": 37314,
+      "sold_units": 42250.0,
+      "sales": 8935995
+    },
+    {
+      "final_category": "Party & Event Supplies",
+      "rows": 88,
+      "sold_units": 84.0,
+      "sales": 10419
+    },
+    {
+      "final_category": "Personal Care",
+      "rows": 8179,
+      "sold_units": 13030.0,
+      "sales": 452965
+    },
+    {
+      "final_category": "Pet Supplies",
+      "rows": 11103,
+      "sold_units": 14222.0,
+      "sales": 520459
+    },
+    {
+      "final_category": "School & Office Supplies",
+      "rows": 2243,
+      "sold_units": 4996.0,
+      "sales": 142243
+    },
+    {
+      "final_category": "Sports & Fitness",
+      "rows": 1021,
+      "sold_units": 1005.0,
+      "sales": 71148
+    },
+    {
+      "final_category": "Storage & Organization",
+      "rows": 8119,
+      "sold_units": 11769.0,
+      "sales": 843934
+    },
+    {
+      "final_category": "Toys",
+      "rows": 68887,
+      "sold_units": 82138.0,
+      "sales": 3710656
+    }
+  ]
+}

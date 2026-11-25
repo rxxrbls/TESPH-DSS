@@ -1,6 +1,7 @@
 numpy>=1.26,<3
 pandas>=2.2,<4
 openpyxl>=3.1,<4
-streamlit>=1.50,<2
+streamlit>=1.64,<2
 filelock>=3.13,<4
 pillow>=10.0,<12
+pyarrow>=14,<25

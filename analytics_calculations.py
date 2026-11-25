@@ -8,10 +8,12 @@ or export layer can consume later.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from hashlib import sha256
 
 import numpy as np
 import pandas as pd
 
+from sales_processing import completed_sales_quantity
 from methodology_config import GROSS_REVENUE_COLUMN, LOW_SALES_PERCENTILE
 
 
@@ -247,20 +249,20 @@ def assemble_star_schema_transactions(
     )
 
 
-_PREPARED_TX_CACHE: tuple[tuple[int, tuple[int, int], int], pd.DataFrame] | None = None
+_PREPARED_TX_CACHE = None
 
 
-def _tx_cache_key(transactions: pd.DataFrame) -> tuple[int, tuple[int, int], int] | None:
+def _tx_cache_key(transactions: pd.DataFrame):
     if len(transactions) < 1000:
         return None
-    try:
-        cols = list(REQUIRED_SOURCE_COLUMNS)
-        if SERVICE_FEE_SOURCE_COLUMN in transactions.columns:
-            cols.append(SERVICE_FEE_SOURCE_COLUMN)
-        h = int(pd.util.hash_pandas_object(transactions[cols], index=True).to_numpy().sum())
-        return (id(transactions), transactions.shape, h)
-    except Exception:
-        return None
+    # Identity/shape alone can reuse stale values after corrections or object-ID
+    # reuse. Hash every analytical input, including index and optional fees.
+    columns = [*REQUIRED_SOURCE_COLUMNS]
+    if SERVICE_FEE_SOURCE_COLUMN in transactions:
+        columns.append(SERVICE_FEE_SOURCE_COLUMN)
+    frame = transactions[columns]
+    digest = sha256(pd.util.hash_pandas_object(frame, index=True).values.tobytes()).hexdigest()
+    return (tuple(columns), tuple(map(str, frame.dtypes)), digest)
 
 
 def prepare_transactions(transactions: pd.DataFrame) -> pd.DataFrame:
@@ -273,8 +275,11 @@ def prepare_transactions(transactions: pd.DataFrame) -> pd.DataFrame:
 
     _require_columns(transactions, REQUIRED_SOURCE_COLUMNS)
     cache_key = _tx_cache_key(transactions)
-    if cache_key is not None and _PREPARED_TX_CACHE is not None and _PREPARED_TX_CACHE[0] == cache_key:
-        return _PREPARED_TX_CACHE[1].copy()
+    # Capture the same cache entry for the key check and the copy: another
+    # session can replace the global entry while this request is running.
+    cached = _PREPARED_TX_CACHE
+    if cache_key is not None and cached is not None and cached[0] == cache_key:
+        return cached[1].copy()
 
     prepared = pd.DataFrame(index=transactions.index)
     prepared["Order ID"] = _clean_text(transactions["Order ID"])
@@ -314,23 +319,23 @@ def prepare_transactions(transactions: pd.DataFrame) -> pd.DataFrame:
             raise ValueError("Service Fee must be numeric when supplied")
     else:
         prepared["Service Fee"] = np.nan
-    prepared["Is Completed"] = _clean_boolean(transactions["is_completed"])
+    _clean_boolean(transactions["is_completed"])  # Validate the legacy source flag contract.
     prepared["Is Cancelled"] = _clean_boolean(transactions["is_cancelled"])
     prepared["Is Returned"] = _clean_boolean(transactions["is_returned"])
-    prepared["Is Demand Order"] = prepared["Is Completed"] | prepared["Is Returned"]
-    prepared["Has Returned Quantity"] = prepared["Returned Quantity"].gt(0) & prepared["Is Demand Order"]
-    prepared["Gross Demand"] = prepared["Quantity"].where(
-        prepared["Is Demand Order"], 0.0
+    prepared["Completed Quantity"] = completed_sales_quantity(
+        prepared["Order Status"], prepared["Quantity"], prepared["Time"]
     )
+    prepared["Is Completed"] = prepared["Completed Quantity"].gt(0)
+    # A return flag is evidence about an order line, not sales qualification.
+    prepared["Is Demand Order"] = prepared["Is Completed"]
+    prepared["Has Returned Quantity"] = prepared["Returned Quantity"].gt(0) & prepared["Is Demand Order"]
+    prepared["Gross Demand"] = prepared["Completed Quantity"]
     prepared["Demand Returned Quantity"] = prepared["Returned Quantity"].where(
         prepared["Is Demand Order"], 0.0
     )
     prepared["Net Inventory Demand"] = (
         prepared["Gross Demand"] - prepared["Demand Returned Quantity"]
     ).clip(lower=0.0)
-    prepared["Completed Quantity"] = prepared["Quantity"].where(
-        prepared["Is Completed"], 0.0
-    )
     prepared["Cancelled Quantity"] = prepared["Quantity"].where(
         prepared["Is Cancelled"], 0.0
     )

@@ -22,10 +22,22 @@ def build_active_mapping(transactions: pd.DataFrame, inventory: pd.DataFrame | N
     """
     if max_age_days < 0:
         raise ValueError("max_age_days must be nonnegative")
-    inventory = pd.read_csv(INVENTORY_PATH, dtype="string") if inventory is None else inventory.copy()
+    if inventory is None:
+        if not INVENTORY_PATH.is_file():
+            raise FileNotFoundError(f"Current-stock inventory not found: {INVENTORY_PATH}")
+        inventory = pd.read_csv(INVENTORY_PATH, dtype="string", keep_default_na=False)
+    else:
+        inventory = inventory.copy()
+
+    if "Current Stock" not in inventory.columns and "Stock" in inventory.columns:
+        inventory = inventory.rename(columns={"Stock": "Current Stock"})
+    if "Stock As-Of Date" not in inventory.columns and "stock_as_of" in inventory.columns:
+        inventory = inventory.rename(columns={"stock_as_of": "Stock As-Of Date"})
+
     _require_columns(inventory, ["product_key", "SKU", "Stock As-Of Date", "Current Stock"])
     inventory["product_key"] = _clean_text(inventory["product_key"])
     inventory["SKU"] = _clean_text(inventory["SKU"])
+
     frame = prepare_transactions(transactions)
     base = frame[["Product Key", "Product", "Category"]].drop_duplicates().rename(columns={"Product Key": "product_key"})
     if base["product_key"].duplicated().any():
@@ -39,8 +51,8 @@ def build_active_mapping(transactions: pd.DataFrame, inventory: pd.DataFrame | N
     age = (today - dates).dt.days
     stock = pd.to_numeric(inventory["Current Stock"], errors="coerce")
     inventory["Reason"] = np.select([
-        inventory["SKU"].isna(), inventory["SKU"].duplicated(False),
-        inventory["product_key"].isna() | inventory["product_key"].duplicated(False),
+        inventory["SKU"].isna(), inventory["SKU"].duplicated(keep=False),
+        inventory["product_key"].isna() | inventory["product_key"].duplicated(keep=False),
         ~inventory["product_key"].isin(base["product_key"]),
         dates.isna() | age.lt(0) | age.gt(max_age_days),
         ~np.isfinite(stock.astype(float)) | stock.lt(0),
@@ -50,20 +62,21 @@ def build_active_mapping(transactions: pd.DataFrame, inventory: pd.DataFrame | N
         source_skus = sources.get(row["product_key"], set())
         if source_skus and source_skus != {row["SKU"]}:
             inventory.loc[idx, "Reason"] = "Historical/current SKU conflict"
-    # An explicit source status overrides presence in the current catalog.
     for flag in ("active", "category_active"):
         if flag in inventory:
             values = inventory[flag].astype("string").str.strip().str.lower()
             if not values.isin(["true", "false", "1", "0"]).all():
                 raise ValueError(f"Inventory {flag} must explicitly contain true/false or 1/0")
             inventory.loc[~values.isin(["true", "1"]), "Reason"] = f"Inactive catalog {flag}"
+
     accepted_columns = ["product_key", "SKU", "Stock As-Of Date"]
     if "Supplier Lead Time" in inventory.columns:
         accepted_columns.append("Supplier Lead Time")
-    accepted = inventory.loc[
-        inventory["Reason"].eq("Eligible current catalog match"), accepted_columns
-    ]
-    mapping = base.merge(accepted, on="product_key", how="left", validate="one_to_one")
+    eligible = inventory["Reason"].eq("Eligible current catalog match")
+    accepted = inventory.loc[eligible, accepted_columns].copy()
+    if not accepted.empty:
+        accepted = accepted.drop_duplicates(subset="product_key")
+    mapping = base.merge(accepted, on="product_key", how="left", validate="many_to_one")
     mapping["active"] = mapping["SKU"].notna()
     active_categories = set(mapping.loc[mapping["active"], "Category"])
     mapping["category_active"] = mapping["Category"].isin(active_categories)
@@ -71,3 +84,26 @@ def build_active_mapping(transactions: pd.DataFrame, inventory: pd.DataFrame | N
     mapping["catalog_active"] = mapping["active"]
     mapping["Eligibility Basis"] = np.where(mapping["active"], "Exact current-catalog match (team rule)", "No eligible current-catalog match")
     return mapping, inventory
+
+
+def resolve_product_identities(crosswalk: pd.DataFrame) -> pd.DataFrame:
+    """Assign an explicit internal analysis identity to unique stock matches."""
+    result = crosswalk.copy()
+    required = {"SKU", "product_key", "match_status", "mapping_review_required", "stock_valid"}
+    if not required.issubset(result):
+        return result
+    if "Seller SKU" not in result:
+        result["Seller SKU"] = result["SKU"]
+    if "Identity Basis" not in result:
+        result["Identity Basis"] = "Seller SKU"
+    keys = result.get("crosswalk_product_key", result["product_key"]).astype("string")
+    blank = result["SKU"].astype("string").fillna("").str.strip().eq("")
+    safe = (blank & keys.notna() & ~keys.duplicated(keep=False)
+            & result["match_status"].eq("candidate")
+            & result["mapping_review_required"].eq(False)
+            & result["stock_valid"].eq(True))
+    identities = "INTERNAL::" + keys
+    safe &= ~identities.isin(result.loc[~blank, "SKU"])
+    result.loc[safe, "SKU"] = identities.loc[safe]
+    result.loc[safe, "Identity Basis"] = "Internal product identity"
+    return result

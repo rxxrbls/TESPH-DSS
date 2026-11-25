@@ -74,7 +74,15 @@ def _pipeline_inputs():
             for date in dates
         ]
     )
-    forecast_results = {"forecast_output": forecast}
+    # Synthetic forecasts bypass the forecasting pipeline, so provide the
+    # same explicit selected-category contract that production forecasting
+    # publishes to prescriptive analytics.
+    forecast_results = {
+        "forecast_output": forecast,
+        "category_eligibility": pd.DataFrame(
+            {"Category": ["A", "B"], "Selected": [True, True]}
+        ),
+    }
     stock = pd.DataFrame(
         {
             "product_key": ["P1", "P2"],
@@ -97,7 +105,7 @@ def _crosswalk_with_resolved_keys(stock):
 
 
 def test_mca_configuration_normalization_weights_and_deterministic_ties():
-    assert len(MCA_CRITERIA) == 5
+    assert len(MCA_CRITERIA) == 3
     assert set(MCA_DIRECTIONS) == set(MCA_CRITERIA)
     assert set(MCA_WEIGHTS) == set(MCA_CRITERIA)
     assert sum(MCA_WEIGHTS.values()) == pytest.approx(1.0)
@@ -145,7 +153,7 @@ def test_stock_risk_doi_index_and_default_classification_bands():
     assert risk.loc["C", "Stock-Out Risk"] == "High"
     assert risk.loc["D", "Stock-Out Risk"] == "High"
     assert risk.loc["E", "Stock-Out Risk"] == "Medium"
-    assert risk.loc["F", "Stock-Out Risk"] == "No Forecast Demand"
+    assert risk.loc["F", "Stock-Out Risk"] == "Insufficient Stock Data"
     assert STOCK_RISK_THRESHOLDS.supplier_lead_time_days == 7
     assert STOCK_RISK_THRESHOLDS.medium_buffer_multiplier == 1.5
 
@@ -220,7 +228,10 @@ def test_missing_or_insufficient_inputs_are_not_silently_scored():
     partial = forecast["forecast_output"].iloc[:-1]
     with pytest.raises(ValueError, match="exactly 7 consecutive"):
         run_prescriptive_pipeline(
-            transactions, analytics, {"forecast_output": partial}, stock
+            transactions,
+            analytics,
+            {"forecast_output": partial, "category_eligibility": forecast["category_eligibility"]},
+            stock,
         )
     with pytest.raises(ValueError, match="missing:.*stock_valid"):
         run_prescriptive_pipeline(

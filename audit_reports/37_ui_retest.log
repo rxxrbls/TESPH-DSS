@@ -1,0 +1,31 @@
+
+==================================== ERRORS ====================================
+______ ERROR collecting tests/test_product_prioritization_integration.py _______
+ImportError while importing test module '/mnt/data/acceptance_work/tests/test_product_prioritization_integration.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.13/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_product_prioritization_integration.py:7: in <module>
+    from streamlit.testing.v1 import AppTest
+E   ModuleNotFoundError: No module named 'streamlit'
+__________ ERROR collecting tests/test_recommendation_persistence.py ___________
+ImportError while importing test module '/mnt/data/acceptance_work/tests/test_recommendation_persistence.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.13/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_recommendation_persistence.py:11: in <module>
+    from utils import inventory_store, recommendation_store as store, state
+utils/inventory_store.py:15: in <module>
+    from utils.account_store import OPERATIONAL_DB_PATH
+utils/account_store.py:24: in <module>
+    import streamlit as st
+E   ModuleNotFoundError: No module named 'streamlit'
+=========================== short test summary info ============================
+ERROR tests/test_product_prioritization_integration.py
+ERROR tests/test_recommendation_persistence.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 2 errors during collection !!!!!!!!!!!!!!!!!!!!
+2 errors in 0.26s

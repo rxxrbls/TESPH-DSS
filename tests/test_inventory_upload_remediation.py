@@ -18,7 +18,7 @@ from prescriptive_calculations import (
 )
 from sku_forecasting import run_sku_forecasting
 from test_week3_prescriptive_pipeline import _pipeline_inputs
-from three_criterion_mca import Coverage, RATE
+from three_criterion_mca import Coverage, RATE, REQUIRED
 
 
 def test_refresh_connected_falls_back_when_persisted_coverage_incompatible(tmp_path):
@@ -38,7 +38,7 @@ def test_refresh_connected_falls_back_when_persisted_coverage_incompatible(tmp_p
             "recommendation_results": pd.DataFrame(),
             "risk_results": pd.DataFrame(),
         }
-    refresh_batch(db, batch_type="sales", calculate=dummy_calc, coverage=cov)
+    refresh_batch(db, batch_type="sales", calculate=dummy_calc, coverage=cov, snapshot=pd.DataFrame(columns=REQUIRED))
     
     # Now call refresh_connected with batch_type='stock' and no coverage
     # (as happens during stock upload with a custom/different dataset)
@@ -50,7 +50,8 @@ def test_refresh_connected_falls_back_when_persisted_coverage_incompatible(tmp_p
     assert "risk_results" in result
     assert "mca_results" in result
     assert "recommendation_results" in result
-    assert not result["mca_results"].empty
+    assert result["mca_results"].empty
+    assert result["mca_audit"][RATE].isna().all()
     assert "SKU Priority Score" in result["mca_results"].columns
 
 

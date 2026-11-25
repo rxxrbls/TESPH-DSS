@@ -15,6 +15,9 @@ def test_new_dataset_clears_stock_dependent_state(monkeypatch):
         "mca_sensitivity": pd.DataFrame({"Rank Change": [1]}),
         "recommendation_results": pd.DataFrame({"Recommended Quantity": [4]}),
         "forecast_results": {"forecast_output": pd.DataFrame({"SKU": ["SKU-1"]})},
+        "inventory_snapshot_metadata": {"snapshot_id": "old"},
+        "forecast_inventory_snapshot_id": "old-forecast",
+        "prescriptive_inventory_snapshot_id": "old-prescriptive",
         "forecast_error_message": None,
         "prescriptive_error_message": None,
         "stock_upload_feedback": None,
@@ -27,6 +30,9 @@ def test_new_dataset_clears_stock_dependent_state(monkeypatch):
         "inventory_data": None,
         "inventory_crosswalk": None,
         "inventory_validation": None,
+        "inventory_snapshot_metadata": None,
+        "forecast_inventory_snapshot_id": None,
+        "prescriptive_inventory_snapshot_id": None,
         "risk_results": None,
         "mca_results": None,
         "mca_audit": None,
@@ -113,26 +119,13 @@ def test_integrated_forecast_uses_active_catalog_mapping(monkeypatch):
     transactions = pd.DataFrame({"Order ID": ["O-1"]})
     mapping = pd.DataFrame({"product_key": ["P-1"], "SKU": ["SKU-1"]})
     review = pd.DataFrame({"Reason": ["Eligible current catalog match"]})
-    captured = {}
-
-    monkeypatch.setattr(
-        "active_inventory.build_active_mapping",
-        lambda frame: (mapping, review) if frame is transactions else pytest.fail("wrong transaction input"),
-    )
-
-    def run_forecast(frame, *, mapping=None):
-        captured["frame"] = frame
-        captured["mapping"] = mapping
-        return {"forecast_output": pd.DataFrame({"SKU": ["SKU-1"]})}
-
-    monkeypatch.setattr("forecasting_pipeline.run_forecasting_pipeline", run_forecast)
-
-    result = state.run_active_forecasting_pipeline(transactions)
-
-    assert captured["frame"] is transactions
-    assert captured["mapping"] is mapping
-    assert result["inventory_review"] is review
-    assert result["forecast_output"]["SKU"].tolist() == ["SKU-1"]
+    expected = {"forecast_output": pd.DataFrame({"SKU": ["SKU-1"]}),
+                "sku_mapping": mapping, "inventory_review": review}
+    def prepare(frame):
+        assert frame is transactions
+        return None, None, None, review, expected
+    monkeypatch.setattr(state, "_prepare_default_inventory_forecasts", prepare)
+    assert state.run_active_forecasting_pipeline(transactions) is expected
 
 
 @pytest.mark.parametrize(
@@ -146,6 +139,8 @@ def test_integrated_forecast_uses_active_catalog_mapping(monkeypatch):
 def test_derived_output_initializer_computes_only_requested_families(
     monkeypatch, include_analytics, include_forecast, expected
 ):
+    from utils.loading_cache import _analytics
+    _analytics.clear()  # Each parameter case supplies a different mocked calculator.
     values = {
         "active_dataset_id": "dataset-a",
         "data_status": state.DataStatus.DATA_READY.value,

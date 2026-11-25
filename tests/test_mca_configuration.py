@@ -15,25 +15,21 @@ from src.prescriptive.mca import (
 def test_final_mca_criteria():
     assert MCA_CRITERIA == [
         "Sales Velocity",
-        "Profit Margin",
-        "Supplier Lead Time",
         "Forecasted Demand",
-        "Return Rate",
+        "Recorded Return/Refund Quantity Rate",
     ]
 
 
 def test_final_mca_directions():
     assert MCA_DIRECTIONS == {
         "Sales Velocity": "benefit",
-        "Profit Margin": "benefit",
-        "Supplier Lead Time": "cost",
         "Forecasted Demand": "benefit",
-        "Return Rate": "cost",
+        "Recorded Return/Refund Quantity Rate": "cost",
     }
 
 
 def test_final_mca_weights():
-    assert MCA_WEIGHTS == {criterion: 1 / 5 for criterion in MCA_CRITERIA}
+    assert MCA_WEIGHTS == {criterion: 1 / 3 for criterion in MCA_CRITERIA}
     assert MCA_WEIGHT_RATIONALE
 
 

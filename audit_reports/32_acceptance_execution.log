@@ -1,0 +1,6 @@
+loaded 226203 2026-04-24 00:00:00
+mapping {'candidate': 1092, 'unmatched': 832, 'review_required': 56} stock max 200000
+forecast complete
+latest demand 2026-03-15 recent {'last_7': 0.0, 'last_30': 0.0, 'last_90': 28.0}
+forecast evidence written
+prescriptive complete

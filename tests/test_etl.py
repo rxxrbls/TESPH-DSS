@@ -89,7 +89,7 @@ def test_valid_transformed_output_has_required_derived_fields():
 
 
 @pytest.mark.parametrize("status", ["Returned", "REFUNDED"])
-def test_returned_or_refunded_status_counts_as_demand_without_return_quantity(status):
+def test_returned_or_refunded_status_preserves_return_flag_without_qualifying_as_sale(status):
     frame = valid_frame().iloc[[0]].copy()
     frame["Order Status"] = status
     frame["Return / Refund Status"] = None
@@ -106,7 +106,8 @@ def test_returned_or_refunded_status_counts_as_demand_without_return_quantity(st
     result["final_base_product_name"] = "Widget"
     result["final_category"] = "Category"
     analytics_rows = prepare_transactions(result)
-    assert analytics_rows.loc[0, "Gross Demand"] == result.loc[0, "Quantity"]
+    assert analytics_rows.loc[0, "Gross Demand"] == 0
+    assert analytics_rows.loc[0, "Net Inventory Demand"] == 0
     assert analytics_rows.loc[0, "Gross Revenue"] == 0
 
 

@@ -25,6 +25,7 @@ from etl import (
 from final_etl_handoff import build_star_schema_tables
 from etl_config import RUNTIME_DB_PATH
 from runtime_data_store import publish_validated_upload
+from sales_processing import SALES_RULE_VERSION, build_processed_sales_table, sales_line_facts
 
 
 @dataclass
@@ -61,6 +62,7 @@ class ETLResult:
     star_schema: dict[str, pd.DataFrame]  # fact_sales, dim_*
     prepared_transactions: pd.DataFrame | None
     validation_report: ETLValidationReport
+    processed_sales: pd.DataFrame | None = None
     reconciliation_summary: dict[str, Any] = field(default_factory=dict)
     dataset_id: str | None = None
     error_message: str | None = None
@@ -133,16 +135,22 @@ def run_etl_from_upload(
     try:
         raw_frames: list[pd.DataFrame] = []
         file_issues: list[tuple[str, str]] = []
-        for f_bytes, f_name in file_list:
+        total_files = len(file_list)
+        for file_index, (f_bytes, f_name) in enumerate(file_list, 1):
+            if total_files > 1:
+                _notify(0, "Ingest", f"Reading file {file_index} of {total_files}: {f_name}...")
             t_path = _bytes_to_temp_path(f_bytes, f_name)
             temp_paths.append(t_path)
             try:
-                sub_df = extract_file(t_path)
+                sub_df = extract_file(t_path, allow_empty=total_files > 1)
             except Exception as exc:
                 file_issues.append((f_name, str(exc)))
                 t_path.unlink(missing_ok=True)
                 continue
             t_path.unlink(missing_ok=True)
+            if sub_df.empty:
+                warnings.append(f"{f_name}: valid Shopee header-only export; zero transaction rows")
+                continue
             if "source_file" not in sub_df.columns:
                 sub_df["source_file"] = f_name
             if "source_folder" not in sub_df.columns:
@@ -154,6 +162,8 @@ def run_etl_from_upload(
             errors.append(f"Problematic file(s): {issue_summary}")
             raise ValueError(f"Upload batch rejected because {len(file_issues)} file(s) were empty or unreadable: {issue_summary}")
 
+        if not raw_frames:
+            raise ValueError("The uploaded file(s) contain no data rows.")
         raw_df = pd.concat(raw_frames, ignore_index=True) if len(raw_frames) > 1 else raw_frames[0]
 
         if raw_df.empty:
@@ -429,7 +439,7 @@ def run_etl_from_upload(
                     and reconciled.dataset_id == active.dataset_id
                 )
 
-                if zero_new_rows:
+                if zero_new_rows and active.sales_rule_version == SALES_RULE_VERSION:
                     _notify(
                         4, "Load",
                         "Load / Reusing the published runtime snapshot; no new authoritative rows were detected..."
@@ -458,19 +468,24 @@ def run_etl_from_upload(
                     db_loaded = True
                     reused_existing_outputs = True
                 else:
-                    # Sub-phase 3: rebuild the complete star schema from merged rows.
-                    _notify(
-                        4, "Load",
-                        f"Load / Building star schema from {len(reconciled.transactions):,} "
-                        "consolidated rows..."
-                    )
-                    star_input = reconciled.transactions.drop(
-                        columns=["final_base_product_name", "final_category"], errors="ignore"
-                    )
-                    rebuilt = build_star_schema_tables(star_input)
-                    _prepared = rebuilt.pop("prepared_transactions")
-                    validate_final_schema(_prepared.columns, "prepared_transactions")
-                    _final_id = _did(_fp(_prepared))
+                    if zero_new_rows:
+                        # Refresh only the stale publication using its existing canonical data.
+                        rebuilt = _read_stars(_db_path)
+                        _prepared = active.transactions
+                        _final_id = active.dataset_id
+                    else:
+                        _notify(
+                            4, "Load",
+                            f"Load / Building star schema from {len(reconciled.transactions):,} "
+                            "consolidated rows..."
+                        )
+                        star_input = reconciled.transactions.drop(
+                            columns=["final_base_product_name", "final_category"], errors="ignore"
+                        )
+                        rebuilt = build_star_schema_tables(star_input)
+                        _prepared = rebuilt.pop("prepared_transactions")
+                        validate_final_schema(_prepared.columns, "prepared_transactions")
+                        _final_id = _did(_fp(_prepared))
 
                     # Sub-phase 4: atomically persist the validated snapshot to SQLite.
                     _notify(
@@ -521,12 +536,27 @@ def run_etl_from_upload(
             if locals().get("runtime_lock_acquired", False):
                 runtime_lock.release()
 
+    sales_decisions = {}
+    processed_sales = None
+    if prepared is not None:
+        facts = sales_line_facts(prepared)
+        processed_sales = build_processed_sales_table(prepared, facts=facts)
+        sales_decisions = {str(reason): int(count)
+                           for reason, count in facts["Sales Decision"].value_counts().items()}
+    sku = (processed_sales["SKU Reference No."].astype("string").str.strip()
+           if processed_sales is not None else pd.Series(dtype="string"))
+
     steps.append(ETLStepResult(
         step_name="Load", step_index=4, success=all_valid,
         message=user_msg,
         details={
             "tables_loaded": list(star_schema.keys()),
             "prepared_transactions_rows": len(prepared) if prepared is not None else 0,
+            "processed_sales_rows": len(processed_sales) if processed_sales is not None else 0,
+            "processed_sales_quantity": float(processed_sales["Actual Sales Quantity"].sum())
+            if processed_sales is not None else 0.0,
+            "processed_sales_missing_sku_rows": int(sku.fillna("").eq("").sum()),
+            "sales_line_decisions": sales_decisions,
             "db_loaded": db_loaded,
             "db_row_counts": db_counts,
             "reconciliation": reconciliation_summary,
@@ -538,6 +568,7 @@ def run_etl_from_upload(
         source_filename=primary_filename,
         star_schema=star_schema,
         prepared_transactions=prepared,
+        processed_sales=processed_sales,
         validation_report=_build_report(
             steps, warnings, errors, all_valid and db_loaded,
             row_count=raw_row_count,

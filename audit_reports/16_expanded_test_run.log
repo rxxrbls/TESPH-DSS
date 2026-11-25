@@ -1,0 +1,105 @@
+........................................................................ [ 19%]
+........................................................................ [ 39%]
+.......F...................F............................................ [ 59%]
+........................................................................ [ 79%]
+.............................................F.......................... [ 98%]
+....                                                                     [100%]
+=================================== FAILURES ===================================
+___ test_regeneration_does_not_replace_saved_results_when_calculation_fails ____
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f1e819e01a0>
+
+    def test_regeneration_does_not_replace_saved_results_when_calculation_fails(monkeypatch):
+        import pytest
+        from utils.forecast_view import regenerate_forecast
+>       from utils import state
+
+tests/test_forecast_view_audit.py:26: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    """Centralized session state for the application foundation."""
+    
+    from enum import Enum
+    from threading import Lock
+    from typing import Any
+    
+    import pandas as pd
+>   import streamlit as st
+E   ModuleNotFoundError: No module named 'streamlit'
+
+utils/state.py:8: ModuleNotFoundError
+_____________ test_three_criterion_connected_pipeline_and_frontend _____________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-4/test_three_criterion_connected0')
+
+    def test_three_criterion_connected_pipeline_and_frontend(tmp_path):
+        from pathlib import Path
+>       from streamlit.testing.v1 import AppTest
+E       ModuleNotFoundError: No module named 'streamlit'
+
+tests/test_three_criterion_mca.py:143: ModuleNotFoundError
+__________ test_failed_replacement_preserves_previous_valid_database ___________
+
+successful_run = (ETLResult(success=True, source_filename='upload.csv', star_schema={'fact_sales':                   sales_line_key    ...ed_existing_outputs=False), PosixPath('/tmp/pytest-of-root/pytest-4/test_failed_replacement_preser0/latest_upload.db'))
+
+    def test_failed_replacement_preserves_previous_valid_database(successful_run):
+        """A failed candidate write cannot empty or partially replace the snapshot."""
+        result, db_path = successful_run
+        with sqlite3.connect(db_path) as conn:
+            before_counts = {
+                table_name: conn.execute(
+                    f'SELECT COUNT(*) FROM "{table_name}"'
+                ).fetchone()[0]
+                for table_name in LOAD_ORDER
+            }
+            before_fact = conn.execute(
+                'SELECT sales_line_key, product_key FROM fact_sales'
+            ).fetchall()
+    
+        invalid_schema = {
+            table_name: table.copy(deep=True)
+            for table_name, table in result.star_schema.items()
+        }
+        invalid_schema["fact_sales"].loc[0, "product_key"] = "missing-product-key"
+    
+        with pytest.raises(pd.errors.DatabaseError, match="Execution failed"):
+>           load_star_schema(invalid_schema, db_path=db_path)
+
+tests/test_db_csv_reconciliation.py:123: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+star_schema_db.py:198: in load_star_schema
+    counts[table_name] = load_table(conn, table_name, star_schema[table_name])
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+star_schema_db.py:119: in load_table
+    df.to_sql(table_name, conn, if_exists="append", index=False)
+/opt/pyvenv/lib/python3.13/site-packages/pandas/util/_decorators.py:333: in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+/opt/pyvenv/lib/python3.13/site-packages/pandas/core/generic.py:3087: in to_sql
+    return sql.to_sql(
+/opt/pyvenv/lib/python3.13/site-packages/pandas/io/sql.py:842: in to_sql
+    return pandas_sql.to_sql(
+/opt/pyvenv/lib/python3.13/site-packages/pandas/io/sql.py:2851: in to_sql
+    return table.insert(chunksize, method)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/pyvenv/lib/python3.13/site-packages/pandas/io/sql.py:1119: in insert
+    num_inserted = exec_insert(conn, keys, chunk_iter)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <pandas.io.sql.SQLiteTable object at 0x7f1e809d2170>
+conn = <sqlite3.Cursor object at 0x7f1e80a05940>
+keys = ['sales_line_key', 'Order ID', 'product_key', 'date_key', 'shipping_key', 'payment_key', ...]
+data_iter = <zip object at 0x7f1e80a70f80>
+
+    def _execute_insert(self, conn, keys, data_iter) -> int:
+        data_list = list(data_iter)
+>       conn.executemany(self.insert_statement(num_rows=1), data_list)
+E       sqlite3.IntegrityError: FOREIGN KEY constraint failed
+
+/opt/pyvenv/lib/python3.13/site-packages/pandas/io/sql.py:2547: IntegrityError
+=========================== short test summary info ============================
+FAILED tests/test_forecast_view_audit.py::test_regeneration_does_not_replace_saved_results_when_calculation_fails - ModuleNotFoundError: No module named 'streamlit'
+FAILED tests/test_three_criterion_mca.py::test_three_criterion_connected_pipeline_and_frontend - ModuleNotFoundError: No module named 'streamlit'
+FAILED tests/test_db_csv_reconciliation.py::test_failed_replacement_preserves_previous_valid_database - sqlite3.IntegrityError: FOREIGN KEY constraint failed
+3 failed, 361 passed, 7 warnings in 22.59s

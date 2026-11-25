@@ -18,11 +18,12 @@ from etl_inventory import (
     load_current_inventory,
     validate_current_inventory,
 )
+from forecasting_calculations import forecast_values
 from forecasting_pipeline import run_forecasting_pipeline
 from mca_refresh import compute_connected_three_criterion_prescriptive
 from methodology_config import ForecastConfig
 from prescriptive_pipeline import build_sku_mapping_from_stock_upload
-from sku_forecasting import backtest_sku
+from sku_forecasting import backtest_sku, tune_parameters
 
 
 def test_prepare_transactions_cache_is_fast_and_mutation_safe():
@@ -71,9 +72,16 @@ def test_backtest_sku_fast_path_matches_expected_metrics():
     assert set(detail["Method"]) == {"Moving Average", "Exponential Smoothing", "Linear Regression"}
     assert detail["Forecast"].notna().all()
     assert detail["Actual"].notna().all()
+    smoothing = detail.loc[detail["Method"].eq("Exponential Smoothing")]
+    for origin, holdout in smoothing.groupby("Origin"):
+        train = sku_history.loc[sku_history["Time"].le(origin)]
+        _, alpha, _ = tune_parameters(train, cfg)
+        assert holdout["ES Alpha"].eq(alpha).all()
+        expected = forecast_values(train["Demand"].to_numpy(), "Exponential Smoothing", cfg.horizon, alpha=alpha)
+        np.testing.assert_array_equal(holdout["Forecast"], expected)
 
 
-def test_full_baseline_stock_crosswalk_forecast_mca_and_replenishment_workflow():
+def test_full_baseline_stock_crosswalk_forecast_mca_and_replenishment_workflow(tmp_path):
     txns = load_transactions()
     dim_product = load_final_table("dim_product", FINAL_OUTPUT_DIR)
     stock_as_of = pd.Timestamp("2026-09-09").date()
@@ -102,15 +110,20 @@ def test_full_baseline_stock_crosswalk_forecast_mca_and_replenishment_workflow()
         stock_as_of=stock_as_of,
         as_of=as_of,
     )
-    assert int(mapping["active"].sum()) == 65
+    # The active 2026-09-09 stock source has 1,092 unique variation-level
+    # matches.  Belo Set of 3pcs and WACO Large 10pcs/Roll are distinct
+    # source-backed variations, not duplicates to be removed.
+    assert int(mapping["active"].sum()) == 1092
 
     forecasts = run_forecasting_pipeline(txns, mapping=mapping)
     forecasts["inventory_review"] = inventory_audit
     forecasts["sku_mapping"] = mapping
 
-    assert len(forecasts["best_methods"]) == 60
-    assert int(forecasts["eligibility"]["active"].fillna(False).sum()) == 65
-    assert int(forecasts["eligibility"]["Eligible"].fillna(False).sum()) == 60
+    # Active catalog membership and forecast eligibility are different: only
+    # 480 active variations satisfy the selected-category and SKU-history rules.
+    assert len(forecasts["best_methods"]) == 480
+    assert int(forecasts["eligibility"]["active"].fillna(False).sum()) == 1092
+    assert int(forecasts["eligibility"]["Eligible"].fillna(False).sum()) == 480
 
     prescriptive = compute_connected_three_criterion_prescriptive(
         txns,
@@ -118,25 +131,26 @@ def test_full_baseline_stock_crosswalk_forecast_mca_and_replenishment_workflow()
         forecasts,
         crosswalk,
         as_of=as_of,
+        store_path=tmp_path / "refund-review.db",
     )
     risk_df = prescriptive["risk_results"]
     mca_df = prescriptive["mca_results"]
     rec_df = prescriptive["recommendation_results"]
 
-    assert len(risk_df) == 60
-    assert not mca_df.empty
-    assert len(mca_df) >= 59
-    assert len(rec_df) == 60
+    assert len(risk_df) == 480
+    assert mca_df.empty  # No uploaded refund coverage in this fixture.
+    assert len(rec_df) == 480
     assert "Priority Level" in rec_df.columns
-    assert int(rec_df["Priority Level"].notna().sum()) >= 59
+    assert rec_df["Priority Level"].isna().all()
 
 
-def test_partial_single_month_dataset_stock_upload_produces_valid_mca_and_replenishment():
-    """Simulates uploading a subset dataset where fewer stock rows (~67+) match and ~15+ SKUs are forecasted."""
+def test_partial_75_day_dataset_reports_no_forecast_under_approved_history_rule():
+    """A short replacement upload must not bypass the approved category-history rule."""
     full_txns = load_transactions()
     full_dim = load_final_table("dim_product", FINAL_OUTPUT_DIR)
 
-    # Select a ~75-day window ending at max order_date so SKUs with sales across the window pass the 44-day history check
+    # A SKU may meet its daily training threshold while its category still fails
+    # the approved 24-month history, completeness, and consistency rules.
     dates = pd.to_datetime(full_txns["order_date"], errors="coerce")
     max_date = dates.max()
     min_cutoff = max_date - pd.Timedelta(days=75)
@@ -170,23 +184,12 @@ def test_partial_single_month_dataset_stock_upload_produces_valid_mca_and_replen
     forecasts["sku_mapping"] = mapping
 
     forecasted_sku_count = len(forecasts["best_methods"])
-    assert forecasted_sku_count > 0
-
-    prescriptive = compute_connected_three_criterion_prescriptive(
-        partial_txns,
-        {},
-        forecasts,
-        crosswalk,
-        as_of=as_of,
-    )
-    risk_df = prescriptive["risk_results"]
-    mca_df = prescriptive["mca_results"]
-    rec_df = prescriptive["recommendation_results"]
-
-    assert len(risk_df) == forecasted_sku_count
-    assert not mca_df.empty, "3-criterion MCA must not be empty on partial dataset upload"
-    assert len(rec_df) == forecasted_sku_count
-    assert int(rec_df["Priority Level"].notna().sum()) == len(mca_df)
+    assert forecasted_sku_count == 0
+    assert forecasts["forecast_output"].empty
+    assert not forecasts["category_eligibility"]["Selected"].any()
+    status = forecasts["selection_status"].iloc[0]
+    assert status["Status"] == "No eligible SKU forecasts"
+    assert status["Forecast SKU Count"] == 0
 
 
 def test_forecast_display_renders_mixed_zero_holdout_note_and_eligibility_audit():

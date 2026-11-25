@@ -1,0 +1,22 @@
+<!doctype html><html><body><script>
+const key = "tesph.auth.session.v1";
+let lastValue = "";
+function send(type, extra = {}) { window.parent.postMessage({isStreamlitMessage:true,type,...extra}, "*"); }
+window.addEventListener("message", (event) => {
+ if (event.source !== window.parent || event.data.type !== "streamlit:render") return;
+ let value;
+ try {
+   const command = event.data.args.command;
+   if (command) {
+     sessionStorage.removeItem(key); localStorage.removeItem(key);
+     if (command.token) (command.remember ? localStorage : sessionStorage).setItem(key, command.token);
+   }
+   value = {token:sessionStorage.getItem(key) || localStorage.getItem(key) || "", ack:command ? command.id : null};
+ } catch (_) { value = {token:"", error:"Browser storage is unavailable."}; }
+ const serialized = JSON.stringify(value);
+ if (serialized !== lastValue) { lastValue = serialized; send("streamlit:setComponentValue", {value, dataType:"json"}); }
+ send("streamlit:setFrameHeight", {height:0});
+});
+send("streamlit:componentReady", {apiVersion:1});
+send("streamlit:setFrameHeight", {height:0});
+</script></body></html>
