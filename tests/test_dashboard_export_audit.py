@@ -15,7 +15,7 @@ def test_product_chart_preserves_distinct_variations_and_raw_values(monkeypatch)
     assert frame["Product / Variation"].nunique() == 3
     assert frame["Gross Revenue"].tolist() == [200.,100.,50.]
     assert spec["encoding"]["y"]["field"] == "Product / Variation"
-    assert frame["SKU"].tolist() == ["Not recorded", "Not recorded", "toy"]
+    assert frame["Item Code"].tolist() == ["Item code unavailable", "Item code unavailable", "toy"]
     pd.testing.assert_frame_equal(products, original)
 
 
@@ -37,7 +37,7 @@ def test_zero_restock_never_inherits_mca_urgency_and_uses_rank_order(monkeypatch
     assert "Urgent" not in text
     assert text.count('>Monitor<')==2
     assert text.index("high-sku") < text.index("low-sku")
-    assert "0 units to restock" in text
+    assert "0 units in saved plan" in text
 
 
 def test_category_colors_do_not_cycle_at_eighteen_categories():

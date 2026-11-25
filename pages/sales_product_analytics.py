@@ -5,6 +5,7 @@ from html import escape
 
 import pandas as pd
 import streamlit as st
+from utils.release_presentation import item_code_label
 from utils.display_filters import coverage_title, sales_filters
 
 from analytics_pipeline import run_analytics_pipeline
@@ -210,7 +211,7 @@ def _sp_products_dialog_content(review: pd.DataFrame) -> None:
         cols=st.columns([2.05,1.22,1.25,1.28],gap="small",vertical_alignment="center")
         with cols[0]:
             st.markdown('<div class="sp-review-product"><span class="sp-review-placeholder">' + _sp_icon("box",22) + '</span><div><strong>' + escape(str(row["_sp_product"])) + '</strong>' +
-                        ('<small>' + escape(str(row["_sp_sku"])) + '</small>' if str(row["_sp_sku"]).strip() else '') + '</div></div>',unsafe_allow_html=True)
+                        ('<small>' + escape(item_code_label(row["_sp_sku"])) + '</small>' if str(row["_sp_sku"]).strip() else '') + '</div></div>',unsafe_allow_html=True)
         with cols[1]:
             status=str(row["_sp_concern"])
             color="red" if status in {"Low Sales","No Movement"} else "amber"
@@ -601,7 +602,15 @@ def _sp_heading(icon: str, title: str, subtitle: str) -> None:
 
 
 def _sp_stat(icon: str, label: str, value: str, note: str) -> None:
-    st.markdown(f'<div class="sp-stat"><div class="sp-stat-top"><span class="sp-stat-icon">{_sp_icon(icon,23)}</span><span class="sp-stat-label">{label}</span></div><div class="sp-stat-value">{escape(str(value))}</div><p class="sp-stat-note">ⓘ {escape(note)}</p></div>',unsafe_allow_html=True)
+    explanations = {
+        "Qualifying-order sales": "Revenue from orders qualifying under the sales-status rules, before deducting recorded returned units.",
+        "Sales after deducting returned units": "Estimated sales revenue after subtracting the value of returned units recorded in the sales export; not the separate refund-request total.",
+        "Qualifying sales units before returns": "Units from orders qualifying as sales under the recorded status rules, before deducting returned units. Cancelled and other nonqualifying orders are excluded.",
+        "Returned units / qualifying sales units": "Returned units recorded on qualifying sales lines divided by qualifying sales units before returns.",
+        "Share of orders cancelled": "Distinct cancelled orders divided by distinct orders in the selection.",
+    }
+    explanation = explanations.get(note, note)
+    st.markdown(f'<div class="sp-stat"><div class="sp-stat-top"><span class="sp-stat-icon">{_sp_icon(icon,23)}</span><span class="sp-stat-label">{label}</span></div><div class="sp-stat-value">{escape(str(value))}</div><details class="sp-stat-note"><summary title="{escape(explanation, quote=True)}">ⓘ {escape(note)}</summary><p>{escape(explanation)}</p></details></div>',unsafe_allow_html=True)
 
 
 def _sp_mini(icon: str, label: str, value: str) -> None:
@@ -1815,10 +1824,10 @@ labelled_movement = _sp_cached_variation_labels(movement, transactions) if movem
 with st.container(key="sp_summary_panel"):
     _sp_heading("briefcase", "Sales Summary", "Key sales, return, and order indicators for the selected period.")
     cards = [
-        ("coins", "Gross Revenue", currency(summary["Gross Revenue"]), "Completed-order sales"),
+        ("coins", "Gross Revenue", currency(summary["Gross Revenue"]), "Qualifying-order sales"),
         ("box", "Estimated Net Sales<br>(after Returned Units)", currency(summary["Net Revenue After Returns"]), "Sales after deducting returned units"),
-        ("cart", "Total Units Ordered", number(summary["Gross Demand"]), "Total units ordered before returns/cancellations"),
-        ("return", "Return Rate", rate_label(summary["Return Quantity Rate"]), "Returned units / total units ordered"),
+        ("cart", "Qualifying Sales Units", number(summary["Gross Demand"]), "Qualifying sales units before returns"),
+        ("return", "Return Rate", rate_label(summary["Return Quantity Rate"]), "Returned units / qualifying sales units"),
         ("cancel", "Cancellation Rate", percent(summary["Cancellation Order Rate"]), "Share of orders cancelled"),
     ]
     for col,(icon,label,value,note) in zip(st.columns(5,gap="small"),cards):

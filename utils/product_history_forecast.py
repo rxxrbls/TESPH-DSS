@@ -5,6 +5,7 @@ The existing daily models, temporal validation and category scope are retained.
 """
 import numpy as np
 import pandas as pd
+from utils.release_presentation import item_code
 
 from methodology_config import ForecastConfig
 from sku_forecasting import prepare_sku_history, backtest_sku, sku_metrics, tune_parameters, _predict
@@ -33,8 +34,8 @@ def search_catalog(transactions, eligibility, *, include_source_skus=False):
             *(str(code).strip() for code in eligible_skus.get(key, {}).values() if str(code).strip()),
             *source_skus.get(key, []),
         ]))
-        if codes:
-            label += " / SKU: " + ", ".join(codes)
+        visible = list(dict.fromkeys(item_code(code) for code in codes if not item_code(code).startswith("Item code ")))
+        label += " / " + ("Item Code: " + ", ".join(visible) if visible else "Item code unavailable")
         records.append(dict(key=str(key), product=str(product), label=label, category=str(category),
                             reason=str(reasons.get(key, 'Available in sales records' if include_source_skus else 'No eligible inventory forecast')),
                             sku=codes[0] if codes else '',

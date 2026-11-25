@@ -7,6 +7,8 @@ import html
 
 import pandas as pd
 import streamlit as st
+from utils.release_presentation import item_code_label, public_export, attach_verified_variation, display_product
+from utils.restock_guidance import before_restock, decision_guidance
 
 from category_scope import scope_notice
 from utils.display_filters import (
@@ -559,7 +561,9 @@ def _display_table(base: pd.DataFrame) -> pd.DataFrame:
         {
             "SKU": base.get("SKU", pd.Series(index=base.index, dtype="object")),
             "Product": base.get(
-                "Product",
+                "Display Product", base.get("Product", pd.Series(dtype="object"))),
+            "Variation": base.get(
+                "Variation",
                 pd.Series(dtype="object"),
             ),
             "Current Stock": stock,
@@ -608,7 +612,7 @@ def _display_table(base: pd.DataFrame) -> pd.DataFrame:
     ):
         display[column] = display[column].fillna("Unavailable")
 
-    extras = ['Category', 'Risk Index', 'Stock Gap', 'Forecast Daily Demand', 'Supplier Lead Time', 'Supplier Lead Time Source']
+    extras = ['Variation', 'Category', 'Risk Index', 'Stock Gap', 'Forecast Daily Demand', 'Supplier Lead Time', 'Supplier Lead Time Source']
     for name in extras:
         if name in base:
             display[name] = base[name]
@@ -1604,7 +1608,7 @@ def _render_product_table(compact_df: pd.DataFrame) -> None:
     for _, row in compact_df.iterrows():
         prod_name = html.escape("Unavailable" if pd.isna(row["Product"]) else str(row["Product"]))
         sku = row.get('SKU', '')
-        sku_note = '<br><small>SKU: ' + html.escape(str(sku)) + '</small>' if pd.notna(sku) and str(sku) else ''
+        sku_note = '<br><small>' + html.escape(item_code_label(sku)) + '</small>'
         stock_val = html.escape(_number(row["Current Stock"], 0))
         demand_val = html.escape(_number(row["Forecast Demand"], 0))
         risk_label = str(row["Stock-Out Risk"])
@@ -1641,7 +1645,7 @@ def _render_product_table(compact_df: pd.DataFrame) -> None:
         '<table class="ir-table">'
         "<thead><tr>"
         '<th style="width:42%;">Product</th>'
-        '<th class="num" style="width:17%;">Current Stock</th>'
+        '<th class="num" style="width:17%;">Recorded Stock</th>'
         '<th class="num" style="width:22%;">Forecast Demand<br>(7-Day Period) '
         '<span class="ir-info-tip" title="Forecasted unit demand over the dated seven-day period shown above">i</span></th>'
         '<th class="center" style="width:19%;">Risk Level</th>'
@@ -1679,12 +1683,15 @@ if risk_output is None or risk_output.empty:
 analytics_results = get_analytics_results()
 mca_results = _frame(get_mca_results())
 base = _ir_attach_category(_risk_base(risk_output, analytics_results, mca_results), mca_results)
+from utils.state import get_prepared_transactions
+base = attach_verified_variation(base, get_prepared_transactions(), forecast_results.get("sku_mapping"))
 category_field = next((c for c in ("Category", "Product Category", "category") if c in base.columns), None)
 
 from utils.inventory_audit_view import input_dates, show_input_context
 risk_input_dates = input_dates(forecast_results)
 from utils.assessment_dates import context_for_rows
-risk_context = show_input_context(context_for_rows(risk_input_dates, risk_output))
+risk_context = context_for_rows(risk_input_dates, risk_output)
+before_restock(decision_guidance(risk_context))
 assessment_date = saved_date(risk_input_dates["Stock Snapshot Date"])
 all_risks = "All Risk Levels"
 scoped_base = display_rows(base, category_field, categories)
@@ -1692,7 +1699,7 @@ risk_options = tuple(sorted(scoped_base["Stock-Out Risk"].dropna().astype(str).u
 selected_date, active_category, active_search, active_risk = filter_panel("ir", [
     ("Stock snapshot date", "date", assessment_date, ()),
     ("Category", "select", ALL_CATEGORIES, (ALL_CATEGORIES, *categories)),
-    ("Product / SKU search", "search", "", ()),
+    ("Product / Item Code search", "search", "", ()),
     ("Risk level", "select", all_risks, (all_risks, *risk_options)),
 ])
 if not categories or not category_field:
@@ -1764,7 +1771,7 @@ with st.container(key="ir_panels"):
             st.download_button(
                 "Download full product details",
                 icon=":material/download:",
-                data=_display_table(filtered_unique).assign(**risk_context).to_csv(index=False).encode("utf-8-sig"),
+                data=public_export(_display_table(filtered_unique).assign(**risk_context)).to_csv(index=False).encode("utf-8-sig"),
                 file_name="inventory_risk_details.csv", mime="text/csv",
                 key="ir_download_details", width="stretch",
              on_click="ignore")

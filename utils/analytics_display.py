@@ -5,6 +5,7 @@ from html import escape
 
 import pandas as pd
 import streamlit as st
+from utils.release_presentation import item_code_label, item_code, public_export, display_product
 
 
 WARM_PALETTE = [
@@ -394,6 +395,7 @@ def render_product_performance(products: pd.DataFrame, *, height: int = 310, lim
     frame = product_chart_rows(products, transactions=transactions, limit=limit)
     if frame.empty:
         return False
+    frame = public_export(frame)
     chart = {
         "mark": {"type": "bar", "cornerRadiusEnd": 3, "color": "#D9980F"},
         "encoding": {
@@ -402,7 +404,7 @@ def render_product_performance(products: pd.DataFrame, *, height: int = 310, lim
             "tooltip": [
                 {"field": "Product", "type": "nominal"},
                 {"field": "Variation", "type": "nominal"},
-                {"field": "SKU", "type": "nominal"},
+                {"field": "Item Code", "type": "nominal"},
                 {"field": "Category", "type": "nominal"},
                 {"field": "Gross Revenue", "type": "quantitative", "title": "Gross revenue (₱)", "format": ",.2f"},
                 {"field": "Net Inventory Demand", "type": "quantitative", "title": "Net demand", "format": ",.0f"},
@@ -481,7 +483,7 @@ def render_risk_summary(risk: pd.DataFrame, *, height: int = 240) -> bool:
     return True
 
 
-def render_priority_recommendations(recommendations: pd.DataFrame, *, height: int = 310, limit: int = 4) -> bool:
+def render_priority_recommendations(recommendations: pd.DataFrame, *, height: int = 310, limit: int = 4, historical: bool = False) -> bool:
     """Render the highest-priority rows from replenishment recommendations."""
     needed = {"Product", "Recommended Quantity"}
     if recommendations is None or recommendations.empty or not needed.issubset(recommendations.columns):
@@ -512,7 +514,7 @@ def render_priority_recommendations(recommendations: pd.DataFrame, *, height: in
 
     rows: list[str] = []
     for _, row in frame.iterrows():
-        product = escape(str(row["Product"]))
+        product = escape(display_product(row))
         quantity = number(row["Recommended Quantity"])
         priority = row.get("Recommendation Priority")
         if row["Recommended Quantity"] <= 0:
@@ -522,12 +524,12 @@ def render_priority_recommendations(recommendations: pd.DataFrame, *, height: in
         else:
             badge_text = {"Immediate": "Urgent", "High": "Urgent", "Medium": "Medium", "Low": "Low"}.get(str(priority), str(priority))
         sku = row.get("SKU")
-        identity = f'<div class="priority-units">SKU: {escape(str(sku))}</div>' if pd.notna(sku) and str(sku).strip() else ""
-        badge = escape(badge_text)
+        identity = f'<div class="priority-units">{escape(item_code_label(sku))}</div>'
+        badge = escape(("Historical · " if historical else "") + badge_text)
         rows.append(
             '<div class="priority-row">'
             f'<div class="priority-item"><div class="priority-product">{product}</div>'
-            f'{identity}<div class="priority-units">{quantity} units to restock</div></div>'
+            f'{identity}<div class="priority-units">{quantity} units in saved plan</div></div>'
             f'<span class="priority-badge">{badge}</span>'
             '</div>'
         )

@@ -1,4 +1,4 @@
-﻿from datetime import date
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -88,7 +88,7 @@ def test_sales_filters_cover_every_category(render, page):
         assert page_html(app).count("Sales data coverage:") == 1
     app.multiselect[0].set_value(["D"])
     if page == "sales_product_analytics":
-        next(w for w in app.text_input if w.label == "Product / SKU search").set_value("s-4")
+        next(w for w in app.text_input if w.label == "Product / Item Code search").set_value("s-4")
     button(app, "Apply Filters").click().run()
     assert not app.exception
     if page == "dashboard":
@@ -127,14 +127,15 @@ def test_priority_search_keeps_rank_and_restricts_detail(render):
     app = render("product_prioritization")
     assert "Eligible categories: A, B, C." in page_html(app)
     assert "Review Before Ordering" not in page_html(app)
-    next(w for w in app.text_input if w.label == "Product / SKU search").set_value("s-2")
+    next(w for w in app.text_input if w.label == "Product / Item Code search").set_value("s-2")
     button(app, "Apply Filters").click().run()
     assert not app.exception
     assert 'class="pf-rank">2<' in page_html(app)
-    detail = next(w for w in app.selectbox if w.label == "Select product")
-    assert detail.options == ["Product 2 / SKU: S-2"]
+    detail = next(w for w in app.selectbox if w.label == "Select Product")
+    assert detail.options == ["All matching products", "Product 2 / B / Item Code: S-2"]
+    assert "Overall Priority Rating" in page_html(app)
     button(app, "Reset").click().run()
-    assert len(next(w for w in app.selectbox if w.label == "Select product").options) == 3
+    assert len(next(w for w in app.selectbox if w.label == "Select Product").options) == 4
 
 
 def test_filter_panel_avoids_widget_state_duplication_warning(render, monkeypatch, caplog):

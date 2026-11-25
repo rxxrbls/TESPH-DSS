@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+from utils.release_presentation import public_export
 
 from etl_config import InventoryConfig
 from etl_inventory import _without_view_metadata, build_inventory_crosswalk, load_current_inventory, validate_current_inventory
@@ -240,7 +241,7 @@ def render_return_refund_upload(upload, process_requested: bool = False):
             if not saved_review.empty:
                 if saved_summary['counted_units'] is None:
                     st.caption("The saved review is historical; validate evidence against the active data before using its totals.")
-                st.download_button("Download return/refund request review", saved_review.to_csv(index=False),
+                st.download_button("Download return/refund request review", public_export(saved_review).to_csv(index=False),
                     file_name="return_refund_request_review.csv", mime="text/csv", on_click="ignore")
         _tx_exist = get_prepared_transactions()
         _def_start = date.today()
@@ -471,10 +472,10 @@ def _render_inventory_mapping_diagnostics() -> None:
         else 0
     )
 
-    with st.expander("Inventory Mapping & SKU Forecast Eligibility Breakdown", expanded=False):
+    with st.expander("Inventory Mapping & Forecast Eligibility Breakdown", expanded=False):
         st.caption(
             "Detailed audit of how the uploaded stock snapshot maps to the active sales catalog "
-            "and why specific rows are admitted or excluded from SKU-level forecasting."
+            "and why specific rows are admitted or excluded from product-level forecasting."
         )
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("Mapped Products", f"{candidate_rows:,} / {total_rows:,}")
@@ -487,18 +488,18 @@ def _render_inventory_mapping_diagnostics() -> None:
         lines = [
             f"- **Safely Mapped Product Rows (`candidate`)**: **{candidate_rows:,}** row(s) uniquely matched a historical product in `dim_product` without conflicts.",
             f"- **Unmatched Catalog Rows (`unmatched`)**: **{unmatched_rows:,}** row(s) exist in the Shopee stock sheet but could not be linked to a historical product variation.",
-            f"- **Conflict Rows Requiring Review (`review_required`)**: **{conflict_rows:,}** row(s) have ambiguous mappings (e.g. duplicate product/variation names, reused Seller SKUs across variations, or multiple historical candidates).",
+            f"- **Conflict Rows Requiring Review (`review_required`)**: **{conflict_rows:,}** row(s) have ambiguous mappings (e.g. duplicate product/variation names, reused seller item codes across variations, or multiple historical candidates).",
         ]
         if forecast_prepared:
             lines.append(
                 f"- **Analysis identities**: {active_skus:,} products have accepted stock mappings. "
-                "INTERNAL:: identifiers refer to verified historical product keys when the seller SKU is blank."
+                "Products with blank seller item codes may have verified internal analysis identities; these are not seller item codes."
             )
         if isinstance(eligibility, pd.DataFrame) and "Reason" in eligibility.columns:
             short_hist = int(eligibility["Reason"].eq("Insufficient history for training and holdout horizon").sum())
             if short_hist > 0:
                 lines.append(
-                    f"- **Forecast Horizon History Requirement (>= 44 days)**: Out of {active_skus:,} active mapped SKUs, **{forecasted_skus:,}** SKU(s) met the minimum 37-day training + 7-day holdout span, while **{short_hist:,}** SKU(s) were excluded due to insufficient historical span."
+                    f"- **Forecast Horizon History Requirement (>= 44 days)**: Out of {active_skus:,} active mapped products, **{forecasted_skus:,}** product(s) met the minimum 37-day training + 7-day holdout span, while **{short_hist:,}** product(s) were excluded due to insufficient historical span."
                 )
         st.markdown("\n".join(lines))
 
@@ -1078,7 +1079,7 @@ with _main_column:
                     process_stock_requested = False
                     st.warning(
                         "Stock inventory needs processed sales transactions and product "
-                        "information for SKU mapping. Process transaction data first; "
+                        "information for item-code mapping. Process transaction data first; "
                         "your selected stock file is retained."
                     )
 with _side_column:
@@ -1262,7 +1263,7 @@ if get_data_status() is DataStatus.DATA_READY:
                 st.caption(
                     f"Completed and exact Order Received source lines with positive recorded quantity and valid order dates: "
                     f"{len(processed_sales):,} lines, {quantity_series.sum():,.0f} units. "
-                    f"{int(missing_sku.sum()):,} lines have no seller SKU in the source. "
+                    f"{int(missing_sku.sum()):,} lines have no seller item code in the source. "
                     "Inventory matching can still use a verified product and variation identity."
                 )
                 st.caption("Provisional two-status rule for review. Technical Adviser confirmation is pending.")
@@ -1275,10 +1276,10 @@ if get_data_status() is DataStatus.DATA_READY:
                             hide_index=True, width="stretch",
                         )
                 if not processed_sales.empty:
-                    st.dataframe(processed_sales.head(100), hide_index=True, width="stretch")
+                    st.dataframe(public_export(processed_sales.head(100)), hide_index=True, width="stretch")
                     st.download_button(
                         "Download processed sales table",
-                        lambda sales=processed_sales: sales.to_csv(index=False).encode("utf-8-sig"),
+                        lambda sales=processed_sales: public_export(sales).to_csv(index=False).encode("utf-8-sig"),
                         file_name="processed_sales.csv", mime="text/csv",
                         key="download_processed_sales",
                         on_click="ignore",

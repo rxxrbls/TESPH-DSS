@@ -1,5 +1,7 @@
 """Reusable, bounded-layout product/SKU suggestions for analytical pages."""
 import pandas as pd
+from utils.release_presentation import item_code_label
+from utils.filter_backend import search_rows
 import streamlit as st
 from components.product_search import product_search
 
@@ -11,7 +13,7 @@ def frame_options(frame, *, product='Product', sku='SKU'):
         code = '' if pd.isna(row.get(sku)) else str(row.get(sku, ''))
         category = '' if pd.isna(row.get('Category')) else str(row.get('Category', ''))
         if not name: continue
-        label = name + (f' / SKU: {code}' if code else '')
+        label = name + ' / ' + item_code_label(code)
         options.append(dict(key=label, label=label, product=name, category=category,
                             reason='Available in this page', term=code or name, sku=code))
     return sorted(options, key=lambda r: r['label'].casefold())
@@ -35,14 +37,5 @@ def available_options(values, all_label, preferred=()):
 
 
 def filter_product_search(frame, query, selection=None):
-    """A chosen SKU is exact; free text may match a product name or SKU substring."""
-    if selection and selection.get('sku') and 'SKU' in frame:
-        return frame.loc[frame['SKU'].astype('string').eq(str(selection['sku'])).fillna(False)].copy()
-    query = query.strip()
-    if not query:
-        return frame.copy()
-    matches = pd.Series(False, index=frame.index)
-    for column in ('Product', 'SKU'):
-        if column in frame:
-            matches |= frame[column].astype('string').str.contains(query, case=False, regex=False, na=False)
-    return frame.loc[matches].copy()
+    """Preserve exact selection and literal search semantics."""
+    return search_rows(frame, query, selection)

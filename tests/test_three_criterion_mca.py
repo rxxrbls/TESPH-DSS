@@ -178,7 +178,7 @@ def test_three_criterion_connected_pipeline_and_frontend(tmp_path):
     assert not app.exception
     ranking = next(m.value for m in app.markdown if '<table class="pf-table">' in m.value)
     for sku, row in scores.iterrows():
-        assert f"SKU: {sku}</small>" in ranking
+        assert f"Item Code: {sku}</small>" in ranking
         assert f'class="pf-rank">{int(row["Priority Rank"])}<' in ranking
         assert f'class="pf-score">{row["SKU Priority Score"]:.3f}<' in ranking
     assert any(b.label == "Download MCA rankings" for b in app.get("download_button"))

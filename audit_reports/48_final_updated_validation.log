@@ -1,0 +1,52 @@
+Actual selected backend run:
+........................................................................ [ 30%]
+........................................................................ [ 61%]
+........................................................................ [ 92%]
+..................                                                       [100%]
+234 passed, 6 deselected, 6 warnings in 9.40s
+
+Actual focused run: 39 passed in 1.21s
+
+Earlier broader selected test failures:
+=========================== short test summary info ============================
+FAILED tests/test_prescriptive_calculations.py::StockRiskTests::test_default_current_stock_path_is_repo_relative_and_loadable - ValueError: Current-stock input must include a stock column
+FAILED tests/test_approved_mca_inputs.py::test_previous_substitute_scores_are_invalidated_on_session_initialization - ModuleNotFoundError: No module named 'streamlit'
+FAILED tests/test_approved_mca_inputs.py::test_six_criterion_state_invalidates_scores_and_dependents[mca_results] - ModuleNotFoundError: No module named 'streamlit'
+FAILED tests/test_approved_mca_inputs.py::test_six_criterion_state_invalidates_scores_and_dependents[mca_audit] - ModuleNotFoundError: No module named 'streamlit'
+FAILED tests/test_approved_mca_inputs.py::test_six_criterion_state_invalidates_scores_and_dependents[recommendation_results] - ModuleNotFoundError: No module named 'streamlit'
+5 failed, 146 passed in 7.47s
+
+Full collection:
+=========================== short test summary info ============================
+ERROR tests/test_account_profile.py
+ERROR tests/test_browser_sessions.py
+ERROR tests/test_bundled_baseline_integration.py
+ERROR tests/test_dashboard_export_audit.py
+ERROR tests/test_defense_workflow_integration.py
+ERROR tests/test_display_filters.py
+ERROR tests/test_final_audit_boundaries.py
+ERROR tests/test_forecast_accuracy_display.py
+ERROR tests/test_forecast_period_capabilities.py
+ERROR tests/test_history_chart.py
+ERROR tests/test_inventory_search_audit.py
+ERROR tests/test_inventory_store.py
+ERROR tests/test_local_streamlit_review.py
+ERROR tests/test_login_loading_recovery.py
+ERROR tests/test_product_prioritization_integration.py
+ERROR tests/test_recommendation_persistence.py
+ERROR tests/test_return_upload_confirmation.py
+ERROR tests/test_session_timeout.py
+ERROR tests/test_shared_state.py
+ERROR tests/test_synthetic_mca_staging.py
+495 tests collected, 20 errors in 0.62s
+
+Full execution attempt interrupted: no final summary
+........................FFFF............................................ [ 14%]
+...........................................F..............F............. [ 29%]
+........................................................................ [ 43%]
+..............................................................F......... [ 58%]
+...F..............
+Dependency attempt:
+WARNING: The directory '/home/oai/.cache/pip' or its parent directory is not owned or is not writable by the current user. The cache has been disabled. Check the permissions and owner of that directory. If executing pip with sudo, you should use sudo's -H flag.
+ERROR: Could not find a version that satisfies the requirement streamlit<2,>=1.64 (from versions: none)
+ERROR: No matching distribution found for streamlit<2,>=1.64

@@ -318,14 +318,12 @@ def test_filters_update_page_outputs_and_keep_original_rank(monkeypatch):
 
     app.switch_page("pages/demand_forecast.py").run()
     original_forecast = session["forecast_results"]["forecast_output"].copy()
-    app.selectbox(key="forecast_eligibility_filter").select("Excluded").run()
-    assert not app.exception
-    audit = next(table.value for table in app.dataframe if "Eligible" in table.value)
-    assert audit["SKU"].tolist() == ["S-2"]
-    assert any("Excluded products are listed" in node.value for node in app.caption)
-    app.selectbox(key="forecast_eligibility_filter").select("All").run()
-    audit = next(table.value for table in app.dataframe if "Eligible" in table.value)
+    # The requested normal-page redesign removes the technical eligibility UI;
+    # the evidence itself is retained in the forecast bundle.
+    assert not any(w.key == "forecast_eligibility_filter" for w in app.selectbox)
+    audit = app.session_state["forecast_results"]["eligibility"]
     assert audit["SKU"].tolist() == ["S-1", "S-2"]
+    assert "Before you restock" in _html(app)
     pd.testing.assert_frame_equal(app.session_state["forecast_results"]["forecast_output"], original_forecast)
 
     app.switch_page("pages/stock_out_risk.py").run()
@@ -349,7 +347,8 @@ def test_filters_update_page_outputs_and_keep_original_rank(monkeypatch):
     apply()
     assert "<strong>Products Reviewed</strong><b>1</b>" in _html(app)
     assert 'class="pf-rank">7<' in _html(app) and 'class="pf-score">0.400<' in _html(app)
-    assert app.selectbox(key="pf_selected_product").value == "S-2"
+    assert not any(w.key == "pf_selected_product" for w in app.selectbox)
+    assert "Overall Priority Rating" in _html(app)
     assert any(b.label == "Download MCA rankings" for b in app.get("download_button"))
     pd.testing.assert_frame_equal(app.session_state["mca_results"], rankings)
     reset()
@@ -679,13 +678,7 @@ def test_restock_page_marks_provisional_output_before_export(monkeypatch):
     app.run()
 
     assert not app.exception
-    assert any("later than the forecast period" in item.value for item in app.warning)
-    assert "SKU: S-1" in " ".join(item.value for item in app.markdown)
-    assert any(
-        "Preliminary" in element.value and "review before ordering" in element.value.casefold()
-        for element in app.warning
-    )
-    assert any(
-        button.label == "Export Restock Plan"
-        for button in app.get("download_button")
-    )
+    assert "Before you restock" in _html(app)
+    assert "do not support current purchasing" in _html(app)
+    assert "Item Code: S-1" in " ".join(item.value for item in app.markdown)
+    assert any(button.label == "Export Historical Comparison" for button in app.get("download_button"))

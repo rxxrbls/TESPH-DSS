@@ -7,6 +7,8 @@ import html
 import numpy as np
 import pandas as pd
 import streamlit as st
+from utils.release_presentation import item_code_label, public_export, attach_verified_variation, display_product
+from utils.restock_guidance import before_restock, decision_guidance
 from utils.display_filters import (
     ALL_CATEGORIES, approved_categories, coverage_title, display_rows,
     filter_panel, saved_date, exact_product_filter,
@@ -348,7 +350,7 @@ def _product_lookup(recommendations: pd.DataFrame, risk: pd.DataFrame) -> dict[s
             lookup.setdefault(
                 sku,
                 {
-                    "Product": str(row.get("Product", sku)),
+                    "Product": str(row.get("Product", "Unnamed product")),
                     "Category": str(row.get("Category", "Uncategorized")),
                 },
             )
@@ -360,7 +362,7 @@ def _approved_with_products(mca: pd.DataFrame, lookup: dict[str, dict[str, str]]
         return mca
     frame = mca.copy()
     if "Product" not in frame.columns:
-        frame["Product"] = frame["SKU"].astype(str).map(lambda sku: lookup.get(sku, {}).get("Product", sku))
+        frame["Product"] = frame["SKU"].astype(str).map(lambda sku: lookup.get(sku, {}).get("Product", "Unnamed product"))
     if "Category" not in frame.columns:
         frame["Category"] = frame["SKU"].astype(str).map(
             lambda sku: lookup.get(sku, {}).get("Category", "Uncategorized")
@@ -630,16 +632,13 @@ if get_data_status() is not DataStatus.DATA_READY:
 analytics = get_analytics_results() or {}
 forecast = forecast_results.get("forecast_output")
 if forecast is None or forecast.empty:
-    info_message("Forecasted demand is not available for product priority scoring because this dataset has no eligible SKU forecast. See the forecast eligibility details.")
+    info_message("Forecasted demand is not available for product priority scoring because this dataset has no eligible saved product forecast. Review data and mapping eligibility in Upload & Manage Data.")
     if get_forecast_error_message():
         info_message(get_forecast_error_message())
 
 
 audit = get_mca_audit()
 mca_date_context = context_for_rows(input_dates(forecast_results), audit)
-st.caption("MCA scores use the recorded order and refund-request assessment window, not a contemporaneous purchasing assessment. Later-exported statuses and catalog identity evidence can introduce hindsight; no point-in-time accuracy is claimed.")
-if not mca_date_context["Operational Date Candidate"]:
-    st.warning(mca_date_context["Date Alignment"] + ". Rankings remain available for the approved retrospective research period only.")
 is_three = audit is not None and THREE_RATE in audit.columns if audit is not None else False
 
 mca = _frame(get_mca_results())
@@ -678,6 +677,7 @@ risk = _frame(get_risk_results())
 recommendations = _frame(get_recommendation_results())
 lookup = _product_lookup(recommendations, risk)
 approved_ranked = _approved_with_products(mca, lookup)
+approved_ranked = attach_verified_variation(approved_ranked, get_prepared_transactions(), forecast_results.get("sku_mapping"))
 
 saved_ranks = pd.to_numeric(approved_ranked.get("Priority Rank", pd.Series(index=approved_ranked.index, dtype=float)), errors="coerce")
 if saved_ranks.isna().any() or not np.isfinite(saved_ranks).all() or saved_ranks.lt(1).any() or saved_ranks.mod(1).ne(0).any():
@@ -712,10 +712,11 @@ def _render_priority_interactions():
     from utils.auth import is_authenticated
     if not is_authenticated():
         st.rerun(scope="app")
+    before_restock(decision_guidance(mca_date_context, priorities=True))
     period, priority, search, category = filter_panel("pf", [
         ("Analysis period", "select", period_options[0], period_options),
         ("Priority level", "select", "All Priorities", ("All Priorities", "High", "Medium", "Low")),
-        ("Product / SKU search", "search", "", ()),
+        ("Product / Item Code search", "search", "", ()),
         ("Category", "select", ALL_CATEGORIES, (ALL_CATEGORIES, *categories)),
     ])
     ranked = display_rows(approved_ranked, "Category", categories, category, search)
@@ -748,7 +749,7 @@ def _render_priority_interactions():
     left, right = st.columns((1.17, 1), gap="medium", vertical_alignment="top")
     with left:
         with st.container(key="pf_ranking_panel"):
-            st.markdown(f'''<div class="pf-section-heading"><span class="pf-heading-icon">{_pf_icon("chart", 36)}</span><div><h3>Product Ranking</h3><p>Products are ranked using an approved method that considers sales activity, expected demand, and product returns.</p></div></div>''', unsafe_allow_html=True)
+            st.markdown(f'''<div class="pf-section-heading"><span class="pf-heading-icon">{_pf_icon("chart", 36)}</span><div><h3>Product Ranking</h3><p>Products are ranked using the implemented weighted method that considers sales activity, expected demand, and product returns.</p></div></div>''', unsafe_allow_html=True)
             per_page = 6
             page_count = max(1, (len(ranked) + per_page - 1) // per_page)
             current_page = min(max(1, int(st.session_state.get("pf_page", 1))), page_count)
@@ -765,7 +766,7 @@ def _render_priority_interactions():
                 score_text = f"{score_value:.3f}" if pd.notna(score_value) else "Unavailable"
                 level = str(record.get("Priority Level", "Unavailable"))
                 level_class = level.lower() if level.lower() in ("high", "medium", "low") else "other"
-                rows_html.append(f'<tr><td class="pf-rank">{html.escape(rank_text)}</td><td class="pf-product">{html.escape(str(record.get("Product", "Unavailable")))}<br><small>SKU: {html.escape(str(record.get("SKU", "Unavailable")))}</small></td><td class="pf-score">{score_text}</td><td><span class="pf-badge pf-badge-{level_class}">{html.escape(level)}</span></td></tr>')
+                rows_html.append(f'<tr><td class="pf-rank">{html.escape(rank_text)}</td><td class="pf-product">{html.escape(display_product(record))}<br><small>{html.escape(item_code_label(record.get("SKU")))}</small></td><td class="pf-score">{score_text}</td><td><span class="pf-badge pf-badge-{level_class}">{html.escape(level)}</span></td></tr>')
             if not rows_html:
                 rows_html.append('<tr><td colspan="4" class="pf-no-results">No products match the selected filters.</td></tr>')
             st.markdown('<div class="pf-table-wrap"><table class="pf-table"><thead><tr><th>Rank</th><th>Product</th><th>Overall Rating <span title="Approved weighted priority score">ⓘ</span></th><th>Priority</th></tr></thead><tbody>' + ''.join(rows_html) + '</tbody></table></div>', unsafe_allow_html=True)
@@ -775,7 +776,7 @@ def _render_priority_interactions():
                     export = export.merge(audit[["SKU", "MCA Period Start", "MCA Period End"]], on="SKU", how="left", validate="one_to_one")
                 export = export.assign(**mca_date_context)
                 st.download_button(
-                    "Download MCA rankings", export.to_csv(index=False), "mca_rankings.csv", "text/csv",
+                    "Download MCA rankings", public_export(export).to_csv(index=False), "mca_rankings.csv", "text/csv",
                     on_click="ignore",
                 )
             with st.container(key="pf_pagination"):
@@ -807,19 +808,25 @@ def _render_priority_interactions():
             if ranked.empty:
                 st.info("No matching products are available for the breakdown.")
                 return
-            selection_options = ranked["SKU"].astype(str).tolist()
-            if st.session_state.get("pf_selected_product") not in selection_options:
-                st.session_state.pop("pf_selected_product", None)
-            label_lookup = {str(row["SKU"]): str(row["Product"]) + " / SKU: " + str(row["SKU"]) for _, row in approved_ranked.iterrows()}
-            chosen = st.selectbox("Select product", selection_options, format_func=lambda x: label_lookup.get(x, x), key="pf_selected_product", label_visibility="collapsed")
-            selected = ranked.loc[ranked["SKU"].astype(str).eq(chosen)].iloc[0]
-            selected_score = pd.to_numeric(pd.Series([selected.get("SKU Priority Score")]), errors="coerce").iloc[0]
-            selected_score_text = f"{selected_score:.3f}" if pd.notna(selected_score) else "Unavailable"
-            selected_level = str(selected.get("Priority Level", "Unavailable"))
-            selected_class = selected_level.lower() if selected_level.lower() in ("high", "medium", "low") else "other"
-            st.markdown(f'<div class="pf-overall"><div class="pf-overall-icon">{_pf_icon("trophy", 37)}</div><div><small>Overall Priority Rating</small><strong>{selected_score_text}</strong></div><span class="pf-badge pf-badge-{selected_class}">{html.escape(selected_level)} Priority</span></div>', unsafe_allow_html=True)
-            reason = priority_reason(selected, approved_ranked)
-            st.markdown(f'<div class="pf-reason-title"><span>{_pf_icon("chart", 24)}</span> Key Reason</div><div class="pf-reason-box">' + html.escape(reason) + '</div>', unsafe_allow_html=True)
+            # The main exact product filter is the sole selection control.
+            selected = ranked.iloc[0] if len(ranked) == 1 else None
+            if selected is None:
+                st.info("Select one product above to see its individual score and reasons.")
+            else:
+                st.markdown("**" + html.escape(display_product(selected)) + "**")
+                st.caption(item_code_label(selected.get("SKU")))
+                selected_score = pd.to_numeric(pd.Series([selected.get("SKU Priority Score")]), errors="coerce").iloc[0]
+                selected_score_text = f"{selected_score:.3f}" if pd.notna(selected_score) else "Unavailable"
+                selected_level = str(selected.get("Priority Level", "Unavailable"))
+                selected_class = selected_level.lower() if selected_level.lower() in ("high", "medium", "low") else "other"
+                st.markdown(f'<div class="pf-overall"><div class="pf-overall-icon">{_pf_icon("trophy", 37)}</div><div><small>Overall Priority Rating</small><strong>{selected_score_text}</strong></div><span class="pf-badge pf-badge-{selected_class}">{html.escape(selected_level)} Priority</span></div>', unsafe_allow_html=True)
+                contributions = []
+                for criterion in THREE_CRITERIA:
+                    value = pd.to_numeric(selected.get("Weighted " + criterion), errors="coerce")
+                    contributions.append({"Factor": criterion, "Weighted contribution": f"{value:.3f}" if pd.notna(value) else "Unavailable"})
+                st.dataframe(pd.DataFrame(contributions), hide_index=True, width="stretch")
+                reason = priority_reason(selected, approved_ranked)
+                st.markdown(f'<div class="pf-reason-title"><span>{_pf_icon("chart", 24)}</span> Key Reason</div><div class="pf-reason-box">' + html.escape(reason) + '</div>', unsafe_allow_html=True)
         with st.container(key="pf_factors_panel"):
             st.markdown(f'''<div class="pf-section-heading"><span class="pf-heading-icon">{_pf_icon("scale", 36)}</span><div><h3>How Are Priorities Decided?</h3><p>The system evaluates three business factors to determine relative catalog priority (each weighted equally at 33.33%). Relative priority indicates strategic catalog focus, not restocking urgency.</p></div></div>''', unsafe_allow_html=True)
             st.markdown(f'''<div class="pf-factors"><div class="pf-factor"><span>{_pf_icon("cart", 34)}</span><strong>How Quickly It Sells</strong><small>(Sales Velocity)</small></div><div class="pf-factor"><span>{_pf_icon("chart", 34)}</span><strong>Expected Product Demand</strong><small>(Forecasted Demand)</small></div><div class="pf-factor"><span>{_pf_icon("returns", 34)}</span><strong>Product Return Rate</strong><small>(Recorded Returns)</small></div></div>''', unsafe_allow_html=True)

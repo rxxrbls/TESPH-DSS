@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from category_scope import selected_categories
-from utils.search_suggestions import filter_product_search
+from utils.filter_backend import display_rows, sales_filter_rows
 from utils.filter_identity import product_choices, exact_product_rows
 
 
@@ -174,7 +174,12 @@ def filter_panel(page, fields, *, scope=(), render_header=None):
         padding-inline:.55rem;white-space:normal;overflow-wrap:anywhere;
     }
     [class*="st-key-display_panel_"] button[kind="primaryFormSubmit"] {
-        background:#e9b342;color:#17243b;border-color:#d49b2b}
+        background:#956100!important;color:#fff!important;border-color:#956100!important}
+    [class*="st-key-display_panel_"] [data-testid="stFormSubmitButton"] button,
+    [class*="st-key-display_panel_"] [data-testid="stFormSubmitButton"] button * {color:#fff!important;fill:currentColor}
+    [class*="st-key-display_panel_"] [data-testid="stFormSubmitButton"] button {background:#956100!important;border-color:#956100!important}
+    [class*="st-key-display_panel_"] [data-testid="stFormSubmitButton"] button:hover {background:#795000!important}
+    [class*="st-key-display_panel_"] [data-testid="stFormSubmitButton"] button:focus-visible {outline:3px solid #17243b!important;outline-offset:2px}
     </style>
     """)
     with st.container(key=f"display_panel_{page}"), st.form(f"{state_key}_form", border=False):
@@ -195,7 +200,7 @@ def filter_panel(page, fields, *, scope=(), render_header=None):
                     value = st.date_input(label, value=None, min_value=date(1900, 1, 1),
                                           max_value=date(2100, 12, 31), key=key)
                 elif kind == "search":
-                    value = st.text_input(label, key=key, placeholder="Search product or SKU")
+                    value = st.text_input(label, key=key, placeholder="Search product or item code")
                 elif kind == "multi":
                     value = st.multiselect(label, options, key=key, placeholder=ALL_CATEGORIES)
                 else:
@@ -232,32 +237,13 @@ def sales_filters(page, transactions, *, search=False, sales_status=False, rende
     fields = [("Date range", "range", bounds, bounds),
               ("Category", "multi", [], categories)]
     if search:
-        fields.append(("Product / SKU search", "search", "", ()))
+        fields.append(("Product / Item Code search", "search", "", ()))
     if sales_status:
         fields.append(("Sales status", "select", "All", ("All", "With Sales", "Zero Sales")))
     period, category_filter, *additional = filter_panel(page, fields, render_header=render_header)
     query = additional[0] if search else ""
-    mask = dates.ge(pd.Timestamp(period[0])) & dates.lt(pd.Timestamp(period[1]) + pd.Timedelta(days=1))
-    if category_filter:
-        mask &= transactions["final_category"].astype(str).isin(category_filter)
-    if query.strip():
-        matches = pd.Series(False, index=transactions.index)
-        for column in ("SKU Reference No.", "final_base_product_name", "Product Name"):
-            if column in transactions:
-                matches |= transactions[column].astype("string").str.contains(
-                    query.strip(), case=False, regex=False, na=False
-                )
-        mask &= matches
-    selected = transactions.loc[mask]
-    if sales_status and additional[-1] != "All" and not selected.empty:
-        from sales_processing import completed_sales_quantity
-
-        sold = completed_sales_quantity(
-            selected["Order Status"], pd.to_numeric(selected["Quantity"], errors="coerce"),
-            dates.loc[mask],
-        )
-        has_sales = sold.groupby(selected["product_key"], dropna=False).transform("sum").gt(0)
-        selected = selected.loc[has_sales if additional[-1] == "With Sales" else ~has_sales]
+    selected = sales_filter_rows(transactions, period, category_filter, query,
+                                 additional[-1] if sales_status else "All")
     if search:
         selected = exact_product_filter(page, selected, key_column="product_key",
                                         name_column="final_base_product_name", sku_column="SKU Reference No.")
@@ -274,9 +260,15 @@ def exact_product_filter(page, frame, *, key_column="SKU", name_column="Product"
         st.session_state[f"{page}_page"] = 1
         if page == "sales":
             st.session_state["sp_review_page"] = 1
-    selected = st.selectbox("Exact product / SKU", ["", *choices], key=key,
-                            format_func=lambda value: "All matching products" if not value else choices[value],
-                            disabled=not choices, on_change=reset_page)
+    st.html("""<style>[class*='st-key-select_product_']{border:1px solid #e8bd72;border-radius:13px;background:#fffaf1;padding:12px 15px}[class*='st-key-select_product_'] [data-testid='stHorizontalBlock']{align-items:center}.tesph-select-heading{display:flex;gap:12px;align-items:center;color:#17243b}.tesph-select-heading svg{flex:none;color:#b87806;background:#fff0cf;border-radius:10px;padding:8px;box-sizing:content-box}.tesph-select-heading strong{display:block}.tesph-select-heading small{font-size:.8rem}</style>""")
+    with st.container(key=f"select_product_{page}"):
+        label_col, input_col = st.columns((1, 2), vertical_alignment="center")
+        with label_col:
+            st.html('<div class="tesph-select-heading"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 2 9 5-9 5-9-5 9-5ZM3 7v10l9 5 9-5V7M12 12v10"/></svg><div><strong>Select Product</strong><small>Select the product or item code to include.</small></div></div>')
+        with input_col:
+            selected = st.selectbox("Select Product", ["", *choices], key=key, label_visibility="collapsed",
+                                    format_func=lambda value: "All matching products" if not value else choices[value],
+                                    disabled=not choices, on_change=reset_page)
     return exact_product_rows(frame, key_column, selected or None)
 
 
@@ -294,10 +286,3 @@ def supports_date(selection, available, label):
         st.info(f"Saved results are available only for the {label.lower()} of {available:%B %d, %Y}.")
     return False
 
-
-def display_rows(frame, category_column, categories, category=ALL_CATEGORIES, query=""):
-    """Subset approved output rows without changing their scores or order."""
-    if not categories or category_column not in frame:
-        return frame.iloc[0:0]
-    allowed = categories if category == ALL_CATEGORIES else tuple(value for value in categories if value == category)
-    return filter_product_search(frame.loc[frame[category_column].astype(str).isin(allowed)], query)

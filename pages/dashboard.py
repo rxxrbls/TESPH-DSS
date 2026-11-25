@@ -6,6 +6,7 @@ from html import escape
 import os
 
 import streamlit as st
+from utils.release_presentation import recommendation_display_rows, attach_verified_variation
 import pandas as pd
 from analytics_pipeline import run_analytics_pipeline
 from utils.display_filters import coverage_title, sales_filters
@@ -410,8 +411,7 @@ from utils.assessment_dates import current_decision_rows
 all_risk_data = get_risk_results()
 risk_data = current_decision_rows(all_risk_data)
 historical_comparison = isinstance(all_risk_data, pd.DataFrame) and not all_risk_data.empty and risk_data.empty
-if historical_comparison:
-    st.info("Inventory and replenishment results are dated research comparisons, not current operational alerts. Open the corresponding pages to review the original inputs and dates.")
+
 
 stock_data_available = (
     isinstance(inventory_data, pd.DataFrame)
@@ -543,7 +543,7 @@ if summary is not None:
         kpis,
         ("coins", "cart", "box", "tag"),
         ("Total sales before returns", "All order statuses",
-         "Product/variation records", "Per completed order"),
+         "Product/variation records", "Per qualifying sales order"),
         strict=True,
     ):
         with column:
@@ -627,17 +627,14 @@ with products_column:
 
 
 with recommendations_column:
-    recommendations = current_decision_rows(get_recommendation_results())
-    if isinstance(recommendations, pd.DataFrame) and selected_categories:
-        recommendation_category = next(
-            (column for column in ("Category", "Product Category", "category") if column in recommendations),
-            None,
-        )
-        if recommendation_category:
-            recommendations = recommendations.loc[
-                recommendations[recommendation_category].astype(str).isin(selected_categories)
-            ]
+    applied = st.session_state.get("dashboard_display_filters")
+    period = applied[0] if isinstance(applied, (list, tuple)) and applied else None
+    recommendations, historical_recommendations = recommendation_display_rows(
+        get_recommendation_results(), period, selected_categories)
 
+    from utils.state import get_forecast_results
+    forecast_mapping = (get_forecast_results() or {}).get("sku_mapping")
+    recommendations = attach_verified_variation(recommendations, transactions, forecast_mapping)
     recommendations_available = (
         recommendations is not None
         and not recommendations.empty
@@ -649,15 +646,17 @@ with recommendations_column:
             "Key products to review for restocking and inventory planning.",
             "target",
         )
+        if historical_recommendations:
+            st.caption("Historical recommendations · forecast origin within selected dates. Not a current purchasing plan.")
         if recommendations_available:
             with st.container(key="view_all_recommendations"):
                 st.page_link("pages/replenishment_recommendations.py", label="View all \u2192")
 
         if not render_priority_recommendations(
             recommendations,
-            height=310,
+            height=310, historical=historical_recommendations,
         ):
-            recommendation_message = ("Historical comparisons are available on the Restock Recommendations page; current purchasing is not supported by the input dates." if historical_comparison else get_prescriptive_error_message())
+            recommendation_message = ("No date-supported saved recommendations match this selection. Review the Restock Recommendations page; current purchasing is not supported." if historical_comparison else get_prescriptive_error_message())
             if not recommendation_message and selected_categories and isinstance(recommendations, pd.DataFrame):
                 recommendation_message = "No recommendations match the selected categories."
             recommendation_message = recommendation_message or (

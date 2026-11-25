@@ -2,6 +2,7 @@
 import pandas as pd
 import streamlit as st
 from utils import state
+from utils.release_presentation import item_code_label, public_export
 from utils.product_history_forecast import search_catalog
 
 def inventory_options(forecasts, fallback):
@@ -17,7 +18,7 @@ def inventory_options(forecasts, fallback):
         record['term'] = str(codes.get(record['key'], record['product']))
         record['assessed_sku'] = codes.get(record['key'])
         if record['key'] in codes and str(codes[record['key']]) != record['sku']:
-            record['label'] += f" / SKU: {codes[record['key']]}"
+            record['label'] += " / " + item_code_label(codes[record['key']])
     return options
 
 def input_dates(forecasts):
@@ -44,7 +45,7 @@ def show_unassessed_product(record, forecasts):
         matched = review.loc[review.product_key.eq(record['key'])]
         if not matched.empty:
             st.caption('Matching uploaded stock rows (unresolved rows are not merged into a stock pool).')
-            st.dataframe(matched, hide_index=True, width='stretch')
+            st.dataframe(public_export(matched), hide_index=True, width='stretch')
         else:
             st.caption('No exact stock-review match is available for this variation.')
     st.page_link('pages/demand_forecast.py', label='Inspect sales history in Sales Forecast')

@@ -3,6 +3,8 @@
 
 import pandas as pd
 import streamlit as st
+from utils.release_presentation import item_code_label, public_export, attach_verified_variation, display_product
+from utils.restock_guidance import before_restock, decision_guidance
 
 from utils.product_details import prepare_product_details
 from utils.inventory_audit_view import input_dates, show_input_context
@@ -567,10 +569,13 @@ def _rr_safe_value(value: object) -> str:
 @st.dialog(" ", width="large")
 def _rr_show_product_details(record):
     details = prepare_product_details(record)
-    show_input_context(input_dates(get_forecast_results() or {}))
-    st.caption("SKU: " + _rr_safe_value(record.get("SKU")))
+    from utils.assessment_dates import context_for_rows
+    detail_context = context_for_rows(input_dates(get_forecast_results() or {}), pd.DataFrame([record]))
+    if not detail_context["Operational Date Candidate"]:
+        st.caption("Historical review only — not a current purchase instruction.")
+    st.caption(item_code_label(record.get("SKU")))
 
-    product = html.escape(_rr_safe_value(record.get("Product")))
+    product = html.escape(display_product(record))
     category = html.escape(_rr_safe_value(record.get("Category", record.get("Product Category"))))
     stock_value = record.get("Current Stock")
     demand_value = record.get("Forecast Demand")
@@ -586,7 +591,7 @@ def _rr_show_product_details(record):
         + '</div>', unsafe_allow_html=True)
     st.markdown(
         '<div class="rr-detail-metrics">'
-        '<div class="rr-detail-metric"><span>' + _rr_svg("box", 25) + ' Current Stock</span><strong>' + html.escape(str(stock)) + '</strong></div>'
+        '<div class="rr-detail-metric"><span>' + _rr_svg("box", 25) + ' Recorded Stock</span><strong>' + html.escape(str(stock)) + '</strong></div>'
         '<div class="rr-detail-metric rr-detail-demand"><span>' + _rr_svg("calendar", 25) + ' Expected Need (7-Day Period)</span><strong>' + html.escape(str(demand)) + '</strong></div>'
         '<div class="rr-detail-metric rr-detail-status"><span>' + _rr_svg("info", 25) + ' Recommendation</span><strong>' + html.escape(label) + '</strong></div>'
         '</div>', unsafe_allow_html=True)
@@ -594,7 +599,7 @@ def _rr_show_product_details(record):
         "Restock Soon": "This product may run out of stock soon. Review quantity before ordering.",
         "Consider Restocking": "Consider reviewing the quantity needed before placing an order.",
         "Keep Monitoring": "No sales are predicted for this period. Continue monitoring your stock levels and upload updated sales data for a more current assessment.",
-        "Stock is Enough": "Current recommendations indicate sufficient stock for now.",
+        "Stock is Enough": "The saved comparison indicates sufficient recorded stock for its forecast period.",
         "Review Needed": "Review the underlying records before deciding on a restock action.",
     }
     st.markdown('<div class="rr-detail-recommendation rr-detail-' + kind + '"><strong>'
@@ -626,7 +631,7 @@ def _rr_show_product_details(record):
 def _rr_table(frame: pd.DataFrame, page: int, page_size: int = 5) -> None:
     """Native Streamlit action buttons remain clickable in each table row."""
     visible = frame.iloc[(page - 1) * page_size:page * page_size]
-    st.markdown('<div class="rr-native-head"><span>Product</span><span>Current Stock</span>'
+    st.markdown('<div class="rr-native-head"><span>Product</span><span>Recorded Stock</span>'
                 '<span>Expected Need<br>(7-Day Period)</span><span>Recommendation</span>'
                 '<span>Action</span></div>', unsafe_allow_html=True)
     if visible.empty:
@@ -635,7 +640,7 @@ def _rr_table(frame: pd.DataFrame, page: int, page_size: int = 5) -> None:
     for index, record in visible.iterrows():
         with st.container(key=f"rr_product_row_{page}_{str(index).replace(' ', '_')}"):
             cols = st.columns((2.1, 1.05, 1.25, 1.65, 1.15), gap="small", vertical_alignment="center")
-            product = html.escape(_rr_safe_value(record.get("Product")))
+            product = html.escape(display_product(record))
             stock_value = record.get("Current Stock")
             demand_value = record.get("Forecast Demand")
             stock = number(stock_value) if pd.notna(stock_value) else "Unavailable"
@@ -643,7 +648,7 @@ def _rr_table(frame: pd.DataFrame, page: int, page_size: int = 5) -> None:
             label = _rr_group(record)
             kind = _rr_status_class(label)
             with cols[0]:
-                product += "<br><small>SKU: " + html.escape(_rr_safe_value(record.get("SKU"))) + "</small>"
+                product += "<br><small>" + html.escape(item_code_label(record.get("SKU"))) + "</small>"
                 st.markdown('<div class="rr-native-product">' + product + '</div>', unsafe_allow_html=True)
             with cols[1]:
                 st.markdown('<div class="rr-native-number">' + html.escape(str(stock)) + '</div>', unsafe_allow_html=True)
@@ -878,10 +883,7 @@ if not isinstance(forecasts, dict):
     forecasts = {}
 categories = approved_categories(forecasts)
 title = coverage_title("Restock Recommendations", "This page shows restock suggestions for products from the 3 selected categories.", categories)
-st.markdown('<div class="rr-hero"><div class="rr-hero-icon">' + _rr_svg("cart", 35) + '</div>'
-            '<div class="rr-hero-copy"><h1>' + title + '</h1>'
-            '<p>See which products to restock, keep an eye on, or maintain based on your current stock and expected demand.</p>'
-            '</div></div>', unsafe_allow_html=True)
+
 
 if get_data_status() is not DataStatus.DATA_READY:
     empty_state("No data available", "Upload and process sales and stock records to review restock recommendations.")
@@ -893,7 +895,8 @@ if recommendations is None or recommendations.empty:
     st.stop()
 
 # Keep the backend's recommendation and export validation exactly as provided.
-recommendations = recommendations.copy()
+from utils.state import get_prepared_transactions
+recommendations = attach_verified_variation(recommendations, get_prepared_transactions(), forecasts.get("sku_mapping"))
 category_col = _rr_category_column(recommendations)
 if category_col is None:
     # Category names may be present in analytics. Join only an unambiguous SKU mapping.
@@ -912,7 +915,7 @@ if category_col is None:
 decision_dates = input_dates(forecasts)
 assessment_date = saved_date(decision_dates["Stock Snapshot Date"])
 from utils.assessment_dates import context_for_rows
-show_input_context(context_for_rows(decision_dates, recommendations))
+restock_context = context_for_rows(decision_dates, recommendations)
 
 
 @st.fragment
@@ -920,6 +923,15 @@ def _render_restock_interactions():
     from utils.auth import is_authenticated
     if not is_authenticated():
         st.rerun(scope="app")
+    header_left, header_right = st.columns((4, 1.25), vertical_alignment="center")
+    with header_left:
+        st.markdown('<div class="rr-hero"><div class="rr-hero-icon">' + _rr_svg("cart", 35) + '</div>'
+                    '<div class="rr-hero-copy"><h1>' + title + '</h1>'
+                    '<p>See which products to restock, keep an eye on, or maintain using recorded stock and saved expected demand.</p>'
+                    '</div></div>', unsafe_allow_html=True)
+    with header_right:
+        export_slot = st.empty()
+    before_restock(decision_guidance(restock_context))
     scoped = display_rows(recommendations, category_col, categories)
     available_groups = tuple(sorted(set(scoped.apply(_rr_group, axis=1)))) if not scoped.empty else ()
     selected_date, category, status, search = filter_panel("rr", [
@@ -927,7 +939,7 @@ def _render_restock_interactions():
         ("Category", "select", ALL_CATEGORIES, (ALL_CATEGORIES, *categories)),
         ("Recommendation type", "select", "All Recommendations",
          ("All Recommendations", *available_groups)),
-        ("Product / SKU search", "search", "", ()),
+        ("Product / Item Code search", "search", "", ()),
     ])
     if not categories or not category_col:
         st.info("The approved category scope is unavailable for these recommendations.")
@@ -944,26 +956,20 @@ def _render_restock_interactions():
     groups = groups.loc[filtered.index]
     status_counts = groups.value_counts()
     for column, args in zip(st.columns(4, gap="medium"), [
-        ("Restock Soon", int(status_counts.get("Restock Soon", 0)), "Need immediate attention", "red", "alert"),
-        ("Consider Restocking", int(status_counts.get("Consider Restocking", 0)), "May need more stock soon", "amber", "box"),
+        ("Restock Soon", int(status_counts.get("Restock Soon", 0)), "Review saved stock and demand", "red", "alert"),
+        ("Consider Restocking", int(status_counts.get("Consider Restocking", 0)), "Review potential shortfall", "amber", "box"),
         ("Keep Monitoring", int(status_counts.get("Keep Monitoring", 0)), "Watch for changes in demand", "blue", "eye"),
-        ("Stock is Enough", int(status_counts.get("Stock is Enough", 0)), "Enough stock for now", "green", "check"),
+        ("Stock is Enough", int(status_counts.get("Stock is Enough", 0)), "Enough for saved forecast", "green", "check"),
     ]):
         with column:
             _rr_card(*args)
 
-    with st.container(key="rr_export"):
-        if not filtered.empty:
-            export, provisional, _, misaligned = _prepare_purchase_plan(recommendations, filtered)
-            if misaligned:
-                st.warning("The dates do not support current purchasing. This export is for historical review only.")
-            if provisional:
-                st.warning("Preliminary recommendations. Review before ordering and confirm the stock and forecast dates.")
-            st.download_button("Export Historical Comparison" if misaligned else "Export Restock Plan", data=export.to_csv(index=False).encode("utf-8-sig"),
-                               file_name="historical_restock_comparison.csv" if misaligned else ("purchase_plan_preliminary.csv" if provisional else "purchase_plan_for_review.csv"),
-                               mime="text/csv", type="primary", icon=":material/download:",
-                               help="Review current stock and forecast dates before ordering.", on_click="ignore")
-            st.caption("Verify current stock and expected demand before placing an order. The plan is for business-owner review.")
+    if not filtered.empty:
+        export, provisional, _, misaligned = _prepare_purchase_plan(recommendations, filtered)
+        export_slot.download_button("Export Historical Comparison" if misaligned else "Export Restock Plan", data=public_export(export).to_csv(index=False).encode("utf-8-sig"),
+                           file_name="historical_restock_comparison.csv" if misaligned else ("purchase_plan_preliminary.csv" if provisional else "purchase_plan_for_review.csv"),
+                           mime="text/csv", type="primary", icon=":material/download:",
+                           help="Review recorded stock and forecast dates before ordering.", on_click="ignore")
 
     with st.container(key="rr_panels"):
         left, right = st.columns((1.85, 1), gap="medium", vertical_alignment="top")
@@ -1020,7 +1026,7 @@ def _render_restock_interactions():
                 st.markdown('<div class="rr-section"><span class="rr-section-icon">' + _rr_svg("info", 29) + '</span>'
                             '<div class="rr-section-copy"><h3>Recommendation Guide</h3></div></div>', unsafe_allow_html=True)
                 for label, detail in [
-                    ("Restock Soon", "Stock may run out soon. Consider ordering now."),
+                    ("Restock Soon", "Saved forecast indicates a potential stock shortfall. Verify dates and stock before ordering."),
                     ("Consider Restocking", "Stock is getting low. Plan to restock."),
                     ("Keep Monitoring", "Monitor demand and verify stock; this status does not establish stock availability."),
                     ("Stock is Enough", "You have enough stock for the expected need."),

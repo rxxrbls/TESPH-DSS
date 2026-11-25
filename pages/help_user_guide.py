@@ -52,9 +52,9 @@ GUIDES = [
         "body": "Sales Forecast shows a seven-day horizon after the latest uploaded sales date. Models are selected using historical validation. Search suggestions also provide exact-variation sales-history estimates; these are separate from inventory-linked forecasts. Historical replay excludes later records and is not a current forecast.",
         "steps": [
             ("Generate or reset", "Generate Forecast recalculates from the uploaded history. Reset clears the selection. Unchanged data can produce unchanged results."),
-            ("Find a product", "Choose a category for the mapped overview, or type a product name or SKU and choose a search suggestion to inspect that exact variation."),
+            ("Find a product", "Choose a category for the mapped overview, or type a product name or item code and choose a search suggestion to inspect that exact variation."),
             ("Check dates and validation", "Review the forecast dates and method-validation details. Zero-error validation on an all-zero window does not establish accuracy during active sales."),
-            ("Check the table", "Use the seven-day SKU forecast table when you need exact values for planning. A zero forecast is different from an unavailable forecast."),
+            ("Check the table", "Use the seven-day product forecast table when you need exact values for planning. A zero forecast is different from an unavailable forecast."),
         ],
     },
     {
@@ -75,7 +75,7 @@ GUIDES = [
         "steps": [
             ("Open the ranking view", "Use the priority list to see which products are ranked highest."),
             ("Select a product", "Use the product selector to inspect one item more closely."),
-            ("Read the score breakdown", "Expand Calculation details and downloads for raw inputs, normalized contributions, readiness, and sensitivity. Constant criteria normalize to 0.5; tied scores are ordered by SKU and can cross priority-group boundaries."),
+            ("Read the score breakdown", "Use the ranking download and technical validation reports for raw inputs, normalized contributions, readiness, and sensitivity. Constant criteria normalize to 0.5; tied scores are ordered by the original analysis identity and can cross priority-group boundaries."),
             ("Use rankings as decision support", "Treat the ranking as guidance alongside stock, demand, and business judgment."),
         ],
     },

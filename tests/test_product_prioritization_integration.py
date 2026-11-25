@@ -127,7 +127,7 @@ def test_product_prioritization_renders_three_criterion_results(monkeypatch):
     assert "Overall Rating" in ranking_html
     assert "<tbody>" in ranking_html
     assert f'class="pf-rank">{int(top["Priority Rank"])}<' in ranking_html
-    assert f'SKU: {top["SKU"]}</small>' in ranking_html
+    assert f'Item Code: {top["SKU"]}</small>' in ranking_html
     assert f'class="pf-score">{top["SKU Priority Score"]:.3f}<' in ranking_html
 
     # Confirm equal-weights panel text

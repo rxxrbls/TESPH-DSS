@@ -4,6 +4,7 @@ import streamlit as st
 from utils.product_history_forecast import forecast_product_history
 from category_scope import build_category_eligibility, selected_categories as category_selection
 from utils.history_chart import history_chart
+from utils.release_presentation import public_export
 
 @st.cache_data(show_spinner=False, max_entries=64)
 def _estimate(transactions, product_key, cutoff, categories):
@@ -23,7 +24,7 @@ def render_product_history(record, transactions, selected_categories):
     latest = pd.to_datetime(transactions.order_date).max().normalize()
     tx = transactions.loc[transactions.product_key.eq(record['key'])].copy()
     st.subheader(record['label'])
-    st.caption('Sales-history view by exact product variation. This estimate does not establish a stock/SKU match and is not used for inventory risk, MCA, or restocking.')
+    st.caption('Sales-history view by exact product variation. This estimate does not establish a stock/item-code match and is not used for inventory risk, MCA, or restocking.')
     st.caption("Retrospective estimate by order creation date using statuses recorded in the supplied export. These statuses may have become known after the selected cutoff.")
     st.warning("Source calendar continuity is assumed, not independently confirmed. Dates without transaction records are zero-filled for this conditional estimate, not treated as proof of zero actual demand.")
     cutoff = pd.Timestamp(st.date_input('History cutoff (historical replay)', value=latest.date(),
@@ -63,8 +64,8 @@ def render_product_history(record, transactions, selected_categories):
                            'product_history_forecast.csv', 'text/csv', on_click='ignore')
         with st.expander('Sales-history validation and actual observations'):
             st.caption('Lower errors are better. Adjusted MAPE uses a one-unit denominator floor; raw MAPE and R² may be undefined. This is not a confidence probability.')
-            st.dataframe(result['metrics'], hide_index=True)
-            st.download_button('Export sales-history validation', result['validation'].to_csv(index=False).encode('utf-8-sig'),
+            st.dataframe(public_export(result['metrics']), hide_index=True)
+            st.download_button('Export sales-history validation', public_export(result['validation']).to_csv(index=False).encode('utf-8-sig'),
                                'product_history_validation.csv', 'text/csv', on_click='ignore')
     else:
         st.warning(result['reason'])

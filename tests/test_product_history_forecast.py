@@ -52,7 +52,7 @@ def test_search_catalog_retains_variations_and_exclusion_reasons():
     other = tx.assign(product_key='other-variation', standardized_variation_name='Small')
     eligibility = pd.DataFrame({'Product Key': ['exact-variation'], 'Reason': ['Missing SKU mapping']})
     options = search_catalog(pd.concat([tx, other]), eligibility)
-    assert len(options) == 2 and options[0]['label'] == 'Food Cover / Large'
+    assert len(options) == 2 and options[0]['label'] == 'Food Cover / Large / Item code unavailable'
     assert options[0]['reason'] == 'Missing SKU mapping'
 
 def test_historical_replay_excludes_future_sales_and_prices():
