@@ -355,7 +355,6 @@ def run_sku_forecasting(
     transactions: pd.DataFrame | None = None, *, mapping: pd.DataFrame | None = None,
     config: ForecastConfig | None = None, coverage_end: str | pd.Timestamp | None = None,
     confirmed_periods: pd.PeriodIndex | None = None,
-    selected_categories_override: set[str] | frozenset[str] | tuple[str, ...] | None = None,
 ) -> dict[str, pd.DataFrame]:
     config = config or ForecastConfig()
     config.validate()
@@ -371,15 +370,7 @@ def run_sku_forecasting(
     category_eligibility = build_category_eligibility(
         transactions, coverage_end=coverage_end
     )
-    if selected_categories_override is not None:
-        selected_category_ids = set(str(c) for c in selected_categories_override)
-        if isinstance(category_eligibility, pd.DataFrame) and "Category" in category_eligibility.columns:
-            category_eligibility = category_eligibility.copy()
-            category_eligibility["Selected"] = (
-                category_eligibility["Category"].astype(str).isin(selected_category_ids)
-            )
-    else:
-        selected_category_ids = selected_categories(category_eligibility)
+    selected_category_ids = selected_categories(category_eligibility)
     # Expand calendars only for mapped candidates, but retain every source key
     # in the exclusion report and preserve the full export's coverage boundary.
     history_source = transactions

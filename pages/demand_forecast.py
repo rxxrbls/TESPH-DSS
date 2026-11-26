@@ -15,11 +15,6 @@ from category_scope import scope_notice
 from utils.display_filters import (
     approved_categories, coverage_title, display_rows,
     filter_panel, saved_date, supports_date, exact_product_filter,
-    forecast_cutoff_selector,
-)
-from utils.dynamic_forecast import (
-    run_dynamic_forecast, dynamic_horizon, dynamic_sku_prices,
-    eligible_cutoff_range, HISTORICAL_COVERAGE_END, HISTORICAL_COVERAGE_START,
 )
 from utils.forecast_view import historical_sku_prices, reliability_by_sku
 from utils.components import (
@@ -1743,14 +1738,9 @@ def _render_forecast_interactions():
     if not is_authenticated():
         st.rerun(scope="app")
 
-    # ── Determine eligible cutoff bounds from loaded transactions ───────────
-    _tx_for_bounds = tx_data if isinstance(tx_data, pd.DataFrame) else None
-    _min_cut, _max_cut = eligible_cutoff_range(_tx_for_bounds)
-
-    # ── Guidance banner ──────────────────────────────────────────────────────
     guidance = "Verify recent sales and actual stock before ordering. "
     if horizon:
-        guidance += f"Saved forecast: {horizon[0]:%b %d, %Y}\u2013{horizon[1]:%b %d, %Y}. "
+        guidance += f"Saved forecast: {horizon[0]:%b %d, %Y}–{horizon[1]:%b %d, %Y}. "
         if pd.Timestamp(horizon[1]).normalize() < pd.Timestamp.today().normalize():
             guidance += "Historical estimate, not current demand. "
     if len(coverage_basis) != 1 or coverage_basis[0] != "Confirmed periods supplied":
@@ -1759,243 +1749,41 @@ def _render_forecast_interactions():
         guidance += "Zero predicted demand does not prove future sales will be zero. "
     guidance += "Inventory decisions use the full seven-day forecast."
     before_restock(guidance)
-
-    # ── Filter panel ─────────────────────────────────────────────────────────
-    # Synchronize Forecast Dates bounds with the selected cutoff's 7-day horizon.
-    _pending_cutoff = st.session_state.get("sf_display_filters_0")
-    if _pending_cutoff is None:
-        _applied = st.session_state.get("sf_display_filters")
-        if isinstance(_applied, (list, tuple)) and _applied:
-            _pending_cutoff = _applied[0]
-    _effective_cutoff = _pending_cutoff if isinstance(_pending_cutoff, date) else forecast_cutoff
-    if _effective_cutoff is not None and _min_cut <= _effective_cutoff <= _max_cut:
-        if forecast_cutoff is not None and _effective_cutoff == forecast_cutoff and horizon:
-            period_bounds = (horizon[0].date(), horizon[1].date())
-        else:
-            _dh_s, _dh_e = dynamic_horizon(_effective_cutoff)
-            period_bounds = (_dh_s.date(), _dh_e.date())
-    else:
-        period_bounds = (horizon[0].date(), horizon[1].date()) if horizon else None
-
-    if period_bounds:
-        _cur_period = st.session_state.get("sf_display_filters_3")
-        if (
-            not isinstance(_cur_period, (list, tuple))
-            or len(_cur_period) != 2
-            or not (period_bounds[0] <= _cur_period[0] <= _cur_period[1] <= period_bounds[1])
-        ):
-            st.session_state["sf_display_filters_3"] = period_bounds
-            _applied = st.session_state.get("sf_display_filters")
-            if isinstance(_applied, list) and len(_applied) >= 4:
-                _applied[3] = period_bounds
-
-    period_field = (
-        ("Forecast dates", "range", period_bounds, period_bounds) if period_bounds
-        else ("Forecast dates", "select", "Unavailable", ("Unavailable",))
-    )
+    period_bounds = (horizon[0].date(), horizon[1].date()) if horizon else None
+    period_field = ("Forecast dates", "range", period_bounds, period_bounds) if period_bounds else ("Forecast dates", "select", "Unavailable", ("Unavailable",))
     cutoff, selected_category, search_query, selected_period = filter_panel("sf", [
-        ("Historical cutoff date", "date", forecast_cutoff, (_min_cut, _max_cut)),
+        ("Historical cutoff date", "date", forecast_cutoff, ()),
         ("Category", "select", ALL_CATEGORIES_LABEL, (ALL_CATEGORIES_LABEL, *eligible_cats)),
         ("Product / Item Code search", "search", "", ()),
         period_field,
     ])
-
     if not eligible_cats:
         st.info("The approved forecast categories are unavailable for this dataset.")
         return
-
-    # ── Resolve baseline vs dynamic ──────────────────────────────────────────
-    # When no date is typed yet, default to the official baseline.
-    if cutoff is None:
-        cutoff = forecast_cutoff
-
-    if cutoff is None:
-        st.info("No historical cutoff is available. Upload and validate transaction data first.")
+    if not supports_date(cutoff, forecast_cutoff, "historical cutoff date"):
         return
-
-    # Validate within confirmed historical range
-    if cutoff < _min_cut or cutoff > _max_cut:
-        st.info(
-            f"Select a historical cutoff between {_min_cut:%B %d, %Y} and {_max_cut:%B %d, %Y}."
-        )
+    if raw_sku_tbl.empty or horizon is None:
+        st.info("No complete, valid seven-day saved product forecast is available. Check eligibility or regenerate using validated inputs.")
         return
-
-    is_baseline = (
-        forecast_cutoff is not None and cutoff == forecast_cutoff
-    )
-
-    # ── Resolve active results, horizon, prices, reliability ─────────────────
-    if is_baseline:
-        # Official saved path — no recomputation.
-        active_results = forecast_results
-        active_horizon = horizon
-        if active_horizon is None or raw_sku_tbl.empty:
-            st.info(
-                "No complete, valid seven-day saved product forecast is available. "
-                "Check eligibility or regenerate using validated inputs."
-            )
-            return
-        active_sku_tbl = raw_sku_tbl.copy()
-        active_prices  = sku_to_price
-        active_rel_map = sku_rel_map
-        active_cats    = eligible_cats
-        is_dynamic     = False
-    else:
-        # ── Dynamic historical forecast ──────────────────────────────────────
-        with st.spinner(f"Running historical forecast for cutoff {cutoff:%B %d, %Y}\u2026"):
-            dyn_results = run_dynamic_forecast(
-                tx_data if isinstance(tx_data, pd.DataFrame) else pd.DataFrame(),
-                cutoff,
-            )
-
-        if not dyn_results or not isinstance(dyn_results, dict):
-            st.info(
-                f"Dynamic forecast for {cutoff:%B %d, %Y} could not be generated. "
-                "Ensure the dataset has sufficient history before this date."
-            )
-            return
-
-        dyn_forecast_output = _frame(dyn_results.get("forecast_output"))
-        if dyn_forecast_output.empty:
-            st.info(
-                f"No products are eligible for a dynamic forecast at cutoff {cutoff:%B %d, %Y}. "
-                "At least 44 days of complete sales history are required before this date, "
-                "and products must fall within the top-3 eligible categories."
-            )
-            return
-
-        active_results = dyn_results
-        dyn_start, dyn_end = dynamic_horizon(cutoff)
-        active_horizon = (dyn_start, dyn_end)
-
-        # Build the dynamic SKU table (same structure as saved raw_sku_tbl)
-        try:
-            from utils.forecast_table import sku_forecast_table as _sku_tbl_fn
-            dyn_tbl = _sku_tbl_fn(dyn_results)
-        except Exception:
-            dyn_tbl = pd.DataFrame()
-
-        if isinstance(tx_data, pd.DataFrame):
-            dyn_tbl = attach_verified_variation(dyn_tbl, tx_data, dyn_results.get("sku_mapping"))
-
-        if dyn_tbl.empty:
-            st.info(
-                f"No complete seven-day product forecasts were generated for {cutoff:%B %d, %Y}."
-            )
-            return
-
-        active_cats = available_categories(dyn_results) if isinstance(dyn_results, dict) else eligible_cats
-
-        # Category column
-        if "Category" not in dyn_tbl.columns:
-            dyn_cats_map, _, _, _ = _build_sku_category_and_price_maps(
-                dyn_results, tx_data if isinstance(tx_data, pd.DataFrame) else None,
-            )
-            dyn_tbl["Category"] = (
-                dyn_tbl.get("SKU", pd.Series(dtype=str))
-                .astype(str)
-                .map(lambda s: dyn_cats_map.get(s.strip(), "Uncategorized"))
-            )
-        else:
-            dyn_tbl["Category"] = dyn_tbl["Category"].fillna("Uncategorized").astype(str)
-
-        # Demand units
-        demand_col = next(
-            (c for c in ("7-Day Projected Units", "Total Projected Units") if c in dyn_tbl.columns), None,
-        )
-        dyn_tbl["_DemandUnits"] = (
-            pd.to_numeric(dyn_tbl[demand_col], errors="coerce") if demand_col else pd.NA
-        )
-
-        # Prices from qualifying sales \u2264 cutoff (temporal integrity enforced inside helper)
-        if isinstance(tx_data, pd.DataFrame):
-            active_prices = dynamic_sku_prices(dyn_results, tx_data, cutoff)
-        else:
-            active_prices = {}
-        active_rel_map = _build_sku_reliability_map(dyn_results)
-
-        # Build _ExpectedSales and _ReliabilityPct
-        exp_sales, rel_vals = [], []
-        for _, row in dyn_tbl.iterrows():
-            s_val = str(row.get("SKU", "")).strip()
-            units = float(row["_DemandUnits"]) if pd.notna(row.get("_DemandUnits")) else None
-            price = active_prices.get(s_val)
-            exp_sales.append(
-                units * price if units is not None and price is not None and price >= 0 else None
-            )
-            rel_vals.append(active_rel_map.get(s_val))
-        dyn_tbl["_ExpectedSales"]  = exp_sales
-        dyn_tbl["_ReliabilityPct"] = rel_vals
-
-        active_sku_tbl = dyn_tbl
-        is_dynamic     = True
-
-    # ── Resolve display_horizon ──────────────────────────────────────────────
-    if active_horizon:
-        h_start = pd.Timestamp(active_horizon[0]).date()
-        h_end   = pd.Timestamp(active_horizon[1]).date()
-        try:
-            if isinstance(selected_period, (list, tuple)) and len(selected_period) == 2:
-                display_horizon = tuple(pd.Timestamp(d) for d in selected_period)
-                if not (
-                    pd.Timestamp(h_start) <= display_horizon[0]
-                    <= display_horizon[1] <= pd.Timestamp(h_end)
-                ):
-                    display_horizon = (
-                        pd.Timestamp(active_horizon[0]), pd.Timestamp(active_horizon[1])
-                    )
-            else:
-                display_horizon = (pd.Timestamp(active_horizon[0]), pd.Timestamp(active_horizon[1]))
-        except Exception:
-            display_horizon = (pd.Timestamp(active_horizon[0]), pd.Timestamp(active_horizon[1]))
-    else:
-        display_horizon = None
-
-    # ── Category + product filtering ─────────────────────────────────────────
-    scoped_sku_tbl   = display_rows(active_sku_tbl, "Category", active_cats)
-    filtered_sku_tbl = display_rows(scoped_sku_tbl, "Category", active_cats, selected_category, search_query)
+    scoped_sku_tbl = display_rows(raw_sku_tbl, "Category", eligible_cats)
+    filtered_sku_tbl = display_rows(scoped_sku_tbl, "Category", eligible_cats, selected_category, search_query)
     filtered_sku_tbl = exact_product_filter("sf", filtered_sku_tbl)
-
     if filtered_sku_tbl.empty:
-        st.info("No product forecasts match the selected filters.")
+        st.info("No saved product forecasts match the selected filters.")
         return
 
-    if display_horizon is None:
-        st.info("Forecast horizon could not be determined.")
+    display_horizon = tuple(pd.Timestamp(day) for day in selected_period)
+    period_units = forecast_period_units(forecast_results, filtered_sku_tbl, *display_horizon)
+    filtered_sku_tbl["_DemandUnits"] = filtered_sku_tbl["SKU"].map(period_units)
+    filtered_sku_tbl["_ExpectedSales"] = filtered_sku_tbl["_DemandUnits"] * filtered_sku_tbl["SKU"].astype(str).map(sku_to_price)
+    if filtered_sku_tbl["_DemandUnits"].isna().any():
+        st.info("Selected forecast dates have incomplete saved demand values.")
         return
 
-    # Recompute period-specific units when Forecast Dates filters within the 7-day horizon
-    if sku_forecast_table is not None and sku_forecast_horizon is not None:
-        try:
-            period_units = forecast_period_units(active_results, filtered_sku_tbl, *display_horizon)
-            filtered_sku_tbl["_DemandUnits"] = filtered_sku_tbl["SKU"].map(period_units)
-            filtered_sku_tbl["_ExpectedSales"] = (
-                filtered_sku_tbl["_DemandUnits"]
-                * filtered_sku_tbl["SKU"].astype(str).map(active_prices)
-            )
-            if filtered_sku_tbl["_DemandUnits"].isna().any():
-                st.info("Selected forecast dates have incomplete demand values.")
-                return
-        except Exception:
-            pass
-
-    # ── Dynamic run informational banner ─────────────────────────────────────
-    if is_dynamic:
-        forecast_start_disp = pd.Timestamp(active_horizon[0]).date()
-        forecast_end_disp   = pd.Timestamp(active_horizon[1]).date()
-        st.info(
-            f"**Dynamic Historical Forecast** \u00b7 Training data through **{cutoff:%B %d, %Y}** \u00b7 "
-            f"Forecast window: **{forecast_start_disp:%B %d, %Y} \u2013 {forecast_end_disp:%B %d, %Y}**  \n"
-            "Results use the same approved methods (Moving Average, Exponential Smoothing, Linear Regression) "
-            "as the official baseline, with no future data. The official saved forecasts, Inventory Risk, "
-            "Restock Recommendations, and MCA rankings are unchanged."
-        )
-
-    # ── What You'll See / What's Included overview ───────────────────────────
     st.html(f"""
     <section class="tesph-sf-reference-explainer" aria-label="Forecast overview">
       <div class="tesph-sf-reference-what">
-        <h3><span>{icon_svg('eye', size=24, color='#C9820D')}</span>What You'll See</h3>
+        <h3><span>{icon_svg('eye', size=24, color='#C9820D')}</span>What You’ll See</h3>
         <div class="tesph-sf-reference-features">
           <div class="tesph-sf-reference-feature"><span>{icon_svg('trending_up', size=31, color='#D48A0B')}</span><div><strong>Predicted Demand</strong><p>Estimated number of items customers may buy.</p></div></div>
           <div class="tesph-sf-reference-feature"><span>{icon_svg('package', size=31, color='#D48A0B')}</span><div><strong>Expected Sales</strong><p>Projected total sales for each product.</p></div></div>
@@ -2003,12 +1791,11 @@ def _render_forecast_interactions():
         </div>
       </div>
       <div class="tesph-sf-reference-included">
-        <h3><span>{icon_svg('package', size=24, color='#C9820D')}</span>What's Included?</h3>
-        <div class="tesph-sf-reference-included-card"><span class="tesph-sf-reference-box">{icon_svg("package", size=36, color="#C9820D")}</span><div><strong>{len(filtered_sku_tbl):,} Products</strong><p>Products with eligible {'dynamic' if is_dynamic else 'saved'} forecasts; reliability may be unavailable.</p></div><span class="tesph-sf-reference-check">{icon_svg("check", size=16, color="#FFFFFF")}</span></div>
+        <h3><span>{icon_svg('package', size=24, color='#C9820D')}</span>What’s Included?</h3>
+        <div class="tesph-sf-reference-included-card"><span class="tesph-sf-reference-box">{icon_svg("package", size=36, color="#C9820D")}</span><div><strong>{len(filtered_sku_tbl):,} Products</strong><p>Products with eligible saved forecasts; reliability may be unavailable.</p></div><span class="tesph-sf-reference-check">{icon_svg("check", size=16, color="#FFFFFF")}</span></div>
       </div>
     </section>
     """)
-
     filtered_sku_tbl["_DemandUnits"] = pd.to_numeric(
         filtered_sku_tbl["_DemandUnits"], errors="coerce"
     )
@@ -2016,7 +1803,7 @@ def _render_forecast_interactions():
         "_DemandUnits", ascending=False, kind="stable"
     ).reset_index(drop=True)
 
-    forecast_available   = not filtered_sku_tbl.empty
+    forecast_available = not filtered_sku_tbl.empty
     total_forecast_units = float(filtered_sku_tbl["_DemandUnits"].sum()) if forecast_available else 0.0
 
     if forecast_available:
@@ -2031,21 +1818,21 @@ def _render_forecast_interactions():
             else '<span class="tesph-sf-badge-warn">0 projected units in the selected forecast dates</span>'
         )
     else:
-        units_display  = "Unavailable"
+        units_display = "Unavailable"
         units_sub_html = "<span>No matching forecast records</span>"
 
     if forecast_available and filtered_sku_tbl["_ExpectedSales"].notna().all():
         total_sales_php = float(filtered_sku_tbl["_ExpectedSales"].dropna().sum())
-        sales_display   = f"\u20b1{total_sales_php:,.2f}"
-        sales_sub_html  = '<span class="tesph-sf-badge-good">Based on qualifying-sales revenue per unit</span>'
+        sales_display = f"₱{total_sales_php:,.2f}"
+        sales_sub_html = '<span class="tesph-sf-badge-good">Based on qualifying-sales revenue per unit</span>'
     else:
-        sales_display  = "Unavailable"
+        sales_display = "Unavailable"
         sales_sub_html = "<span>Historical unit price unavailable</span>"
 
     if forecast_available and total_forecast_units > 0:
-        top_row          = filtered_sku_tbl.iloc[0]
-        top_prod_full    = str(top_row.get("Product") or "Unnamed product")
-        top_prod_units   = float(top_row["_DemandUnits"])
+        top_row = filtered_sku_tbl.iloc[0]
+        top_prod_full = str(top_row.get("Product") or "Unnamed product")
+        top_prod_units = float(top_row["_DemandUnits"])
         top_prod_units_str = (
             f"{top_prod_units:,.0f} units"
             if top_prod_units >= 10
@@ -2053,7 +1840,7 @@ def _render_forecast_interactions():
         )
         top_prod_html = (
             f'<div class="tesph-sf-kpi-value-product" title="{escape(top_prod_full)}">'
-            f"{escape(top_prod_full)}</div>"
+            f'{escape(top_prod_full)}</div>'
             f'<div class="tesph-sf-kpi-value" style="font-size:1.35rem;">{escape(top_prod_units_str)}</div>'
         )
     elif forecast_available:
@@ -2067,20 +1854,23 @@ def _render_forecast_interactions():
             '<div class="tesph-sf-kpi-sub">Pending forecast evaluation</div>'
         )
 
-    reliability_display  = "Unavailable"
+    val_metrics = _without_seasonal(_frame(forecast_results.get("validation_metrics")))
+    val_detail = _without_seasonal(_frame(forecast_results.get("validation_detail")))
+    has_positive_validation_demand = (
+        not val_detail.empty
+        and "Actual" in val_detail.columns
+        and pd.to_numeric(val_detail["Actual"], errors="coerce").gt(0).any()
+    )
+
+    reliability_display = "Unavailable"
     reliability_sub_html = "<span>No validated reliability score with positive test sales is available for the selected products.</span>"
-    rel_values = pd.to_numeric(
-        filtered_sku_tbl.get("_ReliabilityPct", pd.Series(dtype=float)), errors="coerce"
-    ).dropna()
+    rel_values = pd.to_numeric(filtered_sku_tbl.get("_ReliabilityPct", pd.Series(dtype=float)), errors="coerce").dropna()
     if not rel_values.empty:
-        reliability_display  = f"{rel_values.mean():.0f}%"
-        reliability_sub_html = (
-            f"<span>Selected-model MAPE score; {len(rel_values)}/{len(filtered_sku_tbl)} "
-            "displayed products. Not a probability.</span>"
-        )
+        reliability_display = f"{rel_values.mean():.0f}%"
+        reliability_sub_html = f"<span>Selected-model MAPE score; {len(rel_values)}/{len(filtered_sku_tbl)} displayed products. Not a probability.</span>"
 
     # ==============================================================================
-    # SECTION C \u2014 FOUR FORECAST SUMMARY CARDS
+    # SECTION C — FOUR FORECAST SUMMARY CARDS
     # ==============================================================================
     st.html(
         f"""
@@ -2131,27 +1921,24 @@ def _render_forecast_interactions():
           </div>
         </div>
         """,
+    
     )
 
     # ==============================================================================
-    # SECTION D \u2014 FORECAST CHARTS (LEFT 62% AREA/LINE | RIGHT 38% DONUT)
+    # SECTION D — FORECAST CHARTS (LEFT 62% AREA/LINE | RIGHT 38% DONUT)
     # ==============================================================================
-    horizon_display = f"{display_horizon[0]:%b %d} \u2013 {display_horizon[1]:%b %d, %Y}"
+    horizon_display = (
+        f"{display_horizon[0]:%b %d} – {display_horizon[1]:%b %d, %Y}"
+    )
     chart_left_col, chart_right_col = st.columns([1.62, 1.0], gap="medium")
 
     with chart_left_col:
         with st.container(border=True):
-            daily_series_df = _extract_daily_sku_series(filtered_sku_tbl, display_horizon, active_results)
-            past_sales_df = (
-                _past_sales_comparison(daily_series_df, tx_data, filtered_sku_tbl)
-                if (not is_dynamic and display_horizon == active_horizon
-                    and isinstance(tx_data, pd.DataFrame))
-                else pd.DataFrame()
-            )
+            daily_series_df = _extract_daily_sku_series(filtered_sku_tbl, display_horizon, forecast_results)
+            past_sales_df = _past_sales_comparison(daily_series_df, tx_data, filtered_sku_tbl) if display_horizon == horizon else pd.DataFrame()
             past_sales_legend = (
-                '<span><span class="tesph-sf-legend-dot" style="background:#F4CB72;"></span>'
-                "Past Sales (Previous 7 Days)</span>"
-                if not past_sales_df.empty else ""
+                '<span><span class="tesph-sf-legend-dot" style="background:#F4CB72;"></span>Past Sales (Previous 7 Days)</span>'
+                if not past_sales_df.empty else ''
             )
             st.html(
                 f"""
@@ -2171,14 +1958,17 @@ def _render_forecast_interactions():
                 </div>
                 """,
             )
+
             chart_rendered = _render_daily_demand_chart(
                 daily_series_df,
-                active_results,
+                forecast_results,
                 selected_category,
                 past_sales_df,
             )
             if not chart_rendered:
-                info_message("Daily forecast chart data is unavailable for the selected filters.")
+                info_message(
+                    "Daily forecast chart data is unavailable for the selected filters."
+                )
 
     with chart_right_col:
         with st.container(border=True):
@@ -2196,6 +1986,7 @@ def _render_forecast_interactions():
                 </div>
                 """,
             )
+
             if not filtered_sku_tbl.empty and total_forecast_units > 0:
                 cat_grp = (
                     filtered_sku_tbl.groupby("Category", as_index=False)["_DemandUnits"]
@@ -2209,16 +2000,18 @@ def _render_forecast_interactions():
                 st.info("No positive demand distribution available for the selected filters.")
 
     # ==============================================================================
-    # SECTION E \u2014 PRODUCT FORECAST TABLE & EXPORT REPORT
+    # SECTION E — PRODUCT FORECAST TABLE & EXPORT REPORT
     # ==============================================================================
     with st.container(border=True):
         st.markdown('<div class="tesph-sf-table-marker"></div>', unsafe_allow_html=True)
 
         tbl_hdr_col, tbl_btn_col = st.columns([4.2, 1.0], gap="small", vertical_alignment="center")
         with tbl_hdr_col:
+            # A single HTML block keeps the title, subtitle and icon together.
+            # Text-based icon is intentional: no SVG sanitizer or cross-block selector can hide it.
             st.html("""
             <div class="tesph-sf-product-heading">
-              <span class="tesph-sf-product-heading-icon" aria-hidden="true">\u2637</span>
+              <span class="tesph-sf-product-heading-icon" aria-hidden="true">☷</span>
               <div class="tesph-sf-product-heading-copy">
                 <h3>Product Forecast</h3>
                 <p>Projected demand and sales for the selected saved forecast dates.</p>
@@ -2230,44 +2023,51 @@ def _render_forecast_interactions():
         if not filtered_sku_tbl.empty:
             export_rows = []
             for idx, row in filtered_sku_tbl.iterrows():
-                rel_num   = row["_ReliabilityPct"]
+                rel_num = row["_ReliabilityPct"]
                 sales_num = row["_ExpectedSales"]
-                export_rows.append({
-                    "Rank": idx + 1,
-                    "SKU": row.get("SKU", ""),
-                    "Product": row.get("Product", "Unnamed product"),
-                    "Variation": row.get("Variation", ""),
-                    "Category": row.get("Category", "Uncategorized"),
-                    "Cutoff Date": str(cutoff),
-                    "Forecast Type": "Dynamic Historical" if is_dynamic else "Official Baseline",
-                    "Forecast Start": display_horizon[0].date().isoformat(),
-                    "Forecast End": display_horizon[1].date().isoformat(),
-                    "Expected Demand (Units)": round(float(row["_DemandUnits"]), 2),
-                    "Expected Sales (PHP)": round(float(sales_num), 2) if pd.notna(sales_num) else None,
-                    "Reliability (%)": round(float(rel_num), 1) if pd.notna(rel_num) else None,
-                })
+                export_rows.append(
+                    {
+                        "Rank": idx + 1,
+                        "SKU": row.get("SKU", ""),
+                        "Product": row.get("Product", "Unnamed product"),
+                        "Variation": row.get("Variation", ""),
+                        "Category": row.get("Category", "Uncategorized"),
+                        "Forecast Start": display_horizon[0].date().isoformat(),
+                        "Forecast End": display_horizon[1].date().isoformat(),
+                        "Expected Demand (Units)": round(float(row["_DemandUnits"]), 2),
+                        "Expected Sales (PHP)": round(float(sales_num), 2) if pd.notna(sales_num) else None,
+                        "Reliability (%)": round(float(rel_num), 1) if pd.notna(rel_num) else None,
+                    }
+                )
             export_df = pd.DataFrame(export_rows)
 
         with tbl_btn_col:
             if not export_df.empty:
                 csv_bytes = public_export(export_df).to_csv(index=False).encode("utf-8-sig")
-                slug = "dynamic" if is_dynamic else "baseline"
                 st.download_button(
-                    label="\u2b07 Export Report",
+                    label="⬇ Export Report",
                     data=csv_bytes,
-                    file_name=f"tesph_sales_forecast_{slug}_{cutoff}_{datetime.now().strftime('%Y%m%d')}.csv",
+                    file_name=f"tesph_sales_forecast_{datetime.now().strftime('%Y%m%d')}.csv",
                     mime="text/csv",
                     key="sf_export_btn",
                     width="stretch",
-                    on_click="ignore",
-                )
+                 on_click="ignore")
             else:
-                st.button("\u2b07 Export Report", disabled=True, key="sf_export_btn", width="stretch")
+                st.button(
+                    "⬇ Export Report",
+                    disabled=True,
+                    key="sf_export_btn",
+                    width="stretch",
+                )
 
         if sku_forecast_table is None or sku_forecast_horizon is None:
-            info_message("The product forecast table helper is unavailable in this project version.")
+            info_message(
+                "The product forecast table helper is unavailable in this project version."
+            )
         elif filtered_sku_tbl.empty:
-            info_message("No product forecasts match your current category or search filters.")
+            info_message(
+                "No product forecasts match your current category or search filters."
+            )
         else:
             html_parts = [
                 '<div class="tesph-sf-table-wrap">',
@@ -2282,61 +2082,62 @@ def _render_forecast_interactions():
                 "</tr></thead>",
                 "<tbody>",
             ]
+
             pkg_svg = '<span class="tesph-sf-product-package-symbol" aria-hidden="true"></span>'
+
             for idx, row in filtered_sku_tbl.iterrows():
-                rank_num  = idx + 1
+                rank_num = idx + 1
                 prod_name = escape(display_product(row))
-                sku_code  = escape(item_code_label(row.get("SKU")))
-                cat_name  = escape(str(row.get("Category", "Uncategorized")))
+                sku_code = escape(item_code_label(row.get("SKU")))
+                cat_name = escape(str(row.get("Category", "Uncategorized")))
                 units_val = float(row["_DemandUnits"])
                 units_fmt = f"{units_val:,.0f}" if units_val >= 10 else f"{units_val:,.2f}"
+
                 sales_val = row["_ExpectedSales"]
-                sales_fmt = f"\u20b1{float(sales_val):,.2f}" if pd.notna(sales_val) else "Unavailable"
+                if pd.notna(sales_val):
+                    sales_fmt = f"₱{float(sales_val):,.2f}"
+                else:
+                    sales_fmt = "Unavailable"
+
                 rel_val = row["_ReliabilityPct"]
                 if pd.notna(rel_val):
                     r_float = float(rel_val)
                     if r_float >= 80.0:
-                        rel_badge = f'<span class="tesph-sf-rel-pill tesph-sf-rel-high">\u2713 {r_float:.0f}%</span>'
+                        rel_badge = f'<span class="tesph-sf-rel-pill tesph-sf-rel-high">✓ {r_float:.0f}%</span>'
                     elif r_float >= 60.0:
-                        rel_badge = f'<span class="tesph-sf-rel-pill tesph-sf-rel-med">\u2022 {r_float:.0f}%</span>'
+                        rel_badge = f'<span class="tesph-sf-rel-pill tesph-sf-rel-med">• {r_float:.0f}%</span>'
                     else:
                         rel_badge = f'<span class="tesph-sf-rel-pill tesph-sf-rel-low">! {r_float:.0f}%</span>'
                 else:
                     rel_badge = '<span class="tesph-sf-rel-pill tesph-sf-rel-na">N/A</span>'
-                sku_sub_html = (
-                    f'<div class="tesph-sf-prod-sku">{sku_code}</div>'
-                    if sku_code and sku_code != prod_name else ""
-                )
+
+                sku_sub_html = f'<div class="tesph-sf-prod-sku">{sku_code}</div>' if sku_code and sku_code != prod_name else ""
+
                 html_parts.append(
                     f"<tr>"
                     f'  <td class="center tesph-sf-rank">{rank_num}</td>'
-                    f"  <td>"
+                    f'  <td>'
                     f'    <div class="tesph-sf-prod-cell">'
                     f'      <div class="tesph-sf-prod-thumb" aria-hidden="true">{pkg_svg}</div>'
-                    f"      <div>"
+                    f'      <div>'
                     f'        <div class="tesph-sf-prod-name">{prod_name}</div>'
-                    f"        {sku_sub_html}"
-                    f"      </div>"
-                    f"    </div>"
-                    f"  </td>"
+                    f'        {sku_sub_html}'
+                    f'      </div>'
+                    f'    </div>'
+                    f'  </td>'
                     f'  <td class="tesph-sf-cat-text">{cat_name}</td>'
                     f'  <td class="num tesph-sf-num-strong">{units_fmt}</td>'
                     f'  <td class="num tesph-sf-num-strong">{sales_fmt}</td>'
                     f'  <td class="center">{rel_badge}</td>'
                     f"</tr>"
                 )
+
             html_parts.append("</tbody></table></div>")
-            st.html(
-                "<style>.tesph-sf-table-wrap{max-height:540px;overflow:auto!important}"
-                ".tesph-sf-table thead th{position:sticky;top:0;z-index:2;background:#faf2e4}</style>"
-                + "".join(html_parts)
-            )
+            st.html("<style>.tesph-sf-table-wrap{max-height:540px;overflow:auto!important}.tesph-sf-table thead th{position:sticky;top:0;z-index:2;background:#faf2e4}</style>"+"".join(html_parts))
+
 
     if filtered_sku_tbl["_DemandUnits"].eq(0).all():
-        st.caption(
-            "No sales are predicted for the selected period (no-demand result for this forecast window). "
-            "This does not mean these products will never sell again."
-        )
+        st.caption("No sales are predicted for the selected period (no-demand result for this forecast window). This does not mean these products will never sell again.")
 
 
 _render_forecast_interactions()

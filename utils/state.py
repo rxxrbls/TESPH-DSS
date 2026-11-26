@@ -594,12 +594,6 @@ def set_etl_results(
     st.session_state["processed_dataset"] = prepared_transactions
     st.session_state["active_dataset_id"] = dataset_id
     st.session_state["reconciliation_summary"] = reconciliation_summary
-    # Invalidate dynamic historical forecast cache when a new dataset is loaded.
-    try:
-        from utils.dynamic_forecast import invalidate_dynamic_cache
-        invalidate_dynamic_cache()
-    except Exception:
-        pass
     st.session_state["etl_validation_report"] = validation_report
     st.session_state["etl_error_message"] = error_message
 

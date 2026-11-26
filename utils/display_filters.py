@@ -1,8 +1,7 @@
 """Shared display filters and product-scope help for analytical pages."""
 
-from datetime import date, timedelta
+from datetime import date
 from html import escape
-from typing import Optional
 
 import pandas as pd
 import streamlit as st
@@ -198,16 +197,8 @@ def filter_panel(page, fields, *, scope=(), render_header=None):
                     value = st.date_input(label, min_value=options[0],
                                           max_value=options[1], key=key)
                 elif kind == "date":
-                    # options may carry (min_date, max_date) bounds; fall back to open range.
-                    if isinstance(options, (tuple, list)) and len(options) == 2:
-                        try:
-                            _dmin, _dmax = options
-                        except (TypeError, ValueError):
-                            _dmin, _dmax = date(1900, 1, 1), date(2100, 12, 31)
-                    else:
-                        _dmin, _dmax = date(1900, 1, 1), date(2100, 12, 31)
-                    value = st.date_input(label, value=None, min_value=_dmin,
-                                          max_value=_dmax, key=key)
+                    value = st.date_input(label, value=None, min_value=date(1900, 1, 1),
+                                          max_value=date(2100, 12, 31), key=key)
                 elif kind == "search":
                     value = st.text_input(label, key=key, placeholder="Search product or item code")
                 elif kind == "multi":
@@ -294,39 +285,4 @@ def supports_date(selection, available, label):
     else:
         st.info(f"Saved results are available only for the {label.lower()} of {available:%B %d, %Y}.")
     return False
-
-
-def forecast_cutoff_selector(
-    page: str,
-    baseline_cutoff: "date | None",
-    transactions: "pd.DataFrame | None" = None,
-) -> "tuple[date | None, bool]":
-    """Render the Historical Cutoff Date filter for the Sales Forecast page.
-
-    Returns (selected_cutoff, is_baseline) where:
-      • selected_cutoff – the date the user chose, or None if none chosen yet
-      • is_baseline     – True when the selection exactly equals the official
-                          April 24 2026 baseline (use saved results directly)
-
-    The widget is bounded to the confirmed historical coverage window so users
-    cannot choose arbitrary future or pre-data dates.  When no transactions are
-    available the bounds fall back to the full historical range constants.
-    """
-    from utils.dynamic_forecast import eligible_cutoff_range, HISTORICAL_COVERAGE_END
-
-    if isinstance(transactions, pd.DataFrame) and not transactions.empty:
-        min_cut, max_cut = eligible_cutoff_range(transactions)
-    else:
-        from utils.dynamic_forecast import HISTORICAL_COVERAGE_START
-        min_cut, max_cut = HISTORICAL_COVERAGE_START, HISTORICAL_COVERAGE_END
-
-    # Use the same filter_panel machinery so Apply/Reset and session state work correctly.
-    effective_default = baseline_cutoff if baseline_cutoff is not None else max_cut
-    (selected,) = filter_panel(
-        page + "_cutoff",
-        [("Historical cutoff date", "date", effective_default, (min_cut, max_cut))],
-    )
-    is_baseline = (selected is not None and baseline_cutoff is not None
-                   and selected == baseline_cutoff)
-    return selected, is_baseline
 
