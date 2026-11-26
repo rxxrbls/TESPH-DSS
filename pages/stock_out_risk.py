@@ -1657,7 +1657,8 @@ def _render_product_table(compact_df: pd.DataFrame) -> None:
 
 
 guard_protected_page()
-ensure_derived_outputs_for_active_dataset(include_analytics=False, include_prescriptive=True)
+with st.spinner("Preparing inventory risk assessment..."):
+    ensure_derived_outputs_for_active_dataset(include_analytics=False, include_prescriptive=True)
 render_page_shell("Inventory Risk", "Business Insights · Predictive")
 _inject_reference_design()
 
@@ -1682,108 +1683,149 @@ if risk_output is None or risk_output.empty:
 
 analytics_results = get_analytics_results()
 mca_results = _frame(get_mca_results())
-base = _ir_attach_category(_risk_base(risk_output, analytics_results, mca_results), mca_results)
 from utils.state import get_prepared_transactions
-base = attach_verified_variation(base, get_prepared_transactions(), forecast_results.get("sku_mapping"))
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _cached_risk_base(
+    cache_key: tuple,
+    _risk_output: pd.DataFrame,
+    _analytics_results: dict | None,
+    _mca_results: pd.DataFrame,
+    _transactions: pd.DataFrame | None,
+    _sku_mapping: pd.DataFrame | None,
+) -> pd.DataFrame:
+    enriched = _ir_attach_category(_risk_base(_risk_output, _analytics_results, _mca_results), _mca_results)
+    return attach_verified_variation(enriched, _transactions, _sku_mapping)
+
+
+_ir_ds_id = st.session_state.get("active_dataset_id")
+_ir_snap_id = st.session_state.get("inventory_snapshot_id")
+_ir_tx = get_prepared_transactions()
+if _ir_ds_id:
+    _ir_key = (
+        str(_ir_ds_id),
+        str(_ir_snap_id or ""),
+        len(risk_output),
+        len(mca_results),
+        len(_ir_tx) if isinstance(_ir_tx, pd.DataFrame) else 0,
+    )
+    base = _cached_risk_base(_ir_key, risk_output, analytics_results, mca_results, _ir_tx, forecast_results.get("sku_mapping")).copy()
+else:
+    base = _ir_attach_category(_risk_base(risk_output, analytics_results, mca_results), mca_results)
+    base = attach_verified_variation(base, _ir_tx, forecast_results.get("sku_mapping"))
+
 category_field = next((c for c in ("Category", "Product Category", "category") if c in base.columns), None)
 
-from utils.inventory_audit_view import input_dates, show_input_context
+from utils.inventory_audit_view import input_dates, show_input_context, validated_snapshot_options
 risk_input_dates = input_dates(forecast_results)
 from utils.assessment_dates import context_for_rows
 risk_context = context_for_rows(risk_input_dates, risk_output)
-before_restock(decision_guidance(risk_context))
 assessment_date = saved_date(risk_input_dates["Stock Snapshot Date"])
-all_risks = "All Risk Levels"
 scoped_base = display_rows(base, category_field, categories)
-risk_options = tuple(sorted(scoped_base["Stock-Out Risk"].dropna().astype(str).unique()))
-selected_date, active_category, active_search, active_risk = filter_panel("ir", [
-    ("Stock snapshot date", "date", assessment_date, ()),
-    ("Category", "select", ALL_CATEGORIES, (ALL_CATEGORIES, *categories)),
-    ("Product / Item Code search", "search", "", ()),
-    ("Risk level", "select", all_risks, (all_risks, *risk_options)),
-])
-if not categories or not category_field:
-    st.info("The approved category scope is unavailable for these inventory results.")
-    st.stop()
-if not supports_date(selected_date, assessment_date, "stock snapshot date"):
-    st.stop()
-base = display_rows(base, category_field, categories)
-distinct_base = base.drop_duplicates(subset=["SKU"])
-filtered = display_rows(base, category_field, categories, active_category, active_search)
-if active_risk != all_risks:
-    filtered = filtered.loc[filtered["Stock-Out Risk"].eq(active_risk)]
-filtered = exact_product_filter("ir", filtered)
-filtered_unique = filtered.drop_duplicates(subset=["SKU"])
+distinct_base = scoped_base.drop_duplicates(subset=["SKU"]) if "SKU" in scoped_base.columns else scoped_base
+all_risks = "All Risk Levels"
+risk_options = tuple(sorted(scoped_base["Stock-Out Risk"].dropna().astype(str).unique())) if not scoped_base.empty else ()
 
-if filtered_unique.empty:
-    st.info('No assessed products match these filters. This is an unavailable result, not a zero-risk assessment.')
 
-# Summary cards describe the current filter selection; original classifications stay intact.
-risk_counts = filtered_unique["Stock-Out Risk"].value_counts(dropna=False)
-high_count = int(risk_counts.get("Critical", 0) + risk_counts.get("High", 0))
-watch_count = int(risk_counts.get("Medium", 0))
-well_count = int(risk_counts.get("Low", 0))
-no_demand_count = int(risk_counts.get("No Forecast Demand", 0))
-missing_count = int(risk_counts.get("Insufficient Stock Data", 0))
+@st.fragment
+def _render_risk_interactions() -> None:
+    from utils.auth import is_authenticated
+    if not is_authenticated():
+        st.rerun(scope="app")
+    before_restock(decision_guidance(risk_context))
+    snap_options, default_snap_label = validated_snapshot_options(assessment_date)
+    st.caption("Available stock snapshot dates reflect validated uploaded stock records.")
+    selected_date_label, active_category, active_search, active_risk = filter_panel("ir", [
+        ("Stock snapshot date", "select", default_snap_label, tuple(snap_options.keys()) or ("Unavailable",)),
+        ("Category", "select", ALL_CATEGORIES, (ALL_CATEGORIES, *categories)),
+        ("Product / Item Code search", "search", "", ()),
+        ("Risk level", "select", all_risks, (all_risks, *risk_options)),
+    ])
+    selected_date = snap_options.get(selected_date_label, (None, None))[0]
+    if not categories or not category_field:
+        st.info("The approved category scope is unavailable for these inventory results.")
+        return
+    if not supports_date(selected_date, assessment_date, "stock snapshot date"):
+        return
+    filtered = display_rows(scoped_base, category_field, categories, active_category, active_search)
+    if active_risk != all_risks:
+        filtered = filtered.loc[filtered["Stock-Out Risk"].eq(active_risk)]
+    filtered = exact_product_filter("ir", filtered)
+    filtered_unique = filtered.drop_duplicates(subset=["SKU"])
 
-kpis = st.columns(4, gap="medium")
-with kpis[0]:
-    _ir_kpi("At High Risk", high_count, "May run out of stock soon", "ir-red", _ir_icon("alert", 29))
-with kpis[1]:
-    _ir_kpi("Keep an Eye On", watch_count, "May need closer monitoring", "ir-amber", _ir_icon("minus", 29))
-with kpis[2]:
-    _ir_kpi("Well Stocked", well_count, "Enough stock for estimated demand", "ir-green", _ir_icon("check", 29))
-with kpis[3]:
-    _ir_kpi("No Forecast Demand", no_demand_count, "No predicted sales; check stock separately", "ir-gray", _ir_icon("box", 29))
+    if filtered_unique.empty:
+        st.info('No assessed products match these filters. This is an unavailable result, not a zero-risk assessment.')
 
-if missing_count:
-    st.info(f"{missing_count:,} product(s) have insufficient stock information to assess their risk.")
+    # Summary cards describe the current filter selection; original classifications stay intact.
+    risk_counts = filtered_unique["Stock-Out Risk"].value_counts(dropna=False)
+    high_count = int(risk_counts.get("Critical", 0) + risk_counts.get("High", 0))
+    watch_count = int(risk_counts.get("Medium", 0))
+    well_count = int(risk_counts.get("Low", 0))
+    no_demand_count = int(risk_counts.get("No Forecast Demand", 0))
+    missing_count = int(risk_counts.get("Insufficient Stock Data", 0))
 
-with st.container(key="ir_panels"):
-    left, right = st.columns((1.65, 1), gap="medium", vertical_alignment="top")
-    with left:
-        with st.container(key="ir_product_panel"):
-            st.markdown(
-                '<div class="ir-product-heading">'
-                '<div class="ir-section-head">'
-                '<span class="ir-section-icon">' + _ir_icon("box", 30) + '</span>'
-                '<div><h3>Product Risk Overview</h3>'
-                '<p>Check stock, expected sales, and risk for each product.</p></div>'
-                '</div>'
-                f'<span class="ir-product-count">Showing {len(filtered_unique):,} of {len(distinct_base):,} products. Scroll to see more.</span>'
-                '</div>', unsafe_allow_html=True,
-            )
-            friendly = {
-                "Critical": "At High Risk · Critical", "High": "At High Risk",
-                "Medium": "Keep an Eye On", "Low": "Well Stocked",
-                "No Forecast Demand": "No Forecast Demand",
-                "Insufficient Stock Data": "Stock Data Unavailable",
-            }
-            table = _display_table(filtered_unique)
-            compact = table[["SKU", "Product", "Current Stock", "Forecast Demand", "Stock-Out Risk"]].copy()
-            compact["Stock-Out Risk"] = compact["Stock-Out Risk"].map(
-                lambda value: friendly.get(str(value), str(value))
-            )
-            # Styled HTML table using real risk results; export retains all columns.
-            _render_product_table(compact)
+    kpis = st.columns(4, gap="medium")
+    with kpis[0]:
+        _ir_kpi("At High Risk", high_count, "May run out of stock soon", "ir-red", _ir_icon("alert", 29))
+    with kpis[1]:
+        _ir_kpi("Keep an Eye On", watch_count, "May need closer monitoring", "ir-amber", _ir_icon("minus", 29))
+    with kpis[2]:
+        _ir_kpi("Well Stocked", well_count, "Enough stock for estimated demand", "ir-green", _ir_icon("check", 29))
+    with kpis[3]:
+        _ir_kpi("No Forecast Demand", no_demand_count, "No predicted sales; check stock separately", "ir-gray", _ir_icon("box", 29))
 
-            # All original fields remain available without a redundant expandable section.
-            st.download_button(
-                "Download full product details",
-                icon=":material/download:",
-                data=public_export(_display_table(filtered_unique).assign(**risk_context)).to_csv(index=False).encode("utf-8-sig"),
-                file_name="inventory_risk_details.csv", mime="text/csv",
-                key="ir_download_details", width="stretch",
-             on_click="ignore")
-    with right:
-        with st.container(key="ir_legend_panel"):
-            _ir_section(_ir_icon("book", 30), "How to Read the Risk Level", "A quick guide to each status.")
-            _ir_legend(_ir_icon("alert", 21) + " At High Risk", "Stock could run out soon. Check whether restocking is needed.", "ir-tag-red")
-            _ir_legend(_ir_icon("minus", 21) + " Keep an Eye On", "Stock may be running low. Monitor it closely.", "ir-tag-amber")
-            _ir_legend(_ir_icon("check", 21) + " Well Stocked", "Current stock is enough for expected sales.", "ir-tag-green")
-            _ir_legend(_ir_icon("box", 21) + " No Forecast Demand", "The model predicts zero units for the dated period. This does not prove that future sales will be zero.", "ir-tag-gray")
-            if missing_count:
-                _ir_legend("? Stock Data Unavailable", "There is not enough stock information to assess this product.", "ir-tag-gray")
+    if missing_count:
+        st.info(f"{missing_count:,} product(s) have insufficient stock information to assess their risk.")
+
+    with st.container(key="ir_panels"):
+        left, right = st.columns((1.65, 1), gap="medium", vertical_alignment="top")
+        with left:
+            with st.container(key="ir_product_panel"):
+                st.markdown(
+                    '<div class="ir-product-heading">'
+                    '<div class="ir-section-head">'
+                    '<span class="ir-section-icon">' + _ir_icon("box", 30) + '</span>'
+                    '<div><h3>Product Risk Overview</h3>'
+                    '<p>Check stock, expected sales, and risk for each product.</p></div>'
+                    '</div>'
+                    f'<span class="ir-product-count">Showing {len(filtered_unique):,} of {len(distinct_base):,} products. Scroll to see more.</span>'
+                    '</div>', unsafe_allow_html=True,
+                )
+                friendly = {
+                    "Critical": "At High Risk · Critical", "High": "At High Risk",
+                    "Medium": "Keep an Eye On", "Low": "Well Stocked",
+                    "No Forecast Demand": "No Forecast Demand",
+                    "Insufficient Stock Data": "Stock Data Unavailable",
+                }
+                table = _display_table(filtered_unique)
+                compact = table[["SKU", "Product", "Current Stock", "Forecast Demand", "Stock-Out Risk"]].copy()
+                compact["Stock-Out Risk"] = compact["Stock-Out Risk"].map(
+                    lambda value: friendly.get(str(value), str(value))
+                )
+                # Styled HTML table using real risk results; export retains all columns.
+                _render_product_table(compact)
+
+                # All original fields remain available without a redundant expandable section.
+                st.download_button(
+                    "Download full product details",
+                    icon=":material/download:",
+                    data=public_export(table.assign(**risk_context)).to_csv(index=False).encode("utf-8-sig"),
+                    file_name="inventory_risk_details.csv", mime="text/csv",
+                    key="ir_download_details", width="stretch",
+                 on_click="ignore")
+        with right:
+            with st.container(key="ir_legend_panel"):
+                _ir_section(_ir_icon("book", 30), "How to Read the Risk Level", "A quick guide to each status.")
+                _ir_legend(_ir_icon("alert", 21) + " At High Risk", "Stock could run out soon. Check whether restocking is needed.", "ir-tag-red")
+                _ir_legend(_ir_icon("minus", 21) + " Keep an Eye On", "Stock may be running low. Monitor it closely.", "ir-tag-amber")
+                _ir_legend(_ir_icon("check", 21) + " Well Stocked", "Current stock is enough for expected sales.", "ir-tag-green")
+                _ir_legend(_ir_icon("box", 21) + " No Forecast Demand", "The model predicts zero units for the dated period. This does not prove that future sales will be zero.", "ir-tag-gray")
+                if missing_count:
+                    _ir_legend("? Stock Data Unavailable", "There is not enough stock information to assess this product.", "ir-tag-gray")
+
+
+_render_risk_interactions()
 
 with st.container(key="ir_action_button"):
     action_text, action_button = st.columns((1.65, 1), gap="large", vertical_alignment="center")

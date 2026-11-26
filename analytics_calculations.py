@@ -7,8 +7,10 @@ or export layer can consume later.
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from collections.abc import Iterable
 from hashlib import sha256
+from threading import Lock
 
 import numpy as np
 import pandas as pd
@@ -249,7 +251,9 @@ def assemble_star_schema_transactions(
     )
 
 
-_PREPARED_TX_CACHE = None
+_PREPARED_TX_CACHE: OrderedDict[tuple, pd.DataFrame] = OrderedDict()
+_PREPARED_TX_CACHE_LOCK = Lock()
+_PREPARED_TX_CACHE_MAX = 4
 
 
 def _tx_cache_key(transactions: pd.DataFrame):
@@ -271,15 +275,14 @@ def prepare_transactions(transactions: pd.DataFrame) -> pd.DataFrame:
     Missing source SKU values remain missing. They are never replaced with a
     product key or another fabricated identifier.
     """
-    global _PREPARED_TX_CACHE
-
     _require_columns(transactions, REQUIRED_SOURCE_COLUMNS)
     cache_key = _tx_cache_key(transactions)
-    # Capture the same cache entry for the key check and the copy: another
-    # session can replace the global entry while this request is running.
-    cached = _PREPARED_TX_CACHE
-    if cache_key is not None and cached is not None and cached[0] == cache_key:
-        return cached[1].copy()
+    if cache_key is not None:
+        with _PREPARED_TX_CACHE_LOCK:
+            cached = _PREPARED_TX_CACHE.get(cache_key)
+            if cached is not None:
+                _PREPARED_TX_CACHE.move_to_end(cache_key)
+                return cached.copy()
 
     prepared = pd.DataFrame(index=transactions.index)
     prepared["Order ID"] = _clean_text(transactions["Order ID"])
@@ -347,7 +350,11 @@ def prepare_transactions(transactions: pd.DataFrame) -> pd.DataFrame:
     prepared["Net Revenue After Returns"] = prepared["Gross Revenue"] * quantity_ratio
     result = prepared.reset_index(drop=True)
     if cache_key is not None:
-        _PREPARED_TX_CACHE = (cache_key, result.copy())
+        with _PREPARED_TX_CACHE_LOCK:
+            _PREPARED_TX_CACHE[cache_key] = result.copy()
+            _PREPARED_TX_CACHE.move_to_end(cache_key)
+            while len(_PREPARED_TX_CACHE) > _PREPARED_TX_CACHE_MAX:
+                _PREPARED_TX_CACHE.popitem(last=False)
     return result
 
 

@@ -1,9 +1,77 @@
 """Expose input dates, identity, and unassessed stock without inventing risk."""
+from contextlib import closing
+from datetime import date
+from pathlib import Path
 import pandas as pd
 import streamlit as st
 from utils import state
+from utils.account_store import OPERATIONAL_DB_PATH
 from utils.release_presentation import item_code_label, public_export
 from utils.product_history_forecast import search_catalog
+
+
+def validated_snapshot_options(
+    active_date: date | None,
+    *,
+    db_path: Path | str = OPERATIONAL_DB_PATH,
+) -> tuple[dict[str, tuple[date, str | None]], str]:
+    """Return compatible validated snapshot date options ``{label: (date, snapshot_id)}``.
+
+    Queries persisted validated snapshots that also have ready analytical bundles for
+    the active dataset and dependency version, ensuring ``active_date`` is represented
+    even for in-memory/synthetic runs. Never fabricates or hardcodes dates.
+    """
+    owner = st.session_state.get("authenticated_username")
+    dataset_id = st.session_state.get("active_dataset_id")
+    active_snapshot_id = st.session_state.get("inventory_snapshot_id")
+
+    by_date: dict[date, str | None] = {}
+    db = Path(db_path)
+    if owner and dataset_id and db.is_file():
+        try:
+            from utils.inventory_store import _connect
+            from utils.recommendation_store import dependency_version
+
+            dep_ver = dependency_version()
+            with closing(_connect(db)) as conn:
+                rows = conn.execute(
+                    "SELECT s.snapshot_id, s.stock_as_of, s.is_active "
+                    "FROM inventory_snapshots s "
+                    "INNER JOIN recommendation_bundles b "
+                    "  ON b.owner_username = s.owner_username "
+                    " AND b.dataset_id = s.dataset_id "
+                    " AND b.snapshot_id = s.snapshot_id "
+                    "WHERE s.owner_username = ? AND s.dataset_id = ? "
+                    "  AND s.is_active = 1 AND s.validation_status = 'validated' "
+                    "  AND b.dependency_version = ? AND b.status = 'complete' "
+                    "ORDER BY s.stock_as_of DESC, s.is_active DESC, s.validated_at DESC",
+                    (str(owner), str(dataset_id), str(dep_ver)),
+                ).fetchall()
+            for row in rows:
+                try:
+                    snap_date = date.fromisoformat(str(row["stock_as_of"]))
+                except ValueError:
+                    continue
+                if snap_date not in by_date or row["snapshot_id"] == active_snapshot_id:
+                    by_date[snap_date] = str(row["snapshot_id"])
+        except Exception:
+            pass
+
+    if isinstance(active_date, date):
+        by_date.setdefault(active_date, active_snapshot_id)
+
+    if not by_date:
+        return {}, "Unavailable"
+
+    labels: dict[str, tuple[date, str | None]] = {}
+    for d_val in sorted(by_date.keys()):
+        labels[f"{d_val:%B %d, %Y}"] = (d_val, by_date[d_val])
+    default_label = (
+        f"{active_date:%B %d, %Y}"
+        if isinstance(active_date, date) and f"{active_date:%B %d, %Y}" in labels
+        else next(reversed(labels))
+    )
+    return labels, default_label
 
 def inventory_options(forecasts, fallback):
     tx = state.get_prepared_transactions()

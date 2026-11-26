@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from html import escape
 import os
 from pathlib import Path
@@ -8,7 +8,7 @@ import re
 
 import pandas as pd
 import streamlit as st
-from utils.release_presentation import item_code_label, public_export, attach_verified_variation, display_product
+from utils.release_presentation import item_code_label, public_export, attach_verified_variation, display_product, record_code_verified
 from utils.restock_guidance import before_restock
 
 from category_scope import scope_notice
@@ -457,6 +457,7 @@ def _past_sales_comparison(
     daily_df: pd.DataFrame,
     tx_data: pd.DataFrame | None,
     filtered_sku_tbl: pd.DataFrame,
+    sku_mapping: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Actual sales for the preceding seven days, aligned by day position only.
 
@@ -474,13 +475,30 @@ def _past_sales_comparison(
         "Quantity", "Quantity Sold", "Units Sold", "Sales Quantity",
         "Product Quantity", "Qty", "quantity", "qty", "Units",
     ) if c in tx_data.columns), None)
-    sku_col = next((c for c in ("SKU", "Parent SKU", "sku") if c in tx_data.columns), None)
-    if not date_col or not qty_col or not sku_col or "SKU" not in filtered_sku_tbl.columns:
+    if not date_col or not qty_col or "SKU" not in filtered_sku_tbl.columns:
         return pd.DataFrame()
     valid_skus = set(filtered_sku_tbl["SKU"].dropna().astype(str).str.strip())
-    subset = tx_data.loc[tx_data[sku_col].astype(str).str.strip().isin(valid_skus), [date_col, qty_col]].copy()
+    if (
+        isinstance(sku_mapping, pd.DataFrame)
+        and {"SKU", "product_key"}.issubset(sku_mapping.columns)
+        and "product_key" in tx_data.columns
+    ):
+        valid_keys = set(
+            sku_mapping.loc[sku_mapping["SKU"].astype(str).str.strip().isin(valid_skus), "product_key"]
+            .dropna()
+            .astype(str)
+        )
+        subset = tx_data.loc[tx_data["product_key"].astype(str).isin(valid_keys), [date_col, qty_col] + (["Order Status"] if "Order Status" in tx_data.columns else [])].copy()
+    else:
+        sku_col = next((c for c in ("SKU", "Parent SKU", "sku") if c in tx_data.columns), None)
+        if not sku_col:
+            return pd.DataFrame()
+        subset = tx_data.loc[tx_data[sku_col].astype(str).str.strip().isin(valid_skus), [date_col, qty_col] + (["Order Status"] if "Order Status" in tx_data.columns else [])].copy()
     subset["_date"] = pd.to_datetime(subset[date_col], errors="coerce").dt.normalize()
     subset["_units"] = pd.to_numeric(subset[qty_col], errors="coerce")
+    if "Order Status" in subset.columns:
+        from sales_processing import completed_sales_quantity
+        subset["_units"] = completed_sales_quantity(subset["Order Status"], subset["_units"], subset["_date"])
     subset = subset.dropna(subset=["_date", "_units"])
     if subset.empty:
         return pd.DataFrame()
@@ -1659,123 +1677,326 @@ if not isinstance(forecast_results, dict) or not forecast_results:
 # ==============================================================================
 # PREPARE BASELINE SKU FORECAST TABLE & METADATA FROM BACKEND
 # ==============================================================================
-raw_sku_tbl = pd.DataFrame()
-horizon: tuple[datetime, datetime] | None = None
+def _compute_forecast_display_data(
+    results: dict[str, object],
+    tx_source: pd.DataFrame | None,
+) -> tuple[pd.DataFrame, tuple[datetime, datetime] | None, dict[str, float], pd.Series]:
+    tbl = pd.DataFrame()
+    hor: tuple[datetime, datetime] | None = None
+    if sku_forecast_table is not None:
+        try:
+            candidate_tbl = sku_forecast_table(results)
+            if isinstance(candidate_tbl, pd.DataFrame):
+                tbl = candidate_tbl.copy()
+        except Exception:
+            tbl = pd.DataFrame()
+    if sku_forecast_horizon is not None and not tbl.empty:
+        try:
+            hor = sku_forecast_horizon(results, tbl)
+        except Exception:
+            hor = None
 
-if sku_forecast_table is not None:
-    try:
-        candidate_tbl = sku_forecast_table(forecast_results)
-        if isinstance(candidate_tbl, pd.DataFrame):
-            raw_sku_tbl = candidate_tbl.copy()
-    except Exception:
-        raw_sku_tbl = pd.DataFrame()
+    tbl = attach_verified_variation(tbl, tx_source, results.get("sku_mapping"))
+    mapping = results.get("sku_mapping")
+    if (
+        isinstance(mapping, pd.DataFrame)
+        and "SKU" in mapping.columns
+        and "SKU" in tbl.columns
+        and not tbl.empty
+    ):
+        extra_cols = [
+            c for c in ("Seller SKU", "mapping_review_required", "match_status")
+            if c in mapping.columns and c not in tbl.columns
+        ]
+        if extra_cols:
+            meta_lookup = mapping[["SKU", *extra_cols]].dropna(subset=["SKU"]).drop_duplicates(subset=["SKU"])
+            if not meta_lookup["SKU"].duplicated().any():
+                tbl = tbl.merge(meta_lookup, on="SKU", how="left", validate="many_to_one")
 
-if sku_forecast_horizon is not None and not raw_sku_tbl.empty:
-    try:
-        horizon = sku_forecast_horizon(forecast_results, raw_sku_tbl)
-    except Exception:
-        horizon = None
+    s_to_cat, _, _, _ = _build_sku_category_and_price_maps(
+        results,
+        tx_source if isinstance(tx_source, pd.DataFrame) else None,
+    )
+    prices = historical_sku_prices(results, tx_source) if isinstance(tx_source, pd.DataFrame) else {}
+    rel_map = _build_sku_reliability_map(results)
+
+    if not tbl.empty:
+        if "Category" not in tbl.columns:
+            tbl["Category"] = [
+                s_to_cat.get(str(row.get("SKU", "")).strip()) or "Uncategorized"
+                for _, row in tbl.iterrows()
+            ]
+        else:
+            tbl["Category"] = tbl["Category"].fillna("Uncategorized").astype(str)
+
+        demand_col = next(
+            (c for c in ("7-Day Projected Units", "Total Projected Units") if c in tbl.columns),
+            None,
+        )
+        if demand_col:
+            tbl["_DemandUnits"] = pd.to_numeric(tbl[demand_col], errors="coerce")
+        else:
+            tbl["_DemandUnits"] = pd.NA
+
+        expected_sales_vals: list[float | None] = []
+        reliability_vals: list[float | None] = []
+        for _, row in tbl.iterrows():
+            s_val = str(row.get("SKU", "")).strip()
+            units = float(row["_DemandUnits"]) if pd.notna(row["_DemandUnits"]) else None
+            unit_price = prices.get(s_val)
+            if units is not None and unit_price is not None and unit_price >= 0:
+                expected_sales_vals.append(units * unit_price)
+            else:
+                expected_sales_vals.append(None)
+            reliability_vals.append(rel_map.get(s_val))
+        tbl["_ExpectedSales"] = expected_sales_vals
+        tbl["_ReliabilityPct"] = reliability_vals
+
+    sel_status = _frame(results.get("selection_status"))
+    cov_basis = sel_status.get("Training Calendar Coverage", pd.Series(dtype=object)).dropna().unique()
+    return tbl, hor, prices, cov_basis
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _cached_forecast_display_data(
+    cache_key: tuple,
+    _results: dict[str, object],
+    _tx_source: pd.DataFrame | None,
+) -> tuple[pd.DataFrame, tuple[datetime, datetime] | None, dict[str, float], pd.Series]:
+    return _compute_forecast_display_data(_results, _tx_source)
+
+
+def _prepare_forecast_display_data(
+    results: dict[str, object],
+    tx_source: pd.DataFrame | None,
+) -> tuple[pd.DataFrame, tuple[datetime, datetime] | None, dict[str, float], pd.Series]:
+    ds_id = st.session_state.get("active_dataset_id")
+    snap_id = st.session_state.get("inventory_snapshot_id")
+    sel_status = _frame(results.get("selection_status"))
+    cutoffs = sel_status.get("History Coverage End", pd.Series(dtype=object)).dropna().unique()
+    cutoff_key = str(cutoffs[0]) if len(cutoffs) == 1 else ""
+    fc_out = results.get("forecast_output")
+    fc_shape = fc_out.shape if isinstance(fc_out, pd.DataFrame) else (0, 0)
+    tx_len = len(tx_source) if isinstance(tx_source, pd.DataFrame) else 0
+    if ds_id and fc_shape[0] > 0:
+        is_hist = bool(results.get("_historical_exploration", False))
+        cache_key = (str(ds_id), str(snap_id or ""), cutoff_key, is_hist, fc_shape, tx_len)
+        tbl, hor, prices, cov_basis = _cached_forecast_display_data(cache_key, results, tx_source)
+        return tbl.copy(), hor, dict(prices), cov_basis
+    return _compute_forecast_display_data(results, tx_source)
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _cached_supported_cutoff_bounds(
+    cache_key: tuple,
+    _tx: pd.DataFrame,
+    official_cats: frozenset[str],
+    max_cutoff: date | None,
+) -> tuple[date | None, date | None]:
+    from utils.historical_forecast_cache import supported_historical_cutoff_bounds
+
+    return supported_historical_cutoff_bounds(_tx, official_cats, max_cutoff=max_cutoff)
+
 
 tx_data = get_prepared_transactions()
-raw_sku_tbl = attach_verified_variation(raw_sku_tbl, tx_data, forecast_results.get("sku_mapping"))
-sku_to_cat, prod_to_cat, sku_to_price, prod_to_price = _build_sku_category_and_price_maps(
-    forecast_results,
-    tx_data if isinstance(tx_data, pd.DataFrame) else None,
-)
-sku_to_price = historical_sku_prices(forecast_results, tx_data) if isinstance(tx_data, pd.DataFrame) else {}
-sku_rel_map = _build_sku_reliability_map(forecast_results)
-
-if not raw_sku_tbl.empty:
-    if "Category" not in raw_sku_tbl.columns:
-        resolved_cats = []
-        for _, row in raw_sku_tbl.iterrows():
-            s_val = str(row.get("SKU", "")).strip()
-            p_val = str(row.get("Product", "")).strip()
-            cat_val = sku_to_cat.get(s_val) or "Uncategorized"
-            resolved_cats.append(cat_val)
-        raw_sku_tbl["Category"] = resolved_cats
-    else:
-        raw_sku_tbl["Category"] = raw_sku_tbl["Category"].fillna("Uncategorized").astype(str)
-
-    demand_col = next(
-        (c for c in ("7-Day Projected Units", "Total Projected Units") if c in raw_sku_tbl.columns),
-        None,
-    )
-    if demand_col:
-        raw_sku_tbl["_DemandUnits"] = pd.to_numeric(raw_sku_tbl[demand_col], errors="coerce")
-    else:
-        raw_sku_tbl["_DemandUnits"] = pd.NA
-
-    expected_sales_vals: list[float | None] = []
-    reliability_vals: list[float | None] = []
-
-    for _, row in raw_sku_tbl.iterrows():
-        s_val = str(row.get("SKU", "")).strip()
-        p_val = str(row.get("Product", "")).strip()
-        units = float(row["_DemandUnits"]) if pd.notna(row["_DemandUnits"]) else None
-
-        unit_price = sku_to_price.get(s_val)
-        if units is not None and unit_price is not None and unit_price >= 0:
-            expected_sales_vals.append(units * unit_price)
-        else:
-            expected_sales_vals.append(None)
-
-        rel_val = sku_rel_map.get(s_val)
-        reliability_vals.append(rel_val)
-
-    raw_sku_tbl["_ExpectedSales"] = expected_sales_vals
-    raw_sku_tbl["_ReliabilityPct"] = reliability_vals
+raw_sku_tbl, horizon, sku_to_price, coverage_basis = _prepare_forecast_display_data(forecast_results, tx_data)
 
 selection_status = _frame(forecast_results.get("selection_status"))
 cutoffs = selection_status.get("History Coverage End", pd.Series(dtype=object)).dropna().unique()
 forecast_cutoff = saved_date(cutoffs[0]) if len(cutoffs) == 1 else None
-coverage_basis = selection_status.get("Training Calendar Coverage", pd.Series(dtype=object)).dropna().unique()
 
 
 @st.fragment
 def _render_forecast_interactions():
     from utils.auth import is_authenticated
+    from utils.historical_forecast_cache import (
+        get_historical_cutoff_forecast,
+        supported_historical_cutoff_bounds,
+    )
     if not is_authenticated():
         st.rerun(scope="app")
 
+    # Apply deferred filter/widget updates BEFORE filter_panel() instantiates widgets.
+    _pending_sf = st.session_state.pop("sf_pending_filter_updates", None)
+    if isinstance(_pending_sf, dict):
+        if "display_filters" in _pending_sf:
+            st.session_state["sf_display_filters"] = list(_pending_sf["display_filters"])
+        for _wkey, _wval in (_pending_sf.get("widget_values") or {}).items():
+            st.session_state[_wkey] = _wval
+        st.session_state.pop("sf_exact_product", None)
+        st.session_state["sf_page"] = 1
+
+    active_cutoff = st.session_state.get("sf_active_historical_cutoff") or forecast_cutoff
+    is_historical_mode = (
+        active_cutoff is not None
+        and forecast_cutoff is not None
+        and active_cutoff != forecast_cutoff
+    )
+
+    # Official Top 3 category scope used for all historical cutoff exploration.
+    _official_cats = frozenset(eligible_cats) if eligible_cats else frozenset()
+
+    # Restrict historical cutoff selection to dates supported by individual product history.
+    if isinstance(tx_data, pd.DataFrame) and st.session_state.get("active_dataset_id"):
+        _min_supported, _max_supported = _cached_supported_cutoff_bounds(
+            (str(st.session_state.get("active_dataset_id")), tuple(sorted(_official_cats)), str(forecast_cutoff), len(tx_data)),
+            tx_data,
+            _official_cats,
+            forecast_cutoff,
+        )
+    else:
+        _min_supported, _max_supported = supported_historical_cutoff_bounds(
+            tx_data if isinstance(tx_data, pd.DataFrame) else None,
+            _official_cats,
+            max_cutoff=forecast_cutoff,
+        )
+    if _min_supported is not None and _max_supported is not None:
+        cutoff_bounds = (_min_supported, _max_supported)
+    elif forecast_cutoff is not None:
+        cutoff_bounds = (forecast_cutoff, forecast_cutoff)
+    else:
+        cutoff_bounds = ()
+
+    active_results = forecast_results
+    active_tx = tx_data
+    active_cats = list(eligible_cats)
+    active_tbl = raw_sku_tbl
+    active_horizon = horizon
+    active_prices = sku_to_price
+    active_cov_basis = coverage_basis
+
+    if is_historical_mode and isinstance(tx_data, pd.DataFrame):
+        with st.spinner(f"Loading historical 7-day forecast as of {active_cutoff:%B %d, %Y}..."):
+            hist_entry = get_historical_cutoff_forecast(
+                tx_data, active_cutoff,
+                dataset_id=st.session_state.get("active_dataset_id"),
+                official_categories=_official_cats,
+            )
+        if hist_entry.get("status") == "ready":
+            active_results = hist_entry.get("results") or {}
+            active_tx = tx_data
+            active_cats = available_categories(active_results)
+            active_tbl, active_horizon, active_prices, active_cov_basis = _prepare_forecast_display_data(
+                active_results, active_tx
+            )
+        else:
+            st.session_state.pop("sf_active_historical_cutoff", None)
+            is_historical_mode = False
+            active_cutoff = forecast_cutoff
+
     guidance = "Verify recent sales and actual stock before ordering. "
-    if horizon:
-        guidance += f"Saved forecast: {horizon[0]:%b %d, %Y}–{horizon[1]:%b %d, %Y}. "
-        if pd.Timestamp(horizon[1]).normalize() < pd.Timestamp.today().normalize():
+    if active_horizon:
+        guidance += f"Saved forecast: {active_horizon[0]:%b %d, %Y}–{active_horizon[1]:%b %d, %Y}. "
+        if pd.Timestamp(active_horizon[1]).normalize() < pd.Timestamp.today().normalize():
             guidance += "Historical estimate, not current demand. "
-    if len(coverage_basis) != 1 or coverage_basis[0] != "Confirmed periods supplied":
+    if len(active_cov_basis) != 1 or active_cov_basis[0] != "Confirmed periods supplied":
         guidance += "Sales calendar coverage is unconfirmed; missing dates are treated as zero, not proof of no demand. "
-    if not raw_sku_tbl.empty and raw_sku_tbl["_DemandUnits"].eq(0).all():
+    if not active_tbl.empty and active_tbl["_DemandUnits"].eq(0).all():
         guidance += "Zero predicted demand does not prove future sales will be zero. "
-    guidance += "Inventory decisions use the full seven-day forecast."
+    if is_historical_mode:
+        guidance += (
+            f"Retrospective exploration as of {active_cutoff:%b %d, %Y}: anchored to the fixed Top 3 "
+            f"categories ({', '.join(sorted(_official_cats))}) with product eligibility determined solely "
+            "from sales through that cutoff, without a later stock snapshot. Official baseline forecasts remain unchanged."
+        )
+    else:
+        guidance += "Inventory decisions use the full seven-day forecast."
     before_restock(guidance)
-    period_bounds = (horizon[0].date(), horizon[1].date()) if horizon else None
+
+    period_bounds = (active_horizon[0].date(), active_horizon[1].date()) if active_horizon else None
     period_field = ("Forecast dates", "range", period_bounds, period_bounds) if period_bounds else ("Forecast dates", "select", "Unavailable", ("Unavailable",))
-    cutoff, selected_category, search_query, selected_period = filter_panel("sf", [
-        ("Historical cutoff date", "date", forecast_cutoff, ()),
+    base_period_bounds = (horizon[0].date(), horizon[1].date()) if horizon else None
+    base_period_field = ("Forecast dates", "range", base_period_bounds, base_period_bounds) if base_period_bounds else ("Forecast dates", "select", "Unavailable", ("Unavailable",))
+    baseline_identity_fields = [
+        ("Historical cutoff date", "date", forecast_cutoff, cutoff_bounds),
         ("Category", "select", ALL_CATEGORIES_LABEL, (ALL_CATEGORIES_LABEL, *eligible_cats)),
         ("Product / Item Code search", "search", "", ()),
-        period_field,
-    ])
-    if not eligible_cats:
+        base_period_field,
+    ]
+    cutoff, selected_category, search_query, selected_period = filter_panel(
+        "sf",
+        [
+            ("Historical cutoff date", "date", forecast_cutoff, cutoff_bounds),
+            ("Category", "select", ALL_CATEGORIES_LABEL, (ALL_CATEGORIES_LABEL, *active_cats)),
+            ("Product / Item Code search", "search", "", ()),
+            period_field,
+        ],
+        identity_fields=baseline_identity_fields,
+    )
+
+    if cutoff != active_cutoff:
+        if cutoff is None:
+            supports_date(cutoff, forecast_cutoff, "historical cutoff date")
+            return
+        if cutoff == forecast_cutoff:
+            st.session_state.pop("sf_active_historical_cutoff", None)
+            if base_period_bounds:
+                next_cat = selected_category if selected_category in (ALL_CATEGORIES_LABEL, *eligible_cats) else ALL_CATEGORIES_LABEL
+                st.session_state["sf_pending_filter_updates"] = {
+                    "display_filters": [forecast_cutoff, next_cat, search_query, base_period_bounds],
+                    "widget_values": {
+                        "sf_display_filters_0": forecast_cutoff,
+                        "sf_display_filters_1": next_cat,
+                        "sf_display_filters_2": search_query,
+                        "sf_display_filters_3": base_period_bounds,
+                    },
+                }
+            st.rerun(scope="fragment")
+        if not isinstance(tx_data, pd.DataFrame) or tx_data.empty:
+            supports_date(cutoff, forecast_cutoff, "historical cutoff date")
+            return
+        with st.spinner(f"Generating historical 7-day demand forecast as of {cutoff:%B %d, %Y}..."):
+            hist_entry = get_historical_cutoff_forecast(
+                tx_data, cutoff,
+                dataset_id=st.session_state.get("active_dataset_id"),
+                official_categories=_official_cats,
+            )
+        if hist_entry.get("status") != "ready":
+            reason = hist_entry.get("reason") or f"Historical cutoff {cutoff:%B %d, %Y} is unsupported."
+            if forecast_cutoff is not None:
+                st.info(f"{reason} Saved results are available only for the historical cutoff date of {forecast_cutoff:%B %d, %Y}.")
+            else:
+                st.info(reason)
+            return
+        new_results = hist_entry.get("results") or {}
+        new_cats = available_categories(new_results)
+        new_tbl, new_horizon, _, _ = _prepare_forecast_display_data(new_results, tx_data)
+        if new_horizon is None or not new_cats:
+            if forecast_cutoff is not None:
+                st.info(f"Historical forecast could not produce a valid seven-day horizon for {cutoff:%B %d, %Y}. Saved results are available only for the historical cutoff date of {forecast_cutoff:%B %d, %Y}.")
+            else:
+                st.info(f"Historical forecast could not produce a valid seven-day horizon for {cutoff:%B %d, %Y}.")
+            return
+        new_bounds = (new_horizon[0].date(), new_horizon[1].date())
+        next_cat = selected_category if selected_category in (ALL_CATEGORIES_LABEL, *new_cats) else ALL_CATEGORIES_LABEL
+        st.session_state["sf_active_historical_cutoff"] = cutoff
+        st.session_state["sf_pending_filter_updates"] = {
+            "display_filters": [cutoff, next_cat, search_query, new_bounds],
+            "widget_values": {
+                "sf_display_filters_0": cutoff,
+                "sf_display_filters_1": next_cat,
+                "sf_display_filters_2": search_query,
+                "sf_display_filters_3": new_bounds,
+            },
+        }
+        st.rerun(scope="fragment")
+
+    if not active_cats:
         st.info("The approved forecast categories are unavailable for this dataset.")
         return
-    if not supports_date(cutoff, forecast_cutoff, "historical cutoff date"):
-        return
-    if raw_sku_tbl.empty or horizon is None:
+    if active_tbl.empty or active_horizon is None:
         st.info("No complete, valid seven-day saved product forecast is available. Check eligibility or regenerate using validated inputs.")
         return
-    scoped_sku_tbl = display_rows(raw_sku_tbl, "Category", eligible_cats)
-    filtered_sku_tbl = display_rows(scoped_sku_tbl, "Category", eligible_cats, selected_category, search_query)
+    filtered_sku_tbl = display_rows(active_tbl, "Category", active_cats, selected_category, search_query)
     filtered_sku_tbl = exact_product_filter("sf", filtered_sku_tbl)
     if filtered_sku_tbl.empty:
         st.info("No saved product forecasts match the selected filters.")
         return
 
     display_horizon = tuple(pd.Timestamp(day) for day in selected_period)
-    period_units = forecast_period_units(forecast_results, filtered_sku_tbl, *display_horizon)
+    period_units = forecast_period_units(active_results, filtered_sku_tbl, *display_horizon)
     filtered_sku_tbl["_DemandUnits"] = filtered_sku_tbl["SKU"].map(period_units)
-    filtered_sku_tbl["_ExpectedSales"] = filtered_sku_tbl["_DemandUnits"] * filtered_sku_tbl["SKU"].astype(str).map(sku_to_price)
+    filtered_sku_tbl["_ExpectedSales"] = filtered_sku_tbl["_DemandUnits"] * filtered_sku_tbl["SKU"].astype(str).map(active_prices)
     if filtered_sku_tbl["_DemandUnits"].isna().any():
         st.info("Selected forecast dates have incomplete saved demand values.")
         return
@@ -1854,8 +2075,8 @@ def _render_forecast_interactions():
             '<div class="tesph-sf-kpi-sub">Pending forecast evaluation</div>'
         )
 
-    val_metrics = _without_seasonal(_frame(forecast_results.get("validation_metrics")))
-    val_detail = _without_seasonal(_frame(forecast_results.get("validation_detail")))
+    val_metrics = _without_seasonal(_frame(active_results.get("validation_metrics")))
+    val_detail = _without_seasonal(_frame(active_results.get("validation_detail")))
     has_positive_validation_demand = (
         not val_detail.empty
         and "Actual" in val_detail.columns
@@ -1934,8 +2155,8 @@ def _render_forecast_interactions():
 
     with chart_left_col:
         with st.container(border=True):
-            daily_series_df = _extract_daily_sku_series(filtered_sku_tbl, display_horizon, forecast_results)
-            past_sales_df = _past_sales_comparison(daily_series_df, tx_data, filtered_sku_tbl) if display_horizon == horizon else pd.DataFrame()
+            daily_series_df = _extract_daily_sku_series(filtered_sku_tbl, display_horizon, active_results)
+            past_sales_df = _past_sales_comparison(daily_series_df, active_tx, filtered_sku_tbl, active_results.get("sku_mapping")) if display_horizon == active_horizon else pd.DataFrame()
             past_sales_legend = (
                 '<span><span class="tesph-sf-legend-dot" style="background:#F4CB72;"></span>Past Sales (Previous 7 Days)</span>'
                 if not past_sales_df.empty else ''
@@ -1961,7 +2182,7 @@ def _render_forecast_interactions():
 
             chart_rendered = _render_daily_demand_chart(
                 daily_series_df,
-                forecast_results,
+                active_results,
                 selected_category,
                 past_sales_df,
             )
@@ -2088,7 +2309,7 @@ def _render_forecast_interactions():
             for idx, row in filtered_sku_tbl.iterrows():
                 rank_num = idx + 1
                 prod_name = escape(display_product(row))
-                sku_code = escape(item_code_label(row.get("SKU")))
+                sku_code = escape(item_code_label(row.get("SKU"), verified=record_code_verified(row)))
                 cat_name = escape(str(row.get("Category", "Uncategorized")))
                 units_val = float(row["_DemandUnits"])
                 units_fmt = f"{units_val:,.0f}" if units_val >= 10 else f"{units_val:,.2f}"

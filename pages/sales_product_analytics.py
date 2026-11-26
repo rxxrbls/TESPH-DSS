@@ -6,7 +6,7 @@ from html import escape
 import pandas as pd
 import streamlit as st
 from utils.release_presentation import item_code_label
-from utils.display_filters import coverage_title, sales_filters
+from utils.display_filters import _sales_filter_metadata, coverage_title, sales_filters
 
 from analytics_pipeline import run_analytics_pipeline
 from utils.sales_view import build_sales_view, movement_window, label_variations, rate_label
@@ -1719,9 +1719,10 @@ st.markdown("""
 <div class="sp-hero"><div class="sp-hero-icon"><svg width="29" height="29" viewBox="0 0 24 24" fill="white"><rect x="3" y="12" width="4" height="9" rx="1"/><rect x="10" y="8" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg></div><div class="sp-hero-copy"><h1>__sales_title__</h1><p>Analyze sales performance, product movement, and key business insights.</p></div></div>
 """.replace("__sales_title__", coverage_title("Sales Performance", "This page shows sales and product performance across all categories.")),unsafe_allow_html=True)
 
-ensure_derived_outputs_for_active_dataset(
-    include_forecast=False
-)
+with st.spinner("Preparing sales and product analytics..."):
+    ensure_derived_outputs_for_active_dataset(
+        include_forecast=False
+    )
 
 
 # ---------------------------------------------------------
@@ -1800,11 +1801,55 @@ if filtered_transactions.empty:
 # Cache by the actual transaction frames and selected cutoff; no stale session-only shortcuts.
 # This keeps the approved analytics logic unchanged while avoiding repeat calculations
 # when the user navigates or opens controls with unchanged data and filters.
+@st.cache_data(show_spinner=False, max_entries=8)
+def _sp_cached_sales_view_keyed(cache_key: tuple, _all_transactions: pd.DataFrame, _selected_transactions: pd.DataFrame, cutoff):
+    return build_sales_view(_all_transactions, _selected_transactions, cutoff)
+
+
 @st.cache_data(show_spinner=False, max_entries=4)
 def _sp_cached_sales_view(all_transactions: pd.DataFrame, selected_transactions: pd.DataFrame, cutoff):
     return build_sales_view(all_transactions, selected_transactions, cutoff)
 
-filtered_analytics = _sp_cached_sales_view(transactions, filtered_transactions, coverage_end)
+
+def _sp_is_default_selection(transactions: pd.DataFrame) -> bool:
+    applied = st.session_state.get("sales_display_filters")
+    if st.session_state.get("sales_exact_product"):
+        return False
+    if not isinstance(applied, (list, tuple)) or len(applied) < 4:
+        return False
+    _, bounds, _, _ = _sales_filter_metadata(transactions)
+    if bounds is None:
+        return False
+    period = tuple(applied[0]) if isinstance(applied[0], (tuple, list)) else applied[0]
+    return (
+        period == bounds
+        and not list(applied[1] or [])
+        and not str(applied[2] or "").strip()
+        and applied[3] == "All"
+    )
+
+
+if _sp_is_default_selection(transactions) and analytics:
+    filtered_analytics = analytics
+else:
+    _ds_id = st.session_state.get("active_dataset_id")
+    _applied = st.session_state.get("sales_display_filters")
+    _exact = st.session_state.get("sales_exact_product")
+    if _ds_id and isinstance(_applied, (list, tuple)) and len(_applied) >= 4:
+        _cache_key = (
+            str(_ds_id),
+            tuple(_applied[0]) if isinstance(_applied[0], (list, tuple)) else _applied[0],
+            tuple(_applied[1] or []),
+            str(_applied[2] or ""),
+            str(_applied[3]),
+            str(_exact or ""),
+            len(transactions),
+            len(filtered_transactions),
+            str(coverage_end),
+        )
+        filtered_analytics = _sp_cached_sales_view_keyed(_cache_key, transactions, filtered_transactions, coverage_end)
+    else:
+        filtered_analytics = _sp_cached_sales_view(transactions, filtered_transactions, coverage_end)
 window_label = movement_window(coverage_end)
 
 
@@ -1814,12 +1859,22 @@ window_label = movement_window(coverage_end)
 summary = filtered_analytics["sales_summary"].iloc[0]
 performance = filtered_analytics.get("product_performance", pd.DataFrame())
 movement = filtered_analytics.get("movement_classified")
-@st.cache_data(show_spinner=False, max_entries=6)
-def _sp_cached_variation_labels(frame: pd.DataFrame, all_transactions: pd.DataFrame):
-    return label_variations(frame, all_transactions)
+from utils.sales_view import _variation_lookup
+_sp_var_map = _variation_lookup(transactions) if isinstance(transactions, pd.DataFrame) else {}
 
-labelled_performance = _sp_cached_variation_labels(performance, transactions)
-labelled_movement = _sp_cached_variation_labels(movement, transactions) if movement is not None else pd.DataFrame()
+
+def _sp_apply_variation_labels(frame: pd.DataFrame, var_map: dict[str, str]) -> pd.DataFrame:
+    result = frame.copy()
+    if var_map and "Product Key" in result:
+        result["Variation"] = result["Product Key"].map(var_map).fillna("")
+        result["Product"] = result["Product"].astype(str) + result["Variation"].map(lambda x: " / " + x if x else "")
+    if "SKU" in result:
+        result["SKU"] = result["SKU"].fillna("Not recorded")
+    return result
+
+
+labelled_performance = _sp_apply_variation_labels(performance, _sp_var_map)
+labelled_movement = _sp_apply_variation_labels(movement, _sp_var_map) if movement is not None else pd.DataFrame()
 
 with st.container(key="sp_summary_panel"):
     _sp_heading("briefcase", "Sales Summary", "Key sales, return, and order indicators for the selected period.")
@@ -1875,7 +1930,7 @@ with review_col:
     with st.container(key="sp_review"):
         _sp_heading("flag","Underperforming Products Requiring Attention","Products with low sales, slow movement, or no movement that may need inventory review or business attention.")
         review = filtered_analytics.get("products_for_review")
-        _sp_review = _sp_review_data(_sp_cached_variation_labels(review, transactions) if review is not None else pd.DataFrame())
+        _sp_review = _sp_review_data(_sp_apply_variation_labels(review, _sp_var_map) if review is not None else pd.DataFrame())
         _render_review_products(_sp_review)
 
 with st.container(key="sp_insights"):

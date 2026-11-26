@@ -256,20 +256,18 @@ def _ensure_persisted_stock_outputs(
             attempted = st.session_state.get("_persisted_stock_forecast_attempted_id")
             if attempted != forecast_scope:
                 st.session_state["_persisted_stock_forecast_attempted_id"] = forecast_scope
-                from forecasting_pipeline import run_forecasting_pipeline
-                from prescriptive_pipeline import build_sku_mapping_from_stock_upload
+                from utils.loading_cache import load_stock_forecast_for_ui
 
-                with stock_stage("sku_mapping", transactions_shape=txns.shape, crosswalk_rows=len(crosswalk)) as stage:
-                    mapping, inventory_review = build_sku_mapping_from_stock_upload(
-                        txns, crosswalk, stock_as_of=stock_as_of, as_of=stock_as_of,
+                with stock_stage("forecast", transactions_shape=txns.shape, crosswalk_rows=len(crosswalk)) as stage:
+                    forecasts = load_stock_forecast_for_ui(
+                        txns,
+                        crosswalk,
+                        snapshot_id=snapshot_id,
+                        stock_as_of=stock_as_of,
                         max_stock_age_days=max_age,
                     )
-                    stage["mapping_rows"] = len(mapping)
-                with stock_stage("forecast", transactions_shape=txns.shape, mapping_rows=len(mapping)) as stage:
-                    forecasts = run_forecasting_pipeline(txns, mapping=mapping)
                     stage["forecast_rows"] = len(forecasts.get("forecast_output", ()))
-                forecasts["inventory_review"] = inventory_review
-                forecasts["sku_mapping"] = mapping
+                    stage["mapping_rows"] = len(forecasts.get("sku_mapping", ()))
                 set_forecast_results(forecasts)
                 forecast_output = forecasts.get("forecast_output")
                 if forecast_output is None or getattr(forecast_output, "empty", True):
@@ -296,14 +294,23 @@ def _ensure_persisted_stock_outputs(
                 if forecast_output is None or getattr(forecast_output, "empty", True):
                     raise ValueError("No eligible SKU forecasts are available for risk, MCA, or replenishment outputs.")
                 analytics = get_analytics_results() or {}
-                from mca_refresh import refresh_connected
+                from mca_refresh import bundled_refund_inputs, refresh_connected, review_path
+                from return_refund_store import load_evidence
+                from utils.recommendation_store import dependency_version
+                refund_inputs = bundled_refund_inputs(
+                    using_bundled_baseline=bool(st.session_state.get("_using_bundled_baseline", False))
+                )
                 with stock_stage("risk_mca_restock", forecast_rows=len(forecast_output)) as stage:
                     prescriptive = refresh_connected(
                         txns, analytics, forecasts, crosswalk,
                         as_of=stock_as_of, max_stock_age_days=max_age,
+                        **refund_inputs,
                     )
                     stage.update({key: len(prescriptive[key]) for key in
                                   ("risk_results", "mca_results", "recommendation_results")})
+                expected_version = dependency_version() if refund_inputs else attempt_scope[1]
+                st.session_state["_stock_output_dependency_version"] = expected_version
+                st.session_state["three_criterion_active"] = load_evidence(review_path()) is not None
                 with stock_stage("save_decision_bundle"):
                     set_prescriptive_results(
                         prescriptive["risk_results"],
@@ -311,7 +318,7 @@ def _ensure_persisted_stock_outputs(
                         prescriptive["recommendation_results"],
                         mca_audit=prescriptive.get("mca_audit"),
                         mca_sensitivity=prescriptive.get("mca_sensitivity"),
-                        expected_dependency_version=attempt_scope[1],
+                        expected_dependency_version=expected_version,
                     )
                     update_inventory_downstream_status("ready")
     except Exception as exc:
@@ -774,10 +781,24 @@ def set_prescriptive_results(
                 version = dependency_version()
                 if expected_dependency_version is not None and version != expected_dependency_version:
                     raise ValueError("Return/refund evidence changed before recommendations could be saved.")
+                # Exclude large intermediate frames that are only used during
+                # computation and are never displayed directly by any page.
+                # forecasting_dataset and sku_dataset together account for ~15 MB
+                # of the bundle (350 MB raw JSON) and add ~8s to every cold-session
+                # restore without contributing to any UI output.
+                raw_forecast = st.session_state.get("forecast_results")
+                _BUNDLE_EXCLUDED_FORECAST_KEYS = frozenset({
+                    "forecasting_dataset", "sku_dataset",
+                })
+                forecast_for_bundle = (
+                    {k: v for k, v in raw_forecast.items()
+                     if k not in _BUNDLE_EXCLUDED_FORECAST_KEYS}
+                    if isinstance(raw_forecast, dict) else raw_forecast
+                )
                 save_bundle(owner, dataset, snapshot, version, {
                     "risk_results": risk, "mca_results": mca, "mca_audit": mca_audit,
                     "recommendation_results": recommendations, "mca_sensitivity": mca_sensitivity,
-                    "forecast_results": st.session_state.get("forecast_results"),
+                    "forecast_results": forecast_for_bundle,
                     "three_criterion_active": st.session_state.get("three_criterion_active", False),
                 })
                 st.session_state["_recommendation_scope"] = (owner, dataset, snapshot, version)
@@ -979,7 +1000,9 @@ def get_stock_upload_feedback() -> dict[str, Any] | None:
 def clear_stock_derived_results(*, preserve_forecast: bool = False) -> None:
     """Invalidate decisions and, for stock/sales changes, the forecast as well."""
     st.session_state.pop("_recommendation_scope", None)
+    st.session_state.pop("_persisted_stock_prescriptive_attempted_id", None)
     if not preserve_forecast:
+        st.session_state.pop("_persisted_stock_forecast_attempted_id", None)
         st.session_state["forecast_results"] = None
         st.session_state["forecast_dataset_id"] = None
         st.session_state["forecast_error_message"] = None

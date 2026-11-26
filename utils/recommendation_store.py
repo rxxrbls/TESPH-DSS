@@ -26,8 +26,21 @@ def _decode_frame(payload: str) -> pd.DataFrame:
     return _frame_from_json(raw.decode("utf-8"))
 
 
+_FORECAST_VERSION_CACHE: tuple[tuple[tuple[str, int | None, int | None], ...], str] | None = None
+_DEPENDENCY_VERSION_CACHE: tuple[tuple, str] | None = None
+
+
+def _path_stat(path: Path) -> tuple[str, int | None, int | None]:
+    try:
+        st_info = path.stat()
+        return (str(path), st_info.st_mtime_ns, st_info.st_size)
+    except OSError:
+        return (str(path), None, None)
+
+
 def forecast_version() -> str:
     """Fingerprint implementation inputs without refund evidence."""
+    global _FORECAST_VERSION_CACHE
     root = Path(__file__).resolve().parents[1]
     names = ("methodology_config.py", "category_scope.py", "three_criterion_mca.py", "mca_refresh.py",
              "prescriptive_pipeline.py", "prescriptive_calculations.py",
@@ -36,23 +49,36 @@ def forecast_version() -> str:
              "etl_inventory.py", "return_refund_store.py", "utils/state.py", "utils/recommendation_store.py", "utils/assessment_dates.py",
              "src/prescriptive/mca.py",
              "src/prescriptive/recommendation_rules.py")
+    stats = tuple(_path_stat(root / name) for name in names)
+    if _FORECAST_VERSION_CACHE is not None and _FORECAST_VERSION_CACHE[0] == stats:
+        return _FORECAST_VERSION_CACHE[1]
     digest = hashlib.sha256()
     for name in names:
         digest.update((root / name).read_bytes())
-    return digest.hexdigest()
+    result = digest.hexdigest()
+    _FORECAST_VERSION_CACHE = (stats, result)
+    return result
 
 
 def dependency_version():
     """Fingerprint implementation and the refund evidence used by decisions."""
-    digest = hashlib.sha256(forecast_version().encode("ascii"))
+    global _DEPENDENCY_VERSION_CACHE
     from mca_refresh import review_path
     from return_refund_store import load_evidence
-    evidence = load_evidence(review_path())
+    f_ver = forecast_version()
+    r_path = review_path()
+    cache_key = (f_ver, _path_stat(r_path), _path_stat(Path(str(r_path) + "-wal")))
+    if _DEPENDENCY_VERSION_CACHE is not None and _DEPENDENCY_VERSION_CACHE[0] == cache_key:
+        return _DEPENDENCY_VERSION_CACHE[1]
+    digest = hashlib.sha256(f_ver.encode("ascii"))
+    evidence = load_evidence(r_path)
     if evidence is not None:
         frame, coverage = evidence
         digest.update(frame.to_json(orient="split", date_format="iso").encode())
         digest.update(json.dumps(coverage, sort_keys=True, default=str).encode())
-    return digest.hexdigest()
+    result = digest.hexdigest()
+    _DEPENDENCY_VERSION_CACHE = (cache_key, result)
+    return result
 
 
 def _schema(conn):

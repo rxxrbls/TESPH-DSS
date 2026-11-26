@@ -614,7 +614,8 @@ def _render_empty_state_diagnostics(
 
 
 guard_protected_page()
-ensure_derived_outputs_for_active_dataset(include_prescriptive=True)
+with st.spinner("Preparing product priorities..."):
+    ensure_derived_outputs_for_active_dataset(include_prescriptive=True)
 render_page_shell("Product Priorities", "Action Planning · Prescriptive")
 _inject_priority_styles()
 
@@ -693,8 +694,12 @@ if not categories or approved_ranked.empty:
 
 period_by_sku = pd.Series(dtype=object)
 if isinstance(audit, pd.DataFrame) and {"SKU", "MCA Period Start", "MCA Period End"}.issubset(audit):
-    periods = audit.loc[audit["SKU"].astype(str).isin(approved_ranked["SKU"].astype(str)),
-                        ["SKU", "MCA Period Start", "MCA Period End"]].dropna().drop_duplicates()
+    valid_audit = audit.loc[audit["SKU"].astype(str).isin(approved_ranked["SKU"].astype(str))]
+    if "MCA Eligible" in valid_audit.columns:
+        valid_audit = valid_audit.loc[valid_audit["MCA Eligible"].eq(True)]
+    if "Date Evidence Consistent" in valid_audit.columns:
+        valid_audit = valid_audit.loc[valid_audit["Date Evidence Consistent"].eq(True)]
+    periods = valid_audit[["SKU", "MCA Period Start", "MCA Period End"]].dropna().drop_duplicates()
     periods = periods.loc[~periods["SKU"].duplicated(keep=False)]
     for _, row in periods.iterrows():
         start, end = saved_date(row["MCA Period Start"]), saved_date(row["MCA Period End"])
@@ -713,9 +718,18 @@ def _render_priority_interactions():
     if not is_authenticated():
         st.rerun(scope="app")
     before_restock(decision_guidance(mca_date_context, priorities=True))
+    present_levels = set(
+        approved_ranked.get("Priority Level", pd.Series(dtype=str))
+        .dropna()
+        .astype(str)
+        .str.strip()
+    ) - {""}
+    priority_options = ("All Priorities",) + tuple(
+        lvl for lvl in ("High", "Medium", "Low") if lvl in present_levels
+    ) + tuple(sorted(present_levels - {"High", "Medium", "Low"}))
     period, priority, search, category = filter_panel("pf", [
         ("Analysis period", "select", period_options[0], period_options),
-        ("Priority level", "select", "All Priorities", ("All Priorities", "High", "Medium", "Low")),
+        ("Priority level", "select", "All Priorities", priority_options),
         ("Product / Item Code search", "search", "", ()),
         ("Category", "select", ALL_CATEGORIES, (ALL_CATEGORIES, *categories)),
     ])

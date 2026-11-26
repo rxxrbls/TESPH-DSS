@@ -118,6 +118,7 @@ def run_product_movement_analysis(
 def run_analytics_pipeline(
     transactions: pd.DataFrame | None = None,
     *, coverage_end: str | pd.Timestamp | None = None,
+    include_movement: bool = True,
 ) -> dict[str, pd.DataFrame]:
     """Run the full descriptive analytics pipeline with confirmed parameters.
 
@@ -158,11 +159,12 @@ def run_analytics_pipeline(
     results["cancellations"] = calculate_cancellation_indicators(transactions)
 
     # KAN-36 and KAN-38: Product movement and review
-    movement = run_product_movement_analysis(transactions, coverage_end=coverage_end)
-    results["movement_metrics"] = movement["metrics"]
-    results["movement_classified"] = movement["classified"]
-    results["low_sales_thresholds"] = movement["thresholds"]
-    results["products_for_review"] = movement["for_review"]
+    if include_movement:
+        movement = run_product_movement_analysis(transactions, coverage_end=coverage_end)
+        results["movement_metrics"] = movement["metrics"]
+        results["movement_classified"] = movement["classified"]
+        results["low_sales_thresholds"] = movement["thresholds"]
+        results["products_for_review"] = movement["for_review"]
 
     # KAN-37: KPIs
     results["kpis"] = calculate_kpis(transactions)

@@ -23,6 +23,7 @@ def sku_forecast_table(results: dict[str, object]) -> pd.DataFrame:
     forecast['Forecast'] = pd.to_numeric(forecast['Forecast'], errors='coerce')
     product_col = next((c for c in ('Product', 'Product Name') if c in forecast), None)
     rows = []
+    one_day = np.timedelta64(1, 'D')
     for sku, group in forecast.groupby('SKU', sort=True, dropna=True):
         if not str(sku).strip() or len(group) != FORECAST_HORIZON:
             continue
@@ -31,12 +32,14 @@ def sku_forecast_table(results: dict[str, object]) -> pd.DataFrame:
             continue
         if group['Time'].isna().any() or group['Forecast'].isna().any():
             continue
-        if not np.isfinite(group['Forecast'].to_numpy(dtype=float)).all() or group['Forecast'].lt(0).any():
+        forecast_vals = group['Forecast'].to_numpy(dtype=float)
+        if not np.isfinite(forecast_vals).all() or (forecast_vals < 0).any():
             continue
-        group = group.sort_values('Time')
-        dates = pd.DatetimeIndex(group['Time'])
-        if not dates.equals(pd.date_range(dates[0], periods=FORECAST_HORIZON, freq='D')):
+        order = np.argsort(group['Time'].to_numpy(), kind='mergesort')
+        sorted_times = group['Time'].to_numpy()[order]
+        if FORECAST_HORIZON > 1 and not np.all(np.diff(sorted_times.astype('datetime64[D]')) == one_day):
             continue
+        sorted_vals = forecast_vals[order]
         metadata = {}
         for source, target in ((product_col, 'Product'), ('Category', 'Category')):
             if source is not None and source in group:
@@ -45,10 +48,13 @@ def sku_forecast_table(results: dict[str, object]) -> pd.DataFrame:
                     break
                 metadata[target] = values.iloc[0]
         else:
+            start_ts = pd.Timestamp(sorted_times[0])
+            end_ts = pd.Timestamp(sorted_times[-1])
+            dates = pd.DatetimeIndex(sorted_times)
             rows.append({'SKU': sku, 'Method': methods.iloc[0], **metadata,
-                         '7-Day Projected Units': group['Forecast'].sum(),
-                         'Forecast Days': len(group), 'Forecast Start': dates[0], 'Forecast End': dates[-1],
-                         'Forecast Detail': '; '.join(f'{d:%Y-%m-%d}: {v:g}' for d, v in zip(dates, group['Forecast']))})
+                         '7-Day Projected Units': float(sorted_vals.sum()),
+                         'Forecast Days': FORECAST_HORIZON, 'Forecast Start': start_ts, 'Forecast End': end_ts,
+                         'Forecast Detail': '; '.join(f'{d:%Y-%m-%d}: {v:g}' for d, v in zip(dates, sorted_vals))})
     table = pd.DataFrame(rows)
     if table.empty:
         return pd.DataFrame(columns=columns)

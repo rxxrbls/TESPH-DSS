@@ -8,8 +8,13 @@ import os
 import streamlit as st
 from utils.release_presentation import recommendation_display_rows, attach_verified_variation
 import pandas as pd
-from analytics_pipeline import run_analytics_pipeline
-from utils.display_filters import coverage_title, sales_filters
+from analytics_calculations import (
+    calculate_product_performance,
+    calculate_sales_summary,
+    calculate_sales_trends,
+)
+from methodology_config import TREND_FREQUENCY
+from utils.display_filters import _sales_filter_metadata, coverage_title, sales_filters
 
 from utils.analytics_display import (
     currency,
@@ -46,9 +51,22 @@ from utils.state import (
 
 
 
-@st.cache_data(show_spinner=False, max_entries=4)
+@st.cache_data(show_spinner=False, max_entries=8)
+def _dashboard_analytics_keyed(cache_key: tuple, _transactions: pd.DataFrame):
+    return {
+        "sales_summary": calculate_sales_summary(_transactions),
+        "product_performance": calculate_product_performance(_transactions),
+        "sales_trends": calculate_sales_trends(_transactions, frequency=TREND_FREQUENCY),
+    }
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
 def _dashboard_analytics(transactions: pd.DataFrame, coverage_end: str):
-    return run_analytics_pipeline(transactions, coverage_end=coverage_end)
+    return {
+        "sales_summary": calculate_sales_summary(transactions),
+        "product_performance": calculate_product_performance(transactions),
+        "sales_trends": calculate_sales_trends(transactions, frequency=TREND_FREQUENCY),
+    }
 
 
 def _reset_dashboard_filters(minimum, maximum) -> None:
@@ -473,15 +491,14 @@ filtered_transactions = transactions
 selected_categories: list[str] = []
 local_review_mode = os.getenv("TESPH_LOCAL_REVIEW_MODE")
 coverage_text = "Unavailable"
+tx_bounds = None
 if isinstance(transactions, pd.DataFrame) and "order_date" in transactions:
-    valid_dates = pd.to_datetime(
-        transactions["order_date"], errors="coerce"
-    ).dropna()
-    if not valid_dates.empty:
+    _dates_series, tx_bounds, _, _ = _sales_filter_metadata(transactions)
+    if tx_bounds is not None:
         coverage_text = (
-            f"{valid_dates.min():%B} {valid_dates.min().day}, {valid_dates.min().year} "
+            f"{tx_bounds[0]:%B} {tx_bounds[0].day}, {tx_bounds[0].year} "
             "– "
-            f"{valid_dates.max():%B} {valid_dates.max().day}, {valid_dates.max().year}"
+            f"{tx_bounds[1]:%B} {tx_bounds[1].day}, {tx_bounds[1].year}"
         )
 
 if (local_review_mode == "synthetic"
@@ -500,13 +517,24 @@ if isinstance(transactions, pd.DataFrame) and {"order_date", "final_category"}.i
         "dashboard", transactions, render_header=lambda: _db_filter_header(coverage_text)
     )
     applied_filters = st.session_state.get("dashboard_display_filters")
-    if isinstance(applied_filters, (list, tuple)) and len(applied_filters) >= 2 and isinstance(applied_filters[1], list):
-        selected_categories = list(applied_filters[1])
+    period_sel = None
+    if isinstance(applied_filters, (list, tuple)) and applied_filters:
+        if isinstance(applied_filters[0], (tuple, list)) and len(applied_filters[0]) == 2:
+            period_sel = (applied_filters[0][0], applied_filters[0][1])
+        if len(applied_filters) >= 2 and isinstance(applied_filters[1], list):
+            selected_categories = list(applied_filters[1])
     if coverage_end is None or filtered_transactions.empty:
         st.info("No valid transactions match these filters.")
         sales_view = {}
+    elif tx_bounds is not None and period_sel == tx_bounds and not selected_categories and analytics:
+        sales_view = analytics
     else:
-        sales_view = _dashboard_analytics(filtered_transactions, str(coverage_end))
+        ds_id = st.session_state.get("active_dataset_id")
+        if ds_id:
+            cache_key = (str(ds_id), str(period_sel), tuple(sorted(selected_categories)), len(transactions), len(filtered_transactions), str(coverage_end))
+            sales_view = _dashboard_analytics_keyed(cache_key, filtered_transactions)
+        else:
+            sales_view = _dashboard_analytics(filtered_transactions, str(coverage_end))
 
 summary = sales_view["sales_summary"].iloc[0] if sales_view else None
 if summary is not None and local_review_mode in {"real", "synthetic"}:

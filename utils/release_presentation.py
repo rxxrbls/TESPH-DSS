@@ -2,9 +2,15 @@
 
 Never modify analytical keys or infer a missing seller code from an internal key.
 """
+from collections import OrderedDict
+from hashlib import sha256
 import re
+from threading import Lock
 import numpy as np
 import pandas as pd
+
+_VARIATION_SOURCE_CACHE: OrderedDict[tuple, dict[str, str]] = OrderedDict()
+_VARIATION_CACHE_LOCK = Lock()
 
 
 def item_code(value, *, verified=True):
@@ -94,10 +100,30 @@ def attach_verified_variation(frame, transactions, mapping):
     variation = next((c for c in ('standardized_variation_name','Variation Name') if c in transactions),None)
     if variation is None or pairs.empty:
         return result
-    source = transactions[['product_key',variation]].dropna().drop_duplicates().copy()
-    source[variation] = source[variation].astype(str).str.strip()
-    source = source.loc[source[variation].ne('') & ~source['product_key'].duplicated(False)]
-    lookup = pairs.merge(source,on='product_key',how='inner',validate='one_to_one').set_index('SKU')[variation].to_dict()
+    if len(transactions) >= 500:
+        digest = sha256(pd.util.hash_pandas_object(transactions[['product_key', variation]], index=False).values.tobytes()).hexdigest()
+        cache_key = (variation, digest)
+        with _VARIATION_CACHE_LOCK:
+            source_map = _VARIATION_SOURCE_CACHE.get(cache_key)
+            if source_map is not None:
+                _VARIATION_SOURCE_CACHE.move_to_end(cache_key)
+    else:
+        cache_key = None
+        source_map = None
+    if source_map is None:
+        source = transactions[['product_key',variation]].dropna().drop_duplicates().copy()
+        source[variation] = source[variation].astype(str).str.strip()
+        source = source.loc[source[variation].ne('') & ~source['product_key'].duplicated(False)]
+        source_map = dict(zip(source['product_key'], source[variation]))
+        if cache_key is not None:
+            with _VARIATION_CACHE_LOCK:
+                _VARIATION_SOURCE_CACHE[cache_key] = source_map
+                _VARIATION_SOURCE_CACHE.move_to_end(cache_key)
+                while len(_VARIATION_SOURCE_CACHE) > 4:
+                    _VARIATION_SOURCE_CACHE.popitem(last=False)
+    mapped_var = pairs['product_key'].map(source_map)
+    valid_pairs = pairs.assign(_var=mapped_var).dropna(subset=['_var'])
+    lookup = dict(zip(valid_pairs['SKU'], valid_pairs['_var']))
     result['Variation'] = result['SKU'].map(lookup).fillna('')
     if 'Product' in result:
         result['Display Product'] = result['Product'].fillna('Unnamed product').astype(str) + result['Variation'].map(lambda v: ' / '+v if v else '')

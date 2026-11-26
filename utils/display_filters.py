@@ -1,7 +1,10 @@
 """Shared display filters and product-scope help for analytical pages."""
 
-from datetime import date
+from collections import OrderedDict
+from datetime import date, datetime
+from hashlib import sha256
 from html import escape
+from threading import Lock
 
 import pandas as pd
 import streamlit as st
@@ -12,6 +15,41 @@ from utils.filter_identity import product_choices, exact_product_rows
 
 
 ALL_CATEGORIES = "All Categories"
+_SALES_META_CACHE: OrderedDict[tuple, tuple] = OrderedDict()
+_SALES_META_LOCK = Lock()
+
+
+def _sales_filter_metadata(transactions: pd.DataFrame):
+    cols = [c for c in ("order_date", "final_category", "Order Status") if c in transactions.columns]
+    cache_key = None
+    if len(transactions) >= 5000 and cols:
+        digest = sha256(pd.util.hash_pandas_object(transactions[cols], index=True).values.tobytes()).hexdigest()
+        cache_key = (tuple(cols), digest)
+        with _SALES_META_LOCK:
+            cached = _SALES_META_CACHE.get(cache_key)
+            if cached is not None:
+                _SALES_META_CACHE.move_to_end(cache_key)
+                return cached
+    dates = pd.to_datetime(transactions["order_date"], errors="coerce")
+    has_dates = bool(dates.notna().any())
+    bounds = (dates.min().date(), dates.max().date()) if has_dates else None
+    categories = tuple(sorted(transactions["final_category"].dropna().astype(str).unique()))
+    recorded_statuses = ()
+    if "Order Status" in transactions.columns:
+        recorded_statuses = tuple(
+            s for s in sorted(
+                transactions["Order Status"].dropna().astype(str).str.strip().unique()
+            )
+            if s and s not in {"All", "With Sales", "Zero Sales"}
+        )
+    meta = (dates, bounds, categories, recorded_statuses)
+    if cache_key is not None:
+        with _SALES_META_LOCK:
+            _SALES_META_CACHE[cache_key] = meta
+            _SALES_META_CACHE.move_to_end(cache_key)
+            while len(_SALES_META_CACHE) > 4:
+                _SALES_META_CACHE.popitem(last=False)
+    return meta
 
 
 def approved_categories(results):
@@ -105,31 +143,73 @@ def coverage_title(title, description, categories=()):
     )
 
 
-def filter_panel(page, fields, *, scope=(), render_header=None):
+def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=None):
     """Render form fields and return their last submitted values."""
     state_key = f"{page}_display_filters"
     identity = (st.session_state.get("authenticated_username"),
                 st.session_state.get("active_dataset_id"),
                 st.session_state.get("inventory_snapshot_id") if page not in ("dashboard", "sales") else None,
-                scope, fields)
+                scope, fields if identity_fields is None else identity_fields)
     defaults = [default for _, _, default, _ in fields]
     if st.session_state.get(state_key + "_identity") != identity:
         st.session_state[state_key + "_identity"] = identity
-        st.session_state[state_key] = defaults
+        st.session_state[state_key] = list(defaults)
         st.session_state.pop(f"{page}_exact_product", None)
         st.session_state[f"{page}_page"] = 1
         for index, default in enumerate(defaults):
             st.session_state[f"{state_key}_{index}"] = default
-    applied = st.session_state[state_key]
+    applied = list(st.session_state[state_key])
+    # Drop incompatible selections from dependent filters when parent options narrow.
+    for index, (_, kind, default, options) in enumerate(fields):
+        key = f"{state_key}_{index}"
+        val = applied[index]
+        if kind == "select" and options and val not in options:
+            applied[index] = default
+            st.session_state[state_key] = applied
+            st.session_state[key] = default
+        elif kind == "multi":
+            valid_vals = [v for v in (val or []) if v in options]
+            if valid_vals != list(val or []):
+                applied[index] = valid_vals
+                st.session_state[state_key] = applied
+                st.session_state[key] = valid_vals
+        elif kind == "range" and options and (
+            not isinstance(val, (tuple, list))
+            or len(val) != 2
+            or val[0] < options[0]
+            or val[1] > options[1]
+            or val[0] > val[1]
+        ):
+            applied[index] = default
+            st.session_state[state_key] = applied
+            st.session_state[key] = default
+        elif kind == "date" and options:
+            if len(options) == 1 and val != options[0]:
+                applied[index] = options[0]
+                st.session_state[state_key] = applied
+                st.session_state[key] = options[0]
+            elif len(options) == 2 and (
+                not isinstance(val, date)
+                or isinstance(val, datetime)
+                or val < options[0]
+                or val > options[1]
+            ):
+                applied[index] = default
+                st.session_state[state_key] = applied
+                st.session_state[key] = default
 
     def reset():
-        st.session_state[state_key] = defaults
+        st.session_state.pop(state_key + "_identity", None)
+        st.session_state[state_key] = list(defaults)
         st.session_state.pop(f"{page}_exact_product", None)
         st.session_state[f"{page}_page"] = 1
         for index, default in enumerate(defaults):
             st.session_state[f"{state_key}_{index}"] = default
         if page == "sales":
             st.session_state["sp_review_page"] = 1
+        elif page == "sf":
+            st.session_state.pop("sf_active_historical_cutoff", None)
+            st.session_state.pop("sf_pending_filter_updates", None)
 
     st.html("""
     <style>
@@ -197,8 +277,26 @@ def filter_panel(page, fields, *, scope=(), render_header=None):
                     value = st.date_input(label, min_value=options[0],
                                           max_value=options[1], key=key)
                 elif kind == "date":
-                    value = st.date_input(label, value=None, min_value=date(1900, 1, 1),
-                                          max_value=date(2100, 12, 31), key=key)
+                    if len(options) == 1:
+                        # Only one valid date — lock the picker without passing a duplicate default value.
+                        value = st.date_input(
+                            label, value=None,
+                            min_value=options[0], max_value=options[0],
+                            key=key, disabled=True,
+                        )
+                    elif len(options) == 2:
+                        # Two-element options = (min_date, max_date) range bounds.
+                        value = st.date_input(
+                            label, value=None,
+                            min_value=options[0], max_value=options[1],
+                            key=key,
+                        )
+                    else:
+                        value = st.date_input(
+                            label, value=None,
+                            min_value=date(1900, 1, 1), max_value=date(2100, 12, 31),
+                            key=key,
+                        )
                 elif kind == "search":
                     value = st.text_input(label, key=key, placeholder="Search product or item code")
                 elif kind == "multi":
@@ -228,22 +326,20 @@ def filter_panel(page, fields, *, scope=(), render_header=None):
 
 
 def sales_filters(page, transactions, *, search=False, sales_status=False, render_header=None):
-    dates = pd.to_datetime(transactions["order_date"], errors="coerce")
-    if not dates.notna().any():
+    dates, bounds, categories, recorded_statuses = _sales_filter_metadata(transactions)
+    if bounds is None:
         st.info("Date filters are unavailable because there are no valid order dates.")
         return transactions, None
-    bounds = (dates.min().date(), dates.max().date())
-    categories = tuple(sorted(transactions["final_category"].dropna().astype(str).unique()))
     fields = [("Date range", "range", bounds, bounds),
               ("Category", "multi", [], categories)]
     if search:
         fields.append(("Product / Item Code search", "search", "", ()))
     if sales_status:
-        fields.append(("Sales status", "select", "All", ("All", "With Sales", "Zero Sales")))
+        fields.append(("Sales status", "select", "All", ("All", "With Sales", "Zero Sales", *recorded_statuses)))
     period, category_filter, *additional = filter_panel(page, fields, render_header=render_header)
     query = additional[0] if search else ""
     selected = sales_filter_rows(transactions, period, category_filter, query,
-                                 additional[-1] if sales_status else "All")
+                                 additional[-1] if sales_status else "All", _dates=dates)
     if search:
         selected = exact_product_filter(page, selected, key_column="product_key",
                                         name_column="final_base_product_name", sku_column="SKU Reference No.")

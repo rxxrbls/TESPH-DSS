@@ -873,7 +873,8 @@ div[data-testid="stDialog"]:has(.rr-detail-intro) .rr-detail-evidence{grid-templ
 
 
 guard_protected_page()
-ensure_derived_outputs_for_active_dataset(include_forecast=False, include_prescriptive=True)
+with st.spinner("Preparing restock recommendations..."):
+    ensure_derived_outputs_for_active_dataset(include_forecast=False, include_prescriptive=True)
 prescriptive_status = ensure_prescriptive_results_loaded()
 render_page_shell("Restock Recommendations", "Action Planning · Prescriptive")
 _rr_styles()
@@ -916,6 +917,9 @@ decision_dates = input_dates(forecasts)
 assessment_date = saved_date(decision_dates["Stock Snapshot Date"])
 from utils.assessment_dates import context_for_rows
 restock_context = context_for_rows(decision_dates, recommendations)
+scoped_recommendations = display_rows(recommendations, category_col, categories) if category_col else recommendations.iloc[0:0]
+precomputed_groups = scoped_recommendations.apply(_rr_group, axis=1) if not scoped_recommendations.empty else pd.Series(dtype=str)
+available_groups = tuple(sorted(set(precomputed_groups))) if not precomputed_groups.empty else ()
 
 
 @st.fragment
@@ -931,24 +935,26 @@ def _render_restock_interactions():
                     '</div></div>', unsafe_allow_html=True)
     with header_right:
         export_slot = st.empty()
+    from utils.inventory_audit_view import validated_snapshot_options
     before_restock(decision_guidance(restock_context))
-    scoped = display_rows(recommendations, category_col, categories)
-    available_groups = tuple(sorted(set(scoped.apply(_rr_group, axis=1)))) if not scoped.empty else ()
-    selected_date, category, status, search = filter_panel("rr", [
-        ("Stock snapshot date", "date", assessment_date, ()),
+    snap_options, default_snap_label = validated_snapshot_options(assessment_date)
+    st.caption("Available stock snapshot dates reflect validated uploaded stock records.")
+    selected_date_label, category, status, search = filter_panel("rr", [
+        ("Stock snapshot date", "select", default_snap_label, tuple(snap_options.keys()) or ("Unavailable",)),
         ("Category", "select", ALL_CATEGORIES, (ALL_CATEGORIES, *categories)),
         ("Recommendation type", "select", "All Recommendations",
          ("All Recommendations", *available_groups)),
         ("Product / Item Code search", "search", "", ()),
     ])
+    selected_date = snap_options.get(selected_date_label, (None, None))[0]
     if not categories or not category_col:
         st.info("The approved category scope is unavailable for these recommendations.")
         return
     if not supports_date(selected_date, assessment_date, "stock snapshot date"):
         return
 
-    filtered = display_rows(recommendations, category_col, categories, category, search)
-    groups = filtered.apply(_rr_group, axis=1) if not filtered.empty else pd.Series(dtype=str)
+    filtered = display_rows(scoped_recommendations, category_col, categories, category, search)
+    groups = precomputed_groups.loc[filtered.index] if not filtered.empty else pd.Series(dtype=str)
     if status != "All Recommendations":
         filtered = filtered.loc[groups.eq(status)] if not groups.empty else filtered
         groups = groups.loc[filtered.index]
