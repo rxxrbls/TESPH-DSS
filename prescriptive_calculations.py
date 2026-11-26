@@ -241,6 +241,10 @@ def _read_stock_export_file(path: str | Path) -> pd.DataFrame:
 
     suffix = source.suffix.casefold()
     if suffix == ".csv":
+        with source.open("rb") as stream:
+            if stream.read(64).startswith(b"version https://git-lfs.github.com/spec/v1"):
+                from baseline_integrity import BaselineUnavailableError
+                raise BaselineUnavailableError(f"{source.name} is a Git LFS pointer; restore the original payload.")
         return pd.read_csv(source, header=None, dtype="object", low_memory=False, keep_default_na=False)
     if suffix == ".xlsx":
         try:

@@ -938,7 +938,7 @@ def _render_restock_interactions():
     from utils.inventory_audit_view import validated_snapshot_options
     before_restock(decision_guidance(restock_context))
     snap_options, default_snap_label = validated_snapshot_options(assessment_date)
-    st.caption("Available stock snapshot dates reflect validated uploaded stock records.")
+    st.caption("Available stock snapshot dates reflect validated stock records, including the bundled historical snapshot.")
     selected_date_label, category, status, search = filter_panel("rr", [
         ("Stock snapshot date", "select", default_snap_label, tuple(snap_options.keys()) or ("Unavailable",)),
         ("Category", "select", ALL_CATEGORIES, (ALL_CATEGORIES, *categories)),

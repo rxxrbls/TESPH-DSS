@@ -9,7 +9,7 @@ from zlib import compress, decompress
 
 import pandas as pd
 from utils.inventory_store import _connect, _frame_from_json
-from utils.account_store import OPERATIONAL_DB_PATH
+from utils.runtime_paths import OPERATIONAL_DB_PATH
 from utils.stock_diagnostics import stock_stage
 
 

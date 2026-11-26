@@ -33,7 +33,7 @@ from sku_forecasting import (
     tune_parameters,
     validate_mapping,
 )
-from utils.account_store import OPERATIONAL_DB_PATH
+from utils.runtime_paths import OPERATIONAL_DB_PATH
 from utils.inventory_store import _connect
 from utils.recommendation_store import _decode_frame, _encode_frame, forecast_version
 
@@ -143,6 +143,9 @@ def _save_db_cached(
                 payload,
             ),
         )
+        # Keep only the most recent six historical results per dataset and 24 overall.
+        conn.execute("DELETE FROM historical_forecast_cache WHERE dataset_id=? AND rowid NOT IN (SELECT rowid FROM historical_forecast_cache WHERE dataset_id=? ORDER BY created_at DESC, rowid DESC LIMIT 6)", (str(dataset_id), str(dataset_id)))
+        conn.execute("DELETE FROM historical_forecast_cache WHERE rowid NOT IN (SELECT rowid FROM historical_forecast_cache ORDER BY created_at DESC, rowid DESC LIMIT 24)")
 
 
 def build_historical_mapping(past_tx: pd.DataFrame, selected_cats: set[str]) -> pd.DataFrame:
@@ -529,8 +532,14 @@ def get_historical_cutoff_forecast(
                 "results": {},
             }
     official_cats_key = "|".join(sorted(official_categories)) if official_categories else ""
+    if not dataset_id:
+        # Never share a generic cache key across unrelated transaction snapshots.
+        from hashlib import sha256
+        digest = sha256(pd.util.hash_pandas_object(transactions, index=True).values.tobytes())
+        digest.update(repr((tuple(transactions.columns), tuple(map(str, transactions.dtypes)))).encode())
+        dataset_id = "content-" + digest.hexdigest()
     return _compute_cached_historical(
-        str(dataset_id or "active"),
+        str(dataset_id),
         cutoff.isoformat(),
         forecast_version(),
         official_cats_key,

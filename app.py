@@ -12,7 +12,7 @@ from utils.components import (
     render_sidebar,
 )
 from utils.auth import is_authenticated, sync_browser_session
-from utils.state import initialize_app_state, restore_runtime_authority
+from utils.state import initialize_app_state, restore_runtime_authority, initialize_authenticated_results, get_inventory_snapshot_metadata
 
 
 NAVIGATION_LAYOUT_CSS = r"""
@@ -617,13 +617,23 @@ if not is_authenticated():
     render_login_screen()
     st.stop()
 
-if not st.session_state.get("_runtime_authority_loaded"):
-    with st.spinner("Signed in. Loading your saved sales data..."):
-        restore_runtime_authority()
+if not st.session_state.get("_runtime_authority_loaded") or not st.session_state.get("_login_outputs_initialized"):
+    with st.spinner("Signed in. Loading datasets and available analytical results..."):
+        initialize_authenticated_results()
 else:
     restore_runtime_authority()
 
 render_sidebar()
+if st.session_state.get("_baseline_stock_error"):
+    st.warning(st.session_state["_baseline_stock_error"])
+if (get_inventory_snapshot_metadata() or {}).get("stock_definition_status") == "pending_client_confirmation":
+    st.warning("Stock inventory is ready for historical analysis (September 9, 2026 snapshot). Actual sellability remains subject to client confirmation; historical results are not current purchasing advice.")
+if st.session_state.get("_runtime_restore_error"):
+    st.error(st.session_state["_runtime_restore_error"])
+    if st.button("Retry saved datasets", key="retry_runtime_restore"):
+        st.session_state.pop("_runtime_authority_loaded", None)
+        st.session_state.pop("_login_outputs_initialized", None)
+        st.rerun()
 local_review_mode = os.getenv("TESPH_LOCAL_REVIEW_MODE")
 if local_review_mode == "synthetic":
     scenario_id = os.getenv("TESPH_LOCAL_SCENARIO_ID")

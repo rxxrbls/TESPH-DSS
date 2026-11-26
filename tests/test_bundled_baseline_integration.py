@@ -5,8 +5,8 @@ import mca_refresh
 import utils.state as state
 
 
-@pytest.mark.parametrize("baseline,expected", [(True, 1), (False, 0)])
-def test_authenticated_forecasts_use_only_verified_bundled_fallback(monkeypatch, baseline, expected):
+@pytest.mark.parametrize("baseline,expected", [(True, 0), (False, 0)])
+def test_authenticated_forecasts_require_confirmed_active_stock(monkeypatch, baseline, expected):
     values = {"authenticated_username": "reviewer", "_using_bundled_baseline": baseline,
               "prepared_transactions": pd.DataFrame({"quantity": [1]})}
     monkeypatch.setattr(state.st, "session_state", values)

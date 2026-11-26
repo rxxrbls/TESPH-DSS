@@ -109,7 +109,7 @@ def review_after_sales(transactions, transaction_db=RUNTIME_DB_PATH):
     refresh_batch(path, batch_type="sales", calculate=calculate)
 
 
-def save_return_evidence(transactions, snapshot, coverage, *, store_path=None):
+def save_return_evidence(transactions, snapshot, coverage, *, store_path=None, only_if_absent=False):
     """Validate/persist request evidence independently of inventory and forecasts.
 
     Exact sales identities determine request decisions. Stock-linked rates and
@@ -129,7 +129,7 @@ def save_return_evidence(transactions, snapshot, coverage, *, store_path=None):
                 "mca_results": pd.DataFrame(columns=["SKU", *CRITERIA]),
                 "recommendation_results": pd.DataFrame(), "risk_results": pd.DataFrame()}
     return refresh_batch(path, batch_type="return_refund", snapshot=snapshot,
-                         coverage=coverage, calculate=calculate)
+                         coverage=coverage, calculate=calculate, only_if_absent=only_if_absent)
 
 
 def bundled_refund_inputs(*, using_bundled_baseline: bool) -> dict:
@@ -143,14 +143,12 @@ def bundled_refund_inputs(*, using_bundled_baseline: bool) -> dict:
     # corrupt evidence payload cannot establish return/refund coverage.
     import logging
     try:
-        from hashlib import sha256
+        from baseline_integrity import REFUNDS, verify_payload
         from three_criterion_mca import validate_snapshot
         # The historical confirmation applies to this original Git LFS object,
         # not an arbitrary partial CSV with the same name. Replacement exports
         # must be explicitly confirmed via Upload & Manage Data instead.
-        expected_sha256 = "5c5b47ba3a7a0d3345d6163712ccebc90e239401a521de8afd70c93046a894b7"
-        if sha256(source.read_bytes()).hexdigest() != expected_sha256:
-            raise ValueError("Original bundled refund evidence is missing or differs from its recorded LFS hash")
+        source = verify_payload(REFUNDS)
         snapshot = validate_snapshot(pd.read_csv(source, dtype=str, keep_default_na=False))
         if snapshot.empty:
             raise ValueError("Bundled return evidence is empty")

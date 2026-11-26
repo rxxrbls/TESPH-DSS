@@ -7,7 +7,7 @@ def priority_reason(row, population):
     variable = [c for c in CRITERIA if c in population and pd.to_numeric(population[c], errors='coerce').dropna().nunique() > 1]
     names = {'Sales Velocity': 'sales activity', 'Forecasted Demand': 'forecast demand', CRITERIA[2]: 'recorded return/refund rate'}
     if not variable:
-        return 'All evaluated criteria are constant across these products. The score does not distinguish business performance; equal scores are ordered by the original analysis identity.'
+        return 'All evaluated criteria are constant across these products. The score does not distinguish business performance; equal scores are ordered by SKU analysis identity (not necessarily a verified seller Item Code).'
     values = [(c, pd.to_numeric(row.get('Weighted ' + c), errors='coerce')) for c in variable]
     values = [(c,v) for c,v in values if pd.notna(v)]
     if not values:

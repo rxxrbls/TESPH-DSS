@@ -406,6 +406,10 @@ def run_prescriptive_pipeline(
         context["Date Alignment"] = "Mixed forecast horizons — diagnostic only"
         context["Operational Date Candidate"] = False
         context["Date Evidence Consistent"] = False
+    # A structurally validated historical workbook is not proof of sellable stock.
+    if "stock_definition_status" in inventory_crosswalk and inventory_crosswalk["stock_definition_status"].eq("pending_client_confirmation").any():
+        context["Stock Sellability Status"] = "Unconfirmed — historical evidence only"
+        context["Operational Date Candidate"] = False
     for frame in (risk, recommendation, mca_audit, mca):
         for field, value in context.items():
             frame[field] = value

@@ -16,7 +16,7 @@ GUIDES = [
     {
         "title": "Getting Started",
         "description": "An overview of TheEverythingShopPH and how to begin using the system.",
-        "body": "Start by signing in, checking the data status, uploading the latest Shopee transaction, stock, and (when available) return/refund files, then reviewing the generated analytics and recommendations.",
+        "body": "Sign in to load the bundled baseline automatically when no compatible saved data exists. Check dataset statuses and review the available analytics. Upload fresh Shopee files only when updating data.",
         "steps": [
             ("Sign in to your account", "Use your authorized credentials to access the system."),
             ("Check Data ready", "The top bar confirms that sales data is processed. Check each dataset status and the dated warnings before relying on forecast, risk, or purchasing outputs."),
@@ -32,7 +32,7 @@ GUIDES = [
             ("Choose the Shopee export", "Use the file uploader to select the latest transaction export."),
             ("Review detected schema", "Check the detected columns and validation output before relying on the dataset."),
             ("Process the data", "Process only validated files so dashboards and models use clean transaction data."),
-            ("Upload stock and return/refund evidence", "Validate the stock snapshot date and sellable quantities before using risk and replenishment pages. Return/refund evidence improves the related review outputs."),
+            ("Upload stock and return/refund evidence", "Validated historical stock is Ready for analysis even if physical sellability is unconfirmed. Confirm sellability and date alignment before operational purchasing. Review any outstanding return/refund evidence."),
         ],
     },
     {

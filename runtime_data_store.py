@@ -197,7 +197,7 @@ def _read_runtime_database(db_path: Path) -> RuntimeState | None:
             return None
         required = {"prepared_transactions", "ingestion_batches", "runtime_metadata"}
         if not required.issubset(tables):
-            return None
+            raise RuntimeError("Existing runtime database is missing required tables; restore or explicitly reset it.")
         # Chunk fetching avoids SQLite retaining a Python tuple for every row
         # while pandas also materializes the full transaction frame.
         transactions = _restore_prepared_dtypes(

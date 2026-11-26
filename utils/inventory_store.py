@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from utils.account_store import OPERATIONAL_DB_PATH
+from utils.runtime_paths import OPERATIONAL_DB_PATH
 
 
 def _connect(db_path=OPERATIONAL_DB_PATH) -> sqlite3.Connection:
@@ -97,6 +97,7 @@ def _metadata(row: sqlite3.Row) -> dict:
         "inventory_rows": int(row["inventory_rows"]),
         "crosswalk_rows": int(row["crosswalk_rows"]),
         "max_stock_age_days": int(row["max_stock_age_days"]),
+        "stock_definition_status": (row["stock_definition_status"] if "stock_definition_status" in row.keys() else json.loads(row["validation_json"]).get("stock_definition_status")),
         "source": "Saved backend snapshot",
     }
 
@@ -113,7 +114,8 @@ def load_active_inventory_metadata(
         row = conn.execute(
             "SELECT snapshot_id, owner_username, dataset_id, original_filename, stock_as_of, "
             "uploaded_at, validated_at, validation_status, downstream_status, is_active, "
-            "inventory_rows, crosswalk_rows, max_stock_age_days FROM inventory_snapshots "
+            "inventory_rows, crosswalk_rows, max_stock_age_days, "
+            "json_extract(validation_json, '$.stock_definition_status') AS stock_definition_status FROM inventory_snapshots "
             "WHERE owner_username = ? AND dataset_id = ? AND is_active = 1",
             (owner_username, dataset_id),
         ).fetchone()
@@ -148,7 +150,7 @@ def load_active_inventory_snapshot(
     }
 
 
-def save_active_inventory_snapshot(
+def _save_inventory_snapshot(
     *,
     owner_username: str,
     dataset_id: str,
@@ -161,12 +163,19 @@ def save_active_inventory_snapshot(
     validation: dict,
     max_stock_age_days: int | None = None,
     db_path=OPERATIONAL_DB_PATH,
-) -> dict:
+    only_if_absent: bool = False,
+    _historical_baseline: bool = False,
+) -> dict | None:
     """Atomically save and activate a fully validated replacement snapshot."""
     if not owner_username or not dataset_id:
         raise ValueError("A signed-in account and active transaction dataset are required to save inventory.")
     if not isinstance(stock_as_of, date) or not validation.get("valid"):
         raise ValueError("Only inventory with a valid, confirmed snapshot date can be saved.")
+    if validation.get("stock_definition_status") not in (None, "confirmed_net_sellable") and not (
+        _historical_baseline and only_if_absent
+        and validation.get("stock_definition_status") == "pending_client_confirmation"
+    ):
+        raise ValueError("Confirm the net sellable stock quantities before saving inventory.")
     if not isinstance(inventory, pd.DataFrame) or inventory.empty:
         raise ValueError("A non-empty validated inventory is required.")
     if not isinstance(crosswalk, pd.DataFrame):
@@ -193,6 +202,13 @@ def save_active_inventory_snapshot(
         conn.commit()
         try:
             conn.execute("BEGIN IMMEDIATE")
+            if only_if_absent and conn.execute(
+                "SELECT 1 FROM inventory_snapshots WHERE owner_username=? AND dataset_id=? LIMIT 1",
+                (owner_username, dataset_id),
+            ).fetchone():
+                # Never replace active or previously removed inventory on bootstrap.
+                conn.rollback()
+                return None
             conn.execute(
                 "INSERT INTO inventory_snapshots (snapshot_id, owner_username, dataset_id, "
                 "original_filename, stock_as_of, uploaded_at, validated_at, validation_status, "
@@ -234,8 +250,52 @@ def save_active_inventory_snapshot(
         "inventory_rows": len(inventory),
         "crosswalk_rows": len(crosswalk),
         "max_stock_age_days": max_stock_age_days,
+        "stock_definition_status": validation.get("stock_definition_status"),
         "source": "Saved backend snapshot",
     }
+
+
+def save_active_inventory_snapshot(**kwargs) -> dict | None:
+    """Manual replacement: never admit explicitly unconfirmed quantities."""
+    return _save_inventory_snapshot(_historical_baseline=False, **kwargs)
+
+
+def initialize_bundled_stock(owner_username, dataset_id, *, using_bundled_baseline, db_path=OPERATIONAL_DB_PATH):
+    """Restore or provision the exact governed stock workbook as historical evidence.
+
+    No client confirmation is inferred. Never replace a saved or removed snapshot,
+    and never combine the bundled stock with replacement sales datasets.
+    """
+    if not owner_username or not dataset_id:
+        return None
+    existing = load_active_inventory_metadata(owner_username, dataset_id, db_path=db_path)
+    if existing is not None or not using_bundled_baseline:
+        return existing
+    # Avoid re-reading the original workbook after an intentional removal.
+    if Path(db_path).is_file():
+        with closing(_connect(db_path)) as conn:
+            _ensure_schema(conn)
+            if conn.execute("SELECT 1 FROM inventory_snapshots WHERE owner_username=? AND dataset_id=? LIMIT 1",
+                            (owner_username, dataset_id)).fetchone():
+                return None
+    from baseline_integrity import STOCK, verify_payload
+    from etl_config import InventoryConfig
+    from etl_inventory import load_current_inventory, validate_current_inventory, build_inventory_crosswalk
+    from etl import load_final_table
+    source = verify_payload(STOCK)
+    verify_payload("final_outputs/dim_product.csv")
+    config = InventoryConfig(source_path=source, stock_as_of=date(2026, 9, 9), stock_definition_confirmed=False)
+    inventory = load_current_inventory(config)
+    validation = validate_current_inventory(inventory, config)
+    if not validation.get("valid"):
+        raise ValueError("Bundled stock failed structural validation.")
+    crosswalk = build_inventory_crosswalk(inventory, load_final_table("dim_product"), config)
+    now = datetime.now().astimezone().isoformat()
+    saved = _save_inventory_snapshot(owner_username=owner_username, dataset_id=dataset_id,
+        filename=source.name, stock_as_of=config.stock_as_of, uploaded_at=now, validated_at=now,
+        inventory=inventory, crosswalk=crosswalk, validation=validation, db_path=db_path,
+        only_if_absent=True, _historical_baseline=True)
+    return saved or load_active_inventory_metadata(owner_username, dataset_id, db_path=db_path)
 
 
 def update_active_inventory_downstream_status(

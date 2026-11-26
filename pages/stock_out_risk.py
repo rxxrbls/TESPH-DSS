@@ -1735,7 +1735,7 @@ def _render_risk_interactions() -> None:
         st.rerun(scope="app")
     before_restock(decision_guidance(risk_context))
     snap_options, default_snap_label = validated_snapshot_options(assessment_date)
-    st.caption("Available stock snapshot dates reflect validated uploaded stock records.")
+    st.caption("Available stock snapshot dates reflect validated stock records, including the bundled historical snapshot.")
     selected_date_label, active_category, active_search, active_risk = filter_panel("ir", [
         ("Stock snapshot date", "select", default_snap_label, tuple(snap_options.keys()) or ("Unavailable",)),
         ("Category", "select", ALL_CATEGORIES, (ALL_CATEGORIES, *categories)),

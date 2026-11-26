@@ -14,6 +14,7 @@ from utils.display_filters import (
     filter_panel, saved_date, exact_product_filter,
 )
 from utils.priority_explanation import priority_reason
+from utils.dataset_readiness import refund_dataset_status
 
 from three_criterion_mca import CRITERIA as THREE_CRITERIA, RATE as THREE_RATE, SCENARIOS
 from utils.components import empty_state, guard_protected_page, info_message, render_page_shell, section_header
@@ -516,6 +517,7 @@ def _render_empty_state_diagnostics(
     has_forecast: bool,
     forecast_count: int,
     has_returns: bool,
+    refund_status: str,
     error_message: str | None,
 ) -> None:
     st.markdown('<div style="height: 0.5rem;"></div>', unsafe_allow_html=True)
@@ -532,6 +534,15 @@ def _render_empty_state_diagnostics(
         badge_ready = '<span style="background-color:#E6F4EA;color:#137333;font-weight:700;padding:2px 8px;border-radius:12px;font-size:0.75rem;">Ready</span>'
         badge_missing = '<span style="background-color:#FCE8E6;color:#C5221F;font-weight:700;padding:2px 8px;border-radius:12px;font-size:0.75rem;">Action Needed</span>'
 
+        badge_review = '<span style="background-color:#EDF6FD;color:#28679A;font-weight:700;padding:2px 8px;border-radius:12px;font-size:0.75rem;">Needs Review</span>'
+        refund_badge = badge_ready if refund_status == "Ready" else badge_review if refund_status == "Needs Review" else badge_missing
+        refund_description = (
+            "Evidence is loaded; review outstanding coverage or evidence issues in Upload &amp; Manage Data."
+            if refund_status == "Needs Review" else
+            "Coverage confirmed and recorded return rates ready." if refund_status == "Ready" and has_returns else
+            "Evidence is validated; connected return rates are not available for this assessment." if refund_status == "Ready" else
+            "Action needed: Upload the actual cleaned return/refund CSV and confirm its coverage in Upload &amp; Manage Data. Dates alone do not establish zero refunds."
+        )
         c1, c2 = st.columns(2, gap="small")
         with c1:
             st.markdown(
@@ -582,10 +593,10 @@ def _render_empty_state_diagnostics(
                 <div style="border:1px solid #E5E7EB; border-radius:8px; padding:12px; margin-bottom:10px; background:#FAFAFA;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                         <strong style="font-size:0.88rem;">4. Return/Refund Evidence</strong>
-                        {badge_ready if has_returns else badge_missing}
+                        {refund_badge}
                     </div>
                     <p style="margin:0; font-size:0.8rem; color:#6B7280;">
-                        {f'Coverage confirmed and recorded return rates ready.' if has_returns else 'Action needed: Upload the actual cleaned return/refund CSV and confirm its coverage in Upload & Manage Data. Dates alone do not establish zero refunds.'}
+                        {refund_description}
                     </p>
                 </div>
                 """,
@@ -599,7 +610,7 @@ def _render_empty_state_diagnostics(
                 <ol style="margin:6px 0 0; padding-left:20px; font-size:0.82rem; color:#374151; line-height:1.6;">
                     <li>Navigate to <strong>Upload &amp; Manage Data</strong> from the navigation menu.</li>
                     <li>Ensure your sales dataset and stock inventory snapshot are validated and connected.</li>
-                    <li>Expand the <strong>Return/refund data — three-criterion priority score</strong> section to upload the cleaned return/refund CSV and confirm its coverage.</li>
+                    <li>Expand the <strong>Return/refund data — three-criterion priority score</strong> section to review existing evidence and coverage, or upload a replacement if needed.</li>
                     <li>Return here to view prioritized product rankings with balanced equal-third weights.</li>
                 </ol>
                 <p style="margin:8px 0 0; font-size:0.78rem; color:#6B7280; font-style:italic;">
@@ -660,6 +671,10 @@ if mca.empty:
         audit is not None and THREE_RATE in audit.columns and audit[THREE_RATE].notna().any()
     )
 
+    from mca_refresh import review_path
+    from return_refund_store import load_upload_summary
+    refund_status = refund_dataset_status(load_upload_summary(review_path()))
+
     _render_empty_state_diagnostics(
         has_txns=has_txns,
         txns_count=txns_count,
@@ -668,6 +683,7 @@ if mca.empty:
         has_forecast=has_forecast,
         forecast_count=forecast_count,
         has_returns=has_returns,
+        refund_status=refund_status,
         error_message=error_message,
     )
     st.stop()

@@ -220,6 +220,10 @@ def validate_final_schema(columns, table_name: str) -> None:
 
 def _read_final_csv(path: Path, table_name: str) -> pd.DataFrame:
     expected = list(FINAL_SCHEMAS[table_name])
+    with path.open("rb") as probe:
+        if probe.read(64).startswith(b"version https://git-lfs.github.com/spec/v1"):
+            from baseline_integrity import BaselineUnavailableError
+            raise BaselineUnavailableError(f"{path.name} is a Git LFS pointer; restore the original payload.")
     with path.open("r", newline="", encoding="utf-8-sig") as stream:
         reader = csv.reader(stream)
         try:
@@ -259,72 +263,13 @@ def load_final_table(table_name: str, output_dir: str | Path = FINAL_OUTPUT_DIR)
 
 
 def _rebuild_historical_baseline_if_stale(output_dir: str | Path = FINAL_OUTPUT_DIR) -> pd.DataFrame:
-    """Read the governed baseline or reconstruct it from the supplied workbooks.
-
-    Never publish a partial recovery after a malformed or unreadable export.
-    Noncanonical test/user directories retain their strict file contract.
-    """
+    """Load the immutable handoff; never replace it with a nonidentical reconstruction."""
     base = Path(output_dir)
     path = base / "prepared_transactions.csv"
-    if base.resolve() != Path(FINAL_OUTPUT_DIR).resolve():
-        return _read_final_csv(path, "prepared_transactions")
-    from filelock import FileLock
-    base.mkdir(parents=True, exist_ok=True)
-    with FileLock(str(base / ".baseline-recovery.lock"), timeout=300):
-        if path.is_file():
-            with path.open("rb") as stream:
-                pointer = stream.readline().startswith(b"version https://git-lfs.github.com/spec/v1")
-            if not pointer:
-                candidate = _read_final_csv(path, "prepared_transactions")
-                dates = pd.to_datetime(candidate["order_date"], errors="coerce")
-                if not candidate.empty and dates.notna().all() and dates.min() <= pd.Timestamp("2020-05-22") and dates.max() >= pd.Timestamp("2026-04-24"):
-                    return candidate
-                # An existing real but incomplete baseline is not overwritten.
-                raise ValueError("The historical baseline has unexpected date coverage. Restore the verified full baseline before use.")
-        raw_root = ROOT / "raw_data"
-        sources = [file for file in sorted(raw_root.glob("**/*.xlsx")) if "current_stock" not in file.parts]
-        if not sources:
-            raise FileNotFoundError("Restore the original baseline LFS object or historical workbooks.")
-        frames = []
-        for file in sources:
-            # Only a valid, header-only monthly export can be skipped.
-            try:
-                raw = extract_file(file, allow_empty=True)
-                if raw.empty:
-                    continue
-                raw["source_file"] = file.name
-                raw["source_folder"] = file.parent.name
-                frames.append(raw)
-            except (ValueError, OSError) as exc:
-                raise ValueError(f"Historical recovery stopped: could not validate {file.name}. No baseline was replaced.") from exc
-        if not frames:
-            raise ValueError("Historical exports contain no transactions")
-        combined = pd.concat(frames, ignore_index=True)
-        del frames
-        business_columns = [column for column in combined.columns if column not in TRACKING_COLUMNS]
-        combined = combined.drop_duplicates(subset=business_columns, ignore_index=True)
-        from final_etl_handoff import EXPECTED
-        if len(combined) != EXPECTED["final_rows"]:
-            raise ValueError(f"Historical recovery row count differs from the governed baseline ({len(combined):,} vs {EXPECTED['final_rows']:,}); restore the original LFS payload or reconcile source files.")
-        transformed = transform_transactions(combined)
-        del combined
-        # Use the governed product bridge and existing prepared-table logic;
-        # full star dimensions can be constructed from the validated snapshot.
-        from final_etl_handoff import prepare_product_dimension, create_prepared
-        product = prepare_product_dimension(transformed)
-        _, prepared, unmatched = create_prepared(product, transactions=transformed, save_to_disk=False)
-        validate_final_schema(prepared.columns, "prepared_transactions")
-        dates = pd.to_datetime(prepared["order_date"], errors="coerce")
-        if not unmatched.empty or dates.isna().any() or dates.min() != pd.Timestamp("2020-05-22") or dates.max() != pd.Timestamp("2026-04-24"):
-            raise ValueError("Recovered history does not match the governed date/product contract; no baseline was replaced.")
-        fd, temp = tempfile.mkstemp(prefix=".prepared-", suffix=".csv", dir=base)
-        os.close(fd)
-        try:
-            prepared.to_csv(temp, index=False, encoding="utf-8-sig")
-            os.replace(temp, path)
-        finally:
-            Path(temp).unlink(missing_ok=True)
-        return prepared
+    if base.resolve() == Path(FINAL_OUTPUT_DIR).resolve():
+        from baseline_integrity import SALES, verify_payload
+        path = verify_payload(SALES)
+    return _read_final_csv(path, "prepared_transactions")
 
 
 def load_prepared_transactions(output_dir: str | Path = FINAL_OUTPUT_DIR) -> pd.DataFrame:

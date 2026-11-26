@@ -10,6 +10,7 @@ from utils.stock_diagnostics import stock_stage
 
 
 _stock_bundle_restore_lock = Lock()
+_login_initialization_lock = Lock()
 
 
 class DataStatus(str, Enum):
@@ -97,7 +98,7 @@ def restore_runtime_authority() -> None:
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return
 
-    if st.session_state.get("_runtime_authority_loaded") and st.session_state.get("active_dataset_id") is not None:
+    if st.session_state.get("_runtime_authority_loaded"):
         return
 
     import logging
@@ -118,11 +119,52 @@ def restore_runtime_authority() -> None:
         from mca_refresh import review_path
         from return_refund_store import load_evidence
         r_path = review_path()
+        if runtime.bootstrapped_from_baseline and load_evidence(r_path) is None:
+            try:
+                from mca_refresh import bundled_refund_inputs, save_return_evidence
+                inputs = bundled_refund_inputs(using_bundled_baseline=True)
+                if inputs:
+                    save_return_evidence(txns, **inputs, only_if_absent=True)
+            except Exception:
+                _log.exception("Bundled refund initialization failed; sales remain available")
         st.session_state["three_criterion_active"] = load_evidence(r_path) is not None
-    except Exception:
+        try:
+            from utils.inventory_store import initialize_bundled_stock
+            metadata = initialize_bundled_stock(
+                str(st.session_state.get("authenticated_username") or "").strip(), runtime.dataset_id,
+                using_bundled_baseline=runtime.bootstrapped_from_baseline,
+            )
+            st.session_state["inventory_snapshot_metadata"] = metadata
+            st.session_state["inventory_snapshot_id"] = (metadata or {}).get("snapshot_id")
+            st.session_state.pop("_inventory_metadata_scope", None)
+            st.session_state.pop("_inventory_payload_scope", None)
+            st.session_state.pop("_baseline_stock_error", None)
+        except Exception:
+            _log.exception("Bundled stock initialization failed; sales remain available")
+            st.session_state["_baseline_stock_error"] = "Bundled stock could not be loaded. Existing saved data has not been replaced. Check server logs."
+        st.session_state.pop("_runtime_restore_error", None)
+    except Exception as exc:
+        from baseline_integrity import BaselineUnavailableError
+        st.session_state["_runtime_restore_error"] = (str(exc) if isinstance(exc, BaselineUnavailableError)
+            else "Saved sales data could not be restored. Check the server logs and runtime storage.")
         _log.exception("Runtime authority restore failed; app will show an empty state until the user requests data.")
         st.session_state["_runtime_authority_loaded"] = True
         st.session_state["_bootstrapped"] = True
+
+
+def initialize_authenticated_results() -> None:
+    """Initialize once per authenticated session; concurrent logins reuse saved bundles."""
+    if not st.session_state.get("authenticated") or not st.session_state.get("authenticated_username"):
+        return
+    with _login_initialization_lock:
+        restore_runtime_authority()
+        if st.session_state.get("_runtime_restore_error"):
+            return
+        scope = (st.session_state.get("authenticated_username"), st.session_state.get("active_dataset_id"))
+        if st.session_state.get("_login_outputs_initialized") == scope:
+            return
+        ensure_derived_outputs_for_active_dataset(include_analytics=True, include_forecast=True, include_prescriptive=True)
+        st.session_state["_login_outputs_initialized"] = scope
 
 
 def ensure_derived_outputs_for_active_dataset(
@@ -175,6 +217,14 @@ def ensure_derived_outputs_for_active_dataset(
     if st.session_state.get("authenticated_username") and not st.session_state.get("_using_bundled_baseline", False):
         st.session_state["prescriptive_error_message"] = (
             "Priority Recommendations are pending generation for the current dataset.")
+        return
+
+    if st.session_state.get("authenticated_username"):
+        message = "No compatible historical stock snapshot is available. Check Upload & Manage Data for details."
+        if include_forecast:
+            st.session_state["forecast_error_message"] = message
+        if include_prescriptive:
+            st.session_state["prescriptive_error_message"] = message
         return
 
     if include_forecast and not has_valid_forecast_for_active_dataset():
@@ -322,6 +372,7 @@ def _ensure_persisted_stock_outputs(
                     )
                     update_inventory_downstream_status("ready")
     except Exception as exc:
+        log.exception("Stock-linked output generation failed")
         message = f"Saved stock is available, but dependent outputs could not be refreshed ({type(exc).__name__})."
         if include_forecast and not has_valid_forecast_for_active_dataset():
             st.session_state["forecast_error_message"] = message
@@ -403,6 +454,8 @@ def _prepare_default_inventory_forecasts(
     from forecasting_pipeline import run_forecasting_pipeline
     from prescriptive_pipeline import build_sku_mapping_from_stock_upload
 
+    if st.session_state.get("authenticated_username"):
+        raise ValueError("Confirm and activate stock through Upload & Manage Data first.")
     if not CURRENT_INVENTORY_SOURCE.is_file():
         raise FileNotFoundError(
             "Current-stock workbook is required to prepare mapped SKU forecasts."
@@ -478,7 +531,9 @@ def _ensure_default_prescriptive_outputs(txns: pd.DataFrame) -> None:
             mca_sensitivity=prescriptive.get("mca_sensitivity"),
         )
         st.session_state["mca_sensitivity"] = prescriptive.get("mca_sensitivity")
-        st.session_state["three_criterion_active"] = True
+        from return_refund_store import load_evidence
+        from mca_refresh import review_path
+        st.session_state["three_criterion_active"] = load_evidence(review_path()) is not None
     except Exception:
         _log.exception("Default prescriptive output generation failed")
         set_prescriptive_results(
@@ -592,6 +647,8 @@ def set_etl_results(
     """Store one coherent active runtime snapshot in session state."""
     from sales_processing import SALES_RULE_VERSION
     st.session_state["_using_bundled_baseline"] = False
+    st.session_state["_runtime_authority_loaded"] = True
+    st.session_state.pop("_runtime_restore_error", None)
     st.session_state["star_schema"] = star_schema
     st.session_state["prepared_transactions"] = prepared_transactions
     st.session_state["processed_sales"] = processed_sales
@@ -941,6 +998,7 @@ def get_inventory_snapshot_metadata() -> dict | None:
             "validation_status": "validated",
             "downstream_status": "ready",
             "inventory_rows": validation.get("row_count"),
+            "stock_definition_status": validation.get("stock_definition_status"),
             "source": "Current session",
         }
     return None

@@ -24,8 +24,7 @@ from urllib.parse import quote
 import streamlit as st
 
 
-RUNTIME_DIR = Path("runtime_data")
-OPERATIONAL_DB_PATH = RUNTIME_DIR / "app_account.db"
+from utils.runtime_paths import RUNTIME_DIR, OPERATIONAL_DB_PATH
 BRANDING_DIR = RUNTIME_DIR / "branding"
 LOGO_DIR = BRANDING_DIR / "logos"
 DEFAULT_BUSINESS_NAME = "TheEverythingShopPH"

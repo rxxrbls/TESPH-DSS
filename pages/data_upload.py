@@ -13,6 +13,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 from utils.release_presentation import public_export
+from utils.dataset_readiness import stock_dataset_ready, dataset_status, refund_dataset_status
 
 from etl_config import InventoryConfig
 from etl_inventory import _without_view_metadata, build_inventory_crosswalk, load_current_inventory, validate_current_inventory
@@ -630,6 +631,7 @@ def _render_etl_pipeline(message: str | None = None) -> None:
 guard_protected_page()
 inventory_snapshot_metadata = get_inventory_snapshot_metadata()
 render_page_shell("Upload & Manage Data", "Data Management")
+
 st.markdown(
     """
     <style>
@@ -1087,11 +1089,7 @@ with _side_column:
     _inventory_metadata = inventory_snapshot_metadata
     _stock_feedback = get_stock_upload_feedback()
     _txn_ready = isinstance(_prepared, pd.DataFrame) and not _prepared.empty
-    _stock_ready = bool(
-        _inventory_metadata
-        and _inventory_metadata.get("validation_status") == "validated"
-        and _inventory_metadata.get("is_active", True)
-    )
+    _stock_ready = stock_dataset_ready(_inventory_metadata)
     _stock_needs_review = bool(
         not _stock_ready
         and (
@@ -1103,9 +1101,9 @@ with _side_column:
     from return_refund_store import load_upload_summary
     _return_summary = load_upload_summary(review_path())
     _returns_ready = bool(_return_summary and _return_summary["status"] == "Ready")
-    _txn_status = "Ready" if _txn_ready else "Needs Review" if uploaded_files else "Not Uploaded"
-    _stock_status = "Ready" if _stock_ready else "Needs Review" if _stock_needs_review else "Not Uploaded"
-    _return_status = _return_summary["status"] if _return_summary else "Needs Review" if return_upload else "Not Uploaded"
+    _txn_status = dataset_status(_txn_ready, bool(uploaded_files))
+    _stock_status = dataset_status(_stock_ready, _stock_needs_review)
+    _return_status = refund_dataset_status(_return_summary, return_upload is not None)
     def _render_dataset_status(status: str) -> str:
         if status == "Ready":
             return '<b class="dataset-status-ready">✓ Ready</b>'
@@ -1116,9 +1114,9 @@ with _side_column:
         return f"<b>{status}</b>"
 
     st.markdown(
-        '<div class="data-prep-card"><div class="du-side-heading"><span class="du-side-heading-icon">' + icon_svg('bar_chart_3', size=32, color='#C58300') + '</span><div class="du-side-heading-copy"><h3 class="data-prep-card-title">Dataset Status</h3><p>See which datasets are ready for analysis.</p></div></div>'
+        '<div class="data-prep-card"><div class="du-side-heading"><span class="du-side-heading-icon">' + icon_svg('bar_chart_3', size=32, color='#C58300') + '</span><div class="du-side-heading-copy"><h3 class="data-prep-card-title">Dataset Status</h3><p>See which datasets are ready for analysis, not whether they are ready for purchasing.</p></div></div>'
         f'<div class="data-prep-status"><span>Transaction Data</span>{_render_dataset_status(_txn_status)}</div>'
-        f'<div class="data-prep-status"><span>Stock Inventory</span>{_render_dataset_status(_stock_status)}</div>'
+        f'<div class="data-prep-status"><span>Current Stock Inventory</span>{_render_dataset_status(_stock_status)}</div>'
         f'<div class="data-prep-status"><span>Return/Refund Data</span>{_render_dataset_status(_return_status)}</div></div>',
         unsafe_allow_html=True,
     )
@@ -1425,6 +1423,8 @@ with stock_panel_slot.container():
                     if process_return_requested and return_upload:
                         st.session_state["_pending_process_return"] = True
             except Exception as exc:
+                import logging
+                logging.getLogger(__name__).exception("Manual stock processing failed")
                 if metadata is not None:
                     clear_stock_dependent_results()
                     set_stock_upload_feedback(

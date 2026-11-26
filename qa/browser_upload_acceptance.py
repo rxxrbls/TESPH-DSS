@@ -31,7 +31,11 @@ with sync_playwright() as p:
         expect(page.get_by_text('133,586 orders',exact=True)).to_be_visible()
         expect(page.get_by_text('2,116',exact=True)).to_be_visible()
         assert page.get_by_text('Not Uploaded',exact=True).count()==0
-        assert page.get_by_text('Needs Review',exact=True).count()==1
+        card = page.locator('.data-prep-card').filter(has=page.get_by_role('heading', name='Dataset Status', exact=True))
+        for label, status in [('Transaction Data', '✓ Ready'), ('Current Stock Inventory', '✓ Ready'), ('Return/Refund Data', 'Needs Review')]:
+            row = card.locator('.data-prep-status').filter(has=page.get_by_text(label, exact=True))
+            expect(row.locator('b')).to_have_text(status)
+        expect(page.get_by_text('Stock inventory is ready for historical analysis (September 9, 2026 snapshot). Actual sellability remains subject to client confirmation; historical results are not current purchasing advice.', exact=True)).to_be_visible()
         print('PASS initial persisted counts',flush=True)
         page.reload()
         expect(page.get_by_text('2,839 requests',exact=True)).to_be_visible(timeout=60000)

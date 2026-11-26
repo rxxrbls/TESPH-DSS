@@ -1,0 +1,118 @@
+=== Focused pytest ===
+............                                                             [100%]
+12 passed in 1.63s
+
+=== Genuine isolated login-state regression ===
+genuine sales loaded 226203 15.76
+stock stage=prepare_analytics start rss_mib=552 peak_rss_mib=743 dimensions={'transactions_shape': (226203, 76)}
+stock stage=prepare_analytics complete elapsed_s=8.07 rss_mib=564 peak_rss_mib=762 dimensions={'transactions_shape': (226203, 76)}
+stock stage=forecast start rss_mib=564 peak_rss_mib=762 dimensions={'transactions_shape': (226203, 76), 'crosswalk_rows': 1980}
+stock stage=forecast complete elapsed_s=66.47 rss_mib=684 peak_rss_mib=762 dimensions={'transactions_shape': (226203, 76), 'crosswalk_rows': 1980, 'forecast_rows': 3360, 'mapping_rows': 2116}
+stock stage=risk_mca_restock start rss_mib=684 peak_rss_mib=762 dimensions={'forecast_rows': 3360}
+stock stage=risk_mca_restock complete elapsed_s=2.57 rss_mib=647 peak_rss_mib=762 dimensions={'forecast_rows': 3360, 'risk_results': 480, 'mca_results': 462, 'recommendation_results': 480}
+stock stage=save_decision_bundle start rss_mib=647 peak_rss_mib=762 dimensions={}
+stock stage=save_decision_bundle complete elapsed_s=0.72 rss_mib=647 peak_rss_mib=762 dimensions={}
+all connected results 3360 480 480 462 seconds 81.34
+stock stage=restore_decision_bundle start rss_mib=573 peak_rss_mib=762 dimensions={'payload_bytes': 3244922}
+stock stage=restore_decision_bundle complete elapsed_s=1.87 rss_mib=654 peak_rss_mib=762 dimensions={'payload_bytes': 3244922}
+stock stage=prepare_analytics start rss_mib=654 peak_rss_mib=762 dimensions={'transactions_shape': (226203, 76)}
+stock stage=prepare_analytics complete elapsed_s=7.33 rss_mib=672 peak_rss_mib=895 dimensions={'transactions_shape': (226203, 76)}
+{
+  "streamlit_shim": true,
+  "sales_rows": 226203,
+  "stock_rows": 1980,
+  "refund_requests": 2839,
+  "counted_units": 7451.0,
+  "unresolved_lines": 48,
+  "refund_status": "Needs Review",
+  "forecast_rows": 3360,
+  "risk_rows": 480,
+  "recommendation_rows": 480,
+  "mca_rows": 462,
+  "stock_sellability": "pending_client_confirmation",
+  "sales_load_seconds": 15.759836016999998,
+  "connected_initialization_seconds": 81.34128208800007,
+  "rerun_seconds": 0.0026518939998823043,
+  "new_session_seconds": 9.269687373999886,
+  "forecast_and_prescription_reused": true
+}
+Exit code: 0
+
+=== LFS and governed baseline integrity ===
+OK: final_outputs/prepared_transactions.csv
+OK: prepared_return_refund_backend.csv
+OK: raw_data/current_stock/shopee_current_stock_raw_2026-09-09.xlsx
+OK: audit_reports/34_mapping_exceptions.csv
+OK: final_outputs/dim_date.csv
+OK: final_outputs/dim_order.csv
+OK: final_outputs/dim_payment.csv
+OK: final_outputs/dim_product.csv
+OK: final_outputs/dim_shipping.csv
+OK: final_outputs/fact_sales.csv
+OK: raw_data/current_stock/current_stock_inventory_2026-09-09.csv
+OK: validation_outputs/approved_mca/mca_audit.csv
+OK: validation_outputs/approved_mca/mca_results.csv
+OK: validation_outputs/approved_mca/recommendation_results.csv
+OK: validation_outputs/approved_mca/risk_results.csv
+OK: validation_outputs/approved_mca/single_snapshot_frequency_audit.csv
+OK: validation_outputs/five_criterion_mca/mca_audit.csv
+OK: validation_outputs/five_criterion_mca/mca_results.csv
+OK: validation_outputs/five_criterion_mca/mca_sensitivity.csv
+OK: validation_outputs/five_criterion_mca/recommendation_results.csv
+OK: validation_outputs/five_criterion_mca/return_request_review.csv
+OK: validation_outputs/five_criterion_mca/risk_results.csv
+OK: validation_outputs/five_criterion_mca/uploaded_stock_mca_audit.csv
+OK: validation_outputs/forecast_accuracy/best_methods.csv
+OK: validation_outputs/forecast_accuracy/eligibility.csv
+OK: validation_outputs/forecast_accuracy/forecast_output.csv
+OK: validation_outputs/forecast_accuracy/frontend_accuracy.csv
+OK: validation_outputs/forecast_accuracy/methodology.csv
+OK: validation_outputs/forecast_accuracy/selection_status.csv
+OK: validation_outputs/forecast_accuracy/validation_detail.csv
+OK: validation_outputs/forecast_accuracy/validation_metrics.csv
+OK: validation_outputs/historical_variance/2025-12-31_equal_thirds.csv
+OK: validation_outputs/historical_variance/2025-12-31_readiness.csv
+OK: validation_outputs/historical_variance/2025-12-31_sensitivity.csv
+OK: validation_outputs/historical_variance/2025-12-31_volume_quality.csv
+OK: validation_outputs/historical_variance/2026-01-31_equal_thirds.csv
+OK: validation_outputs/historical_variance/2026-01-31_readiness.csv
+OK: validation_outputs/historical_variance/2026-01-31_sensitivity.csv
+OK: validation_outputs/historical_variance/2026-01-31_volume_quality.csv
+OK: validation_outputs/historical_variance/2026-02-28_equal_thirds.csv
+OK: validation_outputs/historical_variance/2026-02-28_readiness.csv
+OK: validation_outputs/historical_variance/2026-02-28_sensitivity.csv
+OK: validation_outputs/historical_variance/2026-02-28_volume_quality.csv
+OK: validation_outputs/historical_variance/2026-03-31_equal_thirds.csv
+OK: validation_outputs/historical_variance/2026-03-31_readiness.csv
+OK: validation_outputs/historical_variance/2026-03-31_sensitivity.csv
+OK: validation_outputs/historical_variance/2026-03-31_volume_quality.csv
+OK: validation_outputs/integration_readiness/independent_forecast_checks.csv
+OK: validation_outputs/integration_readiness/independently_checked_equal_thirds.csv
+OK: validation_outputs/integration_readiness/independently_checked_volume_quality.csv
+OK: validation_outputs/mca_investigation/current_catalog_history.csv
+OK: validation_outputs/mca_investigation/current_forecasts.csv
+OK: validation_outputs/mca_investigation/current_selected_methods.csv
+OK: validation_outputs/mca_investigation/forecast_eligibility_counts.csv
+OK: validation_outputs/mca_investigation/stock_exclusion_counts.csv
+OK: validation_outputs/mca_investigation/unique_historical_sku_history.csv
+OK: validation_outputs/sku_recovery/after_forecasts.csv
+OK: validation_outputs/sku_recovery/after_mca_audit.csv
+OK: validation_outputs/sku_recovery/after_mca_results.csv
+OK: validation_outputs/sku_recovery/after_mca_sensitivity.csv
+OK: validation_outputs/sku_recovery/before_forecasts.csv
+OK: validation_outputs/sku_recovery/before_mca_audit.csv
+OK: validation_outputs/sku_recovery/before_mca_results.csv
+OK: validation_outputs/sku_recovery/before_mca_sensitivity.csv
+OK: validation_outputs/sku_recovery/safe_existing_mapping_fill_counts.csv
+OK: validation_outputs/sku_recovery/source_exact_changes.csv
+OK: validation_outputs/synthetic_mca/synthetic_rankings.csv
+OK: validation_outputs/three_criterion_mca/equal_thirds.csv
+OK: validation_outputs/three_criterion_mca/mca_audit.csv
+OK: validation_outputs/three_criterion_mca/mca_results.csv
+OK: validation_outputs/three_criterion_mca/mca_sensitivity.csv
+OK: validation_outputs/three_criterion_mca/recommendation_results.csv
+OK: validation_outputs/three_criterion_mca/risk_results.csv
+OK: validation_outputs/three_criterion_mca/sensitivity.csv
+OK: validation_outputs/three_criterion_mca/volume_quality.csv
+OK: audit_reports/43_monthly_historical_coverage.csv
+OK: audit_reports/44_forecast_eligibility_report.csv

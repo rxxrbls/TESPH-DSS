@@ -27,7 +27,7 @@ def _write(connection, key, value):
     connection.execute("INSERT OR REPLACE INTO state VALUES (?,?)", (key, json.dumps(value, default=str)))
 
 
-def refresh_batch(path, *, batch_type, calculate, snapshot=None, coverage=None):
+def refresh_batch(path, *, batch_type, calculate, snapshot=None, coverage=None, only_if_absent=False):
     """Atomically publish review, all derived tables and audit after calculation.
 
     calculate(snapshot, coverage_dict) must return a dict of DataFrames containing
@@ -45,6 +45,9 @@ def refresh_batch(path, *, batch_type, calculate, snapshot=None, coverage=None):
         connection.execute("BEGIN IMMEDIATE")
         prior_rows = _read(connection, "snapshot", [])
         prior_columns = _read(connection, "snapshot_columns", None)
+        if only_if_absent and (prior_rows or prior_columns is not None or _read(connection, "coverage", None) is not None):
+            # Another session may have saved evidence since the baseline check.
+            return None
         if not prior_rows and prior_columns is None and snapshot is None:
             raise ValueError("Supply a schema-valid return/refund evidence snapshot; coverage alone is insufficient")
         previous = pd.DataFrame(prior_rows, columns=prior_columns)
@@ -105,7 +108,9 @@ def invalidate_outputs(path):
 def load_evidence(path):
     if not Path(path).exists():
         return None
-    with closing(sqlite3.connect(path)) as connection:
+    with closing(sqlite3.connect(path, timeout=30)) as connection:
+        # All keys must be read from one SQLite snapshot during concurrent replacement.
+        connection.execute("BEGIN")
         if not connection.execute("SELECT 1 FROM sqlite_master WHERE name='state'").fetchone():
             return None
         policy = _read(connection, "coverage", None)
@@ -123,7 +128,9 @@ def load_persisted_outputs(path: str | Path) -> dict[str, pd.DataFrame] | None:
     """Load cached prescriptive and audit outputs from SQLite state table if present."""
     if not Path(path).exists():
         return None
-    with closing(sqlite3.connect(path)) as connection:
+    with closing(sqlite3.connect(path, timeout=30)) as connection:
+        # All keys must be read from one SQLite snapshot during concurrent replacement.
+        connection.execute("BEGIN")
         if not connection.execute("SELECT 1 FROM sqlite_master WHERE name='state'").fetchone():
             return None
         # A legacy empty payload without a recorded schema cannot establish evidence.
@@ -147,7 +154,9 @@ def load_upload_summary(path):
     """Read persisted upload/review status without relying on a browser session or MCA subset."""
     if not Path(path).exists():
         return None
-    with closing(sqlite3.connect(path)) as connection:
+    with closing(sqlite3.connect(path, timeout=30)) as connection:
+        # All keys must be read from one SQLite snapshot during concurrent replacement.
+        connection.execute("BEGIN")
         if not connection.execute("SELECT 1 FROM sqlite_master WHERE name='state'").fetchone():
             return None
         coverage = _read(connection, "coverage", None)
@@ -175,7 +184,9 @@ def load_request_review(path):
     """Read the latest persisted line-level review for local inspection/export."""
     if not Path(path).exists():
         return pd.DataFrame()
-    with closing(sqlite3.connect(path)) as connection:
+    with closing(sqlite3.connect(path, timeout=30)) as connection:
+        # All keys must be read from one SQLite snapshot during concurrent replacement.
+        connection.execute("BEGIN")
         if not connection.execute("SELECT 1 FROM sqlite_master WHERE name='state'").fetchone():
             return pd.DataFrame()
         return pd.DataFrame(_read(connection, "review", []))

@@ -47,6 +47,9 @@ def context_from_dates(dates, *, today=None):
     if dates.get('Date Evidence Consistent', True) is False:
         context.update({'Date Evidence Consistent':False, 'Operational Date Candidate':False,
                         'Date Alignment':dates.get('Date Alignment', 'Inconsistent decision dates — diagnostic only')})
+    if dates.get('Stock Sellability Status') == 'Unconfirmed — historical evidence only':
+        context['Stock Sellability Status'] = dates['Stock Sellability Status']
+        context['Operational Date Candidate'] = False
     return context
 
 
@@ -54,7 +57,7 @@ def context_for_rows(dates, frame, *, today=None):
     """Use persisted decision provenance rather than inferring it from a widget."""
     fields = ['Stock Snapshot Date','Forecast Start','Forecast End','Assessment As Of','Date Evidence Consistent','Date Alignment']
     if isinstance(frame, pd.DataFrame) and not frame.empty and set(fields).issubset(frame.columns):
-        unique = frame[fields].drop_duplicates()
+        unique = frame[fields + (['Stock Sellability Status'] if 'Stock Sellability Status' in frame else [])].drop_duplicates()
         if len(unique) == 1:
             return context_from_dates(unique.iloc[0].to_dict(), today=today)
     return context_from_dates({**dates, 'Date Evidence Consistent':False,
@@ -71,4 +74,6 @@ def current_decision_rows(frame, *, today=None):
     if 'Date Evidence Consistent' not in frame.columns:
         return frame.iloc[0:0].copy()
     ready = [row.get('Date Evidence Consistent') == True and context_from_dates(row, today=today)['Operational Date Candidate'] for row in frame[list(sorted(columns | {'Date Evidence Consistent'}))].fillna(False).to_dict('records')]
+    if 'Stock Sellability Status' in frame:
+        ready = [flag and status != 'Unconfirmed — historical evidence only' for flag, status in zip(ready, frame['Stock Sellability Status'].fillna(''))]
     return frame.loc[ready].copy()

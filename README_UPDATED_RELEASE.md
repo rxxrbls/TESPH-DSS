@@ -1,7 +1,9 @@
-# Updated source candidate — data assembly required
+# TESPH-DSS restored final audit candidate
 
-Read `audit_reports/47_final_updated_implementation.md` for the implementation, testing and remaining limitations. This is **not yet a fully hydrated deployment package**. The GitHub source archive supplied for this update had 76 CSV pointers. Two exact audit payloads were restored; 74 original payloads must come from the verified local clone. Do not substitute, synthesize, truncate or edit them.
+All 76 original Git LFS CSV payloads are present and verified. No separate data assembly is required. Read [the current final audit](TESPH_DSS_Final_Audit_Report.md), [deployment guide](TESPH_DSS_Deployment_Guide.md), and [test summary](TESPH_DSS_Final_Test_Results.md). Run `python baseline_integrity.py --all-lfs` before deployment.
 
-Run the separately supplied `assemble_tesph_updated.py` with this candidate ZIP and the already verified clone. It performs read-only hash verification and creates `TESPH_DSS_Final_Updated.zip` outside the clone. The original `publication_manifests` remain baseline provenance, not a new release verification certificate. The `release_update_manifest.json` records the new source hashes and data requirements. Do not commit or deploy this update until exact data assembly and live local acceptance are complete.
+The original publication manifests and `release_update_manifest.json` document earlier stages; `final_system_manifest.json` is the current package inventory. Earlier audit reports are historical evidence, not current payload status. The genuine-data backend baseline passed; full Streamlit/browser/Cloud acceptance remains required. Use updated sales and verified contemporaneous stock for operational ordering; the original dated baseline is a historical comparison. Keep all seller data private.
 
-The normal analytical UI preserves dated research safeguards; use updated sales and verified contemporaneous stock before ordering. Technical validation evidence remains in the backend and reports. See the implementation report for the test scope and untested browser features.
+The automatic-baseline correction supersedes the separate stock activation workflow. See `TESPH_DSS_Automatic_Baseline_Report.md` for current status and testing.
+
+The final status-only correction displays validated historical inventory as Ready without confirming sellability. The original refund evidence retains Needs Review. See `TESPH_DSS_Dataset_Status_Correction_Report.md`.

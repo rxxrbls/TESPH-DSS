@@ -1,0 +1,18 @@
+{
+  "sales_rows": 226203,
+  "distinct_orders": 133586,
+  "products": 2116,
+  "categories": 20,
+  "sales_init_seconds": 21.09007796100002,
+  "refund_init_seconds": 2.8038454190000266,
+  "stock_init_seconds": 0.812868592999962,
+  "refund_requests": 2839,
+  "counted_units": 7451.0,
+  "unresolved_lines": 48,
+  "refund_status": "Needs Review",
+  "stock_rows": 1980,
+  "stock_confirmation": "simulated for audit only; not client authorization",
+  "idempotent_refunds": true,
+  "idempotent_stock": true,
+  "stock_restore": true
+}
