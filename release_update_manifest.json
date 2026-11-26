@@ -6,6 +6,7 @@
   "modified_original_paths": [
     "audit_reports/43_monthly_historical_coverage.csv",
     "audit_reports/44_forecast_eligibility_report.csv",
+    "forecasting_pipeline.py",
     "pages/dashboard.py",
     "pages/data_upload.py",
     "pages/demand_forecast.py",
@@ -14,6 +15,7 @@
     "pages/replenishment_recommendations.py",
     "pages/sales_product_analytics.py",
     "pages/stock_out_risk.py",
+    "sku_forecasting.py",
     "tests/test_dashboard_export_audit.py",
     "tests/test_display_filters.py",
     "tests/test_downstream_page_rendering.py",
@@ -27,7 +29,8 @@
     "utils/priority_explanation.py",
     "utils/product_history_forecast.py",
     "utils/product_history_view.py",
-    "utils/search_suggestions.py"
+    "utils/search_suggestions.py",
+    "utils/state.py"
   ],
   "new_paths": [
     "utils/filter_backend.py",
@@ -36,7 +39,8 @@
     "tests/test_final_updated_display.py",
     "audit_reports/47_final_updated_implementation.md",
     "audit_reports/48_final_updated_validation.log",
-    "README_UPDATED_RELEASE.md"
+    "README_UPDATED_RELEASE.md",
+    "utils/dynamic_forecast.py"
   ],
   "restored_exact_payloads": [
     "audit_reports/43_monthly_historical_coverage.csv",
@@ -1628,8 +1632,8 @@
       "candidate_size": 10428,
       "needs_lfs_payload": false,
       "original_path": true,
-      "final_sha256": "d40357937f60fe8d51d54e0ea6867fb6c2f7a4f11ba9a8ab10652f44288a92f6",
-      "final_size": 10428
+      "final_sha256": "657600ce961ae460dc9af6dbf7911882465402d6510caab277d73c26ae7ef9d8",
+      "final_size": 10588
     },
     {
       "path": "list_icons.py",
@@ -1691,8 +1695,8 @@
       "candidate_size": 110104,
       "needs_lfs_payload": false,
       "original_path": true,
-      "final_sha256": "fa89f2c846eec8df0f8264cdbf5e4c2f9741e2594ad62390142d1dc6729d5621",
-      "final_size": 110104
+      "final_sha256": "84214dfa17e49921e722aa02eb1fdfa7b40442d2349eb6ccc2d5a27a6d8d42c1",
+      "final_size": 122180
     },
     {
       "path": "pages/help_user_guide.py",
@@ -3180,8 +3184,8 @@
       "candidate_size": 28832,
       "needs_lfs_payload": false,
       "original_path": true,
-      "final_sha256": "17a00b9e5c66f629ca0f543eb54232f515036d441a107d26aa3e55d76aac77cb",
-      "final_size": 28832
+      "final_sha256": "0b957b6a9d5be5d4c49b62d049d886961b25e37aec59b99d1a56120b67d64804",
+      "final_size": 29391
     },
     {
       "path": "src/prescriptive/mca.py",
@@ -4017,8 +4021,8 @@
       "candidate_size": 14920,
       "needs_lfs_payload": false,
       "original_path": true,
-      "final_sha256": "5ea379487c2e9ba1dbf26fc36f8b00c71f698f8b045b13090598daea831eb519",
-      "final_size": 14920
+      "final_sha256": "03df9fd177008cddd2e8106db6e2bacd5c97dfa8fe74063f512bdd8d98099075",
+      "final_size": 17068
     },
     {
       "path": "utils/etl_errors.py",
@@ -4224,8 +4228,8 @@
       "candidate_size": 51112,
       "needs_lfs_payload": false,
       "original_path": true,
-      "final_sha256": "531c54de4635c185e80bd6cdb582256bb4a54d59b62126f71496fff2d1982588",
-      "final_size": 51112
+      "final_sha256": "68742dda15506a2a486bbf7dbc071dc0c4efd549291fc5b4868077ce8a0b41b0",
+      "final_size": 51340
     },
     {
       "path": "utils/stock_diagnostics.py",
@@ -5470,6 +5474,15 @@
       "original_path": true,
       "final_sha256": "97e737e30083c233c19852e64767637ad048374a7424c6bdcdf2c40667f8cf95",
       "final_size": 3104
+    },
+    {
+      "path": "utils/dynamic_forecast.py",
+      "candidate_sha256": "e9953dd10ff56e29d45579761addc8ec37db3ac5090a9082cc2dd25fded94a6f",
+      "candidate_size": 7952,
+      "needs_lfs_payload": false,
+      "original_path": false,
+      "final_sha256": "e9953dd10ff56e29d45579761addc8ec37db3ac5090a9082cc2dd25fded94a6f",
+      "final_size": 7952
     }
   ]
 }
