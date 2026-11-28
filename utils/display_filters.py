@@ -151,13 +151,20 @@ def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=
                 st.session_state.get("inventory_snapshot_id") if page not in ("dashboard", "sales") else None,
                 scope, fields if identity_fields is None else identity_fields)
     defaults = [default for _, _, default, _ in fields]
+
+    def set_widget(index, value):
+        key = f"{state_key}_{index}"
+        if fields[index][1] == "range":
+            st.session_state.pop(key, None)
+        else:
+            st.session_state[key] = value
     if st.session_state.get(state_key + "_identity") != identity:
         st.session_state[state_key + "_identity"] = identity
         st.session_state[state_key] = list(defaults)
         st.session_state.pop(f"{page}_exact_product", None)
         st.session_state[f"{page}_page"] = 1
         for index, default in enumerate(defaults):
-            st.session_state[f"{state_key}_{index}"] = default
+            set_widget(index, default)
     applied = list(st.session_state[state_key])
     # Drop incompatible selections from dependent filters when parent options narrow.
     for index, (_, kind, default, options) in enumerate(fields):
@@ -166,7 +173,7 @@ def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=
         if kind == "select" and options and val not in options:
             applied[index] = default
             st.session_state[state_key] = applied
-            st.session_state[key] = default
+            set_widget(index, default)
         elif kind == "multi":
             valid_vals = [v for v in (val or []) if v in options]
             if valid_vals != list(val or []):
@@ -176,13 +183,14 @@ def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=
         elif kind == "range" and options and (
             not isinstance(val, (tuple, list))
             or len(val) != 2
+            or not all(isinstance(d, date) and not isinstance(d, datetime) for d in val)
             or val[0] < options[0]
             or val[1] > options[1]
             or val[0] > val[1]
         ):
             applied[index] = default
             st.session_state[state_key] = applied
-            st.session_state[key] = default
+            set_widget(index, default)
         elif kind == "date" and options:
             if len(options) == 1 and val != options[0]:
                 applied[index] = options[0]
@@ -196,7 +204,7 @@ def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=
             ):
                 applied[index] = default
                 st.session_state[state_key] = applied
-                st.session_state[key] = default
+                set_widget(index, default)
 
     def reset():
         st.session_state.pop(state_key + "_identity", None)
@@ -204,12 +212,15 @@ def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=
         st.session_state.pop(f"{page}_exact_product", None)
         st.session_state[f"{page}_page"] = 1
         for index, default in enumerate(defaults):
-            st.session_state[f"{state_key}_{index}"] = default
+            set_widget(index, default)
         if page == "sales":
             st.session_state["sp_review_page"] = 1
         elif page == "sf":
             st.session_state.pop("sf_active_historical_cutoff", None)
             st.session_state.pop("sf_pending_filter_updates", None)
+            st.session_state.pop("_sf_active_forecast_view", None)
+            st.session_state.pop("_sf_prior_week", None)
+            st.session_state.pop("_sf_failed_request", None)
 
     st.html("""
     <style>
@@ -271,10 +282,11 @@ def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=
         draft = []
         for index, ((label, kind, _, options), column) in enumerate(zip(fields, columns)):
             key = f"{state_key}_{index}"
-            st.session_state.setdefault(key, applied[index])
+            if kind != "range":
+                st.session_state.setdefault(key, applied[index])
             with column:
                 if kind == "range":
-                    value = st.date_input(label, min_value=options[0],
+                    value = st.date_input(label, value=tuple(applied[index]), min_value=options[0],
                                           max_value=options[1], key=key)
                 elif kind == "date":
                     if len(options) == 1:
@@ -321,6 +333,8 @@ def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=
             st.session_state[f"{page}_page"] = 1
             if page == "sales":
                 st.session_state["sp_review_page"] = 1
+            elif page == "sf":
+                st.session_state["_sf_apply_sequence"] = st.session_state.get("_sf_apply_sequence", 0) + 1
             applied = draft
     return applied
 

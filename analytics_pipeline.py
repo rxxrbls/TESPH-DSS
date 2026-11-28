@@ -29,6 +29,7 @@ from analytics_calculations import (
     exclude_incomplete_latest_month,
     identify_products_for_review,
     prepare_transactions,
+    REQUIRED_SOURCE_COLUMNS, SERVICE_FEE_SOURCE_COLUMN, PRODUCT_COLUMNS,
 )
 from analytics_data import load_transactions
 from methodology_config import (
@@ -62,7 +63,8 @@ def run_product_movement_analysis(
 
     Returns a dict with 'metrics', 'classified', 'thresholds', and 'for_review'.
     """
-    complete_transactions = exclude_incomplete_latest_month(transactions, coverage_end=coverage_end)
+    columns = [c for c in (*REQUIRED_SOURCE_COLUMNS, SERVICE_FEE_SOURCE_COLUMN, "Cancel reason") if c in transactions]
+    complete_transactions = exclude_incomplete_latest_month(transactions.loc[:, columns], coverage_end=coverage_end)
     metrics = calculate_product_movement_metrics(
         complete_transactions,
         frequency=MOVEMENT_FREQUENCY,
@@ -135,6 +137,10 @@ def run_analytics_pipeline(
     if transactions is None:
         transactions = load_transactions()
 
+    # All downstream calculations use these governed source columns only.
+    # Keep the complete raw handoff in the authority, not in every subset.
+    columns = [c for c in (*REQUIRED_SOURCE_COLUMNS, SERVICE_FEE_SOURCE_COLUMN, "Cancel reason") if c in transactions]
+    transactions = transactions.loc[:, columns]
     results: dict[str, pd.DataFrame] = {}
 
     # KAN-31
@@ -171,13 +177,20 @@ def run_analytics_pipeline(
 
     # KAN-37: Sales velocity at approved window
     complete_recent_transactions = exclude_incomplete_latest_month(transactions, coverage_end=coverage_end)
-    results["sales_velocity"] = calculate_sales_velocity(
-        complete_recent_transactions,
-        frequency=MOVEMENT_FREQUENCY,
-        recent_periods=MOVEMENT_RECENT_PERIODS,
-        demand_definition=DEMAND_DEFINITION,
-        as_of=_complete_month_end(coverage_end),
-    )
+    if include_movement:
+        # Identical complete-month population, horizon and demand definition.
+        # Reuse the already computed movement average without a second groupby.
+        velocity = movement["metrics"].rename(columns={"Recent Average Demand": "Sales Velocity"})
+        velocity["Velocity Period Count"] = MOVEMENT_RECENT_PERIODS
+        results["sales_velocity"] = velocity[[*PRODUCT_COLUMNS, "Product Key", "Sales Velocity", "Velocity Period Count"]]
+    else:
+        results["sales_velocity"] = calculate_sales_velocity(
+            complete_recent_transactions,
+            frequency=MOVEMENT_FREQUENCY,
+            recent_periods=MOVEMENT_RECENT_PERIODS,
+            demand_definition=DEMAND_DEFINITION,
+            as_of=_complete_month_end(coverage_end),
+        )
 
     # KAN-37: YoY revenue growth (use latest complete month)
     prepared = prepare_transactions(complete_recent_transactions)

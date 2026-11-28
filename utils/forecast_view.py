@@ -8,7 +8,7 @@ def historical_sku_prices(results, transactions):
     if not required.issubset(transactions) or not {'SKU','product_key'}.issubset(mapping):return {}
     mapping=mapping[['SKU','product_key']].dropna().drop_duplicates()
     if mapping.SKU.duplicated().any() or mapping.product_key.duplicated().any():return {}
-    tx=transactions.copy()
+    tx=transactions.loc[:, list(sorted(required))].copy()
     status=results.get('selection_status',pd.DataFrame())
     if isinstance(status,pd.DataFrame) and 'History Coverage End' in status:
         cutoffs=pd.to_datetime(status['History Coverage End'],errors='coerce').dropna().dt.normalize().unique()
@@ -30,9 +30,13 @@ def reliability_by_sku(results):
     metrics=results.get('validation_metrics',pd.DataFrame())
     best=results.get('best_methods',pd.DataFrame())
     detail=results.get('validation_detail',pd.DataFrame())
-    if not {'SKU','Method','MAPE'}.issubset(metrics) or not {'SKU','Method'}.issubset(best) or not {'SKU','Method','Actual'}.issubset(detail):return {}
+    positive=results.get('validation_positive_pairs')
+    if not {'SKU','Method','MAPE'}.issubset(metrics) or not {'SKU','Method'}.issubset(best):return {}
+    if positive is None:
+        if not {'SKU','Method','Actual'}.issubset(detail):return {}
+        positive=detail.loc[pd.to_numeric(detail.Actual,errors='coerce').gt(0),['SKU','Method']].drop_duplicates()
+    if not {'SKU','Method'}.issubset(positive):return {}
     scores=metrics.merge(best[['SKU','Method']].drop_duplicates(),on=['SKU','Method'],validate='one_to_one')
-    positive=detail.loc[pd.to_numeric(detail.Actual,errors='coerce').gt(0),['SKU','Method']].drop_duplicates()
     scores=scores.merge(positive,on=['SKU','Method'],validate='one_to_one')
     scores['MAPE']=pd.to_numeric(scores.MAPE,errors='coerce')
     scores=scores.loc[np.isfinite(scores.MAPE) & scores.MAPE.ge(0)]

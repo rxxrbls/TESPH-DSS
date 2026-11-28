@@ -1,0 +1,274 @@
+=== before.log ===
+loaded (226203, 76) 11.153587353999995
+cold 45.89145185200002 ready 4746
+{"cold_seconds": 45.89145185200002, "warm_seconds": 1.8036375409999437, "peak_mib": 741.2890625, "result_deep_bytes": 85532125, "warm_deep_bytes": 87181101, "db_bytes": 4472832, "rows": 4746, "units": 646.1214027806265}
+
+
+=== after.log ===
+loaded (226203, 76) 11.917958134000003
+cold 47.01787463299996 ready 4746
+{"cold_seconds": 47.01787463299996, "active_view_seconds": 0.0004682599999910053, "warm_seconds": 0.07999866199997996, "peak_mib": 742.8828125, "result_deep_bytes": 4713987, "warm_deep_bytes": 4758847, "db_bytes": 4485120, "rows": 4746, "units": 646.1214027806265, "exact_cold_outputs": true}
+full detail restored and matches 197568
+
+
+=== final_bench.log ===
+loaded (226203, 76) 12.77387359699992
+revision seconds 0.25825568599998405
+Historical forecast cache miss: computing
+Historical forecast request completed: 47.981s; status=ready
+cold 48.02603613000008 ready 4746
+Historical forecast cache hit: persistent
+{"cold_seconds": 48.02603613000008, "active_view_seconds": 0.0007115639999710766, "warm_seconds": 0.07931998499998372, "peak_mib": 742.37890625, "result_deep_bytes": 4713987, "warm_deep_bytes": 4758847, "db_bytes": 4501504, "rows": 4746, "units": 646.1214027806265, "exact_cold_outputs": true}
+Historical forecast cache hit: persistent
+full detail restored and matches 197568
+display_filter_seconds {"median": 0.005153044999985923, "max": 0.008581651999975293, "iterations": 30}
+
+
+=== official_before.log ===
+genuine sales loaded 226203 12.45
+stock stage=prepare_analytics start rss_mib=547 peak_rss_mib=744 dimensions={'transactions_shape': (226203, 76)}
+stock stage=prepare_analytics complete elapsed_s=5.57 rss_mib=570 peak_rss_mib=768 dimensions={'transactions_shape': (226203, 76)}
+stock stage=forecast start rss_mib=570 peak_rss_mib=768 dimensions={'transactions_shape': (226203, 76), 'crosswalk_rows': 1980}
+stock stage=forecast complete elapsed_s=39.26 rss_mib=679 peak_rss_mib=768 dimensions={'transactions_shape': (226203, 76), 'crosswalk_rows': 1980, 'forecast_rows': 3360, 'mapping_rows': 2116}
+stock stage=risk_mca_restock start rss_mib=679 peak_rss_mib=768 dimensions={'forecast_rows': 3360}
+stock stage=risk_mca_restock complete elapsed_s=1.87 rss_mib=645 peak_rss_mib=768 dimensions={'forecast_rows': 3360, 'risk_results': 480, 'mca_results': 462, 'recommendation_results': 480}
+stock stage=save_decision_bundle start rss_mib=645 peak_rss_mib=768 dimensions={}
+stock stage=save_decision_bundle complete elapsed_s=0.49 rss_mib=658 peak_rss_mib=768 dimensions={}
+all connected results 3360 480 480 462 seconds 49.79
+stock stage=restore_decision_bundle start rss_mib=573 peak_rss_mib=768 dimensions={'payload_bytes': 3244922}
+stock stage=restore_decision_bundle complete elapsed_s=1.31 rss_mib=638 peak_rss_mib=768 dimensions={'payload_bytes': 3244922}
+stock stage=prepare_analytics start rss_mib=638 peak_rss_mib=768 dimensions={'transactions_shape': (226203, 76)}
+stock stage=prepare_analytics complete elapsed_s=5.00 rss_mib=667 peak_rss_mib=879 dimensions={'transactions_shape': (226203, 76)}
+{
+  "streamlit_shim": true,
+  "sales_rows": 226203,
+  "stock_rows": 1980,
+  "refund_requests": 2839,
+  "counted_units": 7451.0,
+  "unresolved_lines": 48,
+  "refund_status": "Needs Review",
+  "forecast_rows": 3360,
+  "risk_rows": 480,
+  "recommendation_rows": 480,
+  "mca_rows": 462,
+  "stock_sellability": "pending_client_confirmation",
+  "sales_load_seconds": 12.453551591000007,
+  "connected_initialization_seconds": 49.787615131999985,
+  "rerun_seconds": 0.0020783180000307766,
+  "new_session_seconds": 6.375002975000029,
+  "forecast_and_prescription_reused": true
+}
+	Command being timed: "python qa/verify_automatic_baseline.py"
+	User time (seconds): 67.22
+	System time (seconds): 2.62
+	Percent of CPU this job got: 100%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 1:09.72
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 900384
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 430621
+	Voluntary context switches: 315
+	Involuntary context switches: 1014
+	Swaps: 0
+	File system inputs: 135608
+	File system outputs: 164272
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+
+
+=== official_after.log ===
+genuine sales loaded 226203 12.26
+stock stage=prepare_analytics start rss_mib=546 peak_rss_mib=745 dimensions={'transactions_shape': (226203, 76)}
+stock stage=prepare_analytics complete elapsed_s=7.33 rss_mib=551 peak_rss_mib=748 dimensions={'transactions_shape': (226203, 76)}
+stock stage=forecast start rss_mib=551 peak_rss_mib=748 dimensions={'transactions_shape': (226203, 76), 'crosswalk_rows': 1980}
+stock stage=forecast complete elapsed_s=40.75 rss_mib=582 peak_rss_mib=750 dimensions={'transactions_shape': (226203, 76), 'crosswalk_rows': 1980, 'forecast_rows': 3360, 'mapping_rows': 2116}
+stock stage=risk_mca_restock start rss_mib=582 peak_rss_mib=750 dimensions={'forecast_rows': 3360}
+stock stage=risk_mca_restock complete elapsed_s=1.90 rss_mib=582 peak_rss_mib=750 dimensions={'forecast_rows': 3360, 'risk_results': 480, 'mca_results': 462, 'recommendation_results': 480}
+stock stage=save_decision_bundle start rss_mib=582 peak_rss_mib=750 dimensions={}
+stock stage=save_decision_bundle complete elapsed_s=0.47 rss_mib=582 peak_rss_mib=750 dimensions={}
+all connected results 3360 480 480 462 seconds 53.07
+stock stage=restore_decision_bundle start rss_mib=582 peak_rss_mib=750 dimensions={'payload_bytes': 3242081}
+stock stage=restore_decision_bundle complete elapsed_s=1.33 rss_mib=643 peak_rss_mib=750 dimensions={'payload_bytes': 3242081}
+stock stage=prepare_analytics start rss_mib=643 peak_rss_mib=750 dimensions={'transactions_shape': (226203, 76)}
+stock stage=prepare_analytics complete elapsed_s=7.38 rss_mib=681 peak_rss_mib=894 dimensions={'transactions_shape': (226203, 76)}
+{
+  "streamlit_shim": true,
+  "sales_rows": 226203,
+  "stock_rows": 1980,
+  "refund_requests": 2839,
+  "counted_units": 7451.0,
+  "unresolved_lines": 48,
+  "refund_status": "Needs Review",
+  "forecast_rows": 3360,
+  "risk_rows": 480,
+  "recommendation_rows": 480,
+  "mca_rows": 462,
+  "stock_sellability": "pending_client_confirmation",
+  "sales_load_seconds": 12.263771608999946,
+  "connected_initialization_seconds": 53.0655814270001,
+  "rerun_seconds": 0.002088041999968482,
+  "new_session_seconds": 8.775395489000061,
+  "forecast_and_prescription_reused": true
+}
+	Command being timed: "python qa/verify_automatic_baseline.py"
+	User time (seconds): 72.54
+	System time (seconds): 2.73
+	Percent of CPU this job got: 100%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 1:15.11
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 916316
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 416368
+	Voluntary context switches: 334
+	Involuntary context switches: 1095
+	Swaps: 0
+	File system inputs: 138480
+	File system outputs: 164128
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+
+
+=== tests.log ===
+...............................................                          [100%]
+47 passed in 19.18s
+
+
+=== updates.log ===
+.....                                                                    [100%]
+5 passed, 17 deselected in 2.61s
+
+
+=== persistence.log ===
+.F............F.                                                         [100%]
+=================================== FAILURES ===================================
+_______________ test_bundle_round_trips_chunked_forecast_history _______________
+tests/test_recommendation_persistence.py:104: in test_bundle_round_trips_chunked_forecast_history
+    pd.testing.assert_frame_equal(state.get_forecast_results()["sku_dataset"], frame)
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'sku_dataset'
+------------------------------ Captured log call -------------------------------
+WARNING  utils.stock_diagnostics:stock_diagnostics.py:51 stock stage=restore_decision_bundle start rss_mib=131 peak_rss_mib=131 dimensions={'payload_bytes': 3068}
+WARNING  utils.stock_diagnostics:stock_diagnostics.py:66 stock stage=restore_decision_bundle complete elapsed_s=0.01 rss_mib=131 peak_rss_mib=131 dimensions={'payload_bytes': 3068}
+_______ test_dependency_fingerprint_tracks_return_evidence_and_coverage ________
+tests/test_recommendation_persistence.py:338: in test_dependency_fingerprint_tracks_return_evidence_and_coverage
+    assert first != second
+E   AssertionError: assert 'bd368c7c4d489fbc89bf0ae75c4b884cff26164ce19f26189b7a796315523b2e' != 'bd368c7c4d489fbc89bf0ae75c4b884cff26164ce19f26189b7a796315523b2e'
+=========================== short test summary info ============================
+FAILED tests/test_recommendation_persistence.py::test_bundle_round_trips_chunked_forecast_history - KeyError: 'sku_dataset'
+FAILED tests/test_recommendation_persistence.py::test_dependency_fingerprint_tracks_return_evidence_and_coverage - AssertionError: assert 'bd368c7c4d489fbc89bf0ae75c4b884cff26164ce19f26189b7a796315523b2e' != 'bd368c7c4d489fbc89bf0ae75c4b884cff26164ce19f26189b7a796315523b2e'
+2 failed, 14 passed, 2 deselected in 0.83s
+
+
+=== persistence_original.log ===
+.F............F.                                                         [100%]
+=================================== FAILURES ===================================
+_______________ test_bundle_round_trips_chunked_forecast_history _______________
+tests/test_recommendation_persistence.py:104: in test_bundle_round_trips_chunked_forecast_history
+    pd.testing.assert_frame_equal(state.get_forecast_results()["sku_dataset"], frame)
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'sku_dataset'
+------------------------------ Captured log call -------------------------------
+WARNING  utils.stock_diagnostics:stock_diagnostics.py:51 stock stage=restore_decision_bundle start rss_mib=131 peak_rss_mib=131 dimensions={'payload_bytes': 2564}
+WARNING  utils.stock_diagnostics:stock_diagnostics.py:66 stock stage=restore_decision_bundle complete elapsed_s=0.01 rss_mib=131 peak_rss_mib=131 dimensions={'payload_bytes': 2564}
+_______ test_dependency_fingerprint_tracks_return_evidence_and_coverage ________
+tests/test_recommendation_persistence.py:338: in test_dependency_fingerprint_tracks_return_evidence_and_coverage
+    assert first != second
+E   AssertionError: assert '26d3562b9afa02c56e37ff8efeda0485177a557983b90865549464cf41d8fa5f' != '26d3562b9afa02c56e37ff8efeda0485177a557983b90865549464cf41d8fa5f'
+=========================== short test summary info ============================
+FAILED tests/test_recommendation_persistence.py::test_bundle_round_trips_chunked_forecast_history - KeyError: 'sku_dataset'
+FAILED tests/test_recommendation_persistence.py::test_dependency_fingerprint_tracks_return_evidence_and_coverage - AssertionError: assert '26d3562b9afa02c56e37ff8efeda0485177a557983b90865549464cf41d8fa5f' != '26d3562b9afa02c56e37ff8efeda0485177a557983b90865549464cf41d8fa5f'
+2 failed, 14 passed, 2 deselected in 0.73s
+
+
+=== integrity.log ===
+OK: final_outputs/prepared_transactions.csv
+OK: prepared_return_refund_backend.csv
+OK: raw_data/current_stock/shopee_current_stock_raw_2026-09-09.xlsx
+OK: audit_reports/34_mapping_exceptions.csv
+OK: final_outputs/dim_date.csv
+OK: final_outputs/dim_order.csv
+OK: final_outputs/dim_payment.csv
+OK: final_outputs/dim_product.csv
+OK: final_outputs/dim_shipping.csv
+OK: final_outputs/fact_sales.csv
+OK: raw_data/current_stock/current_stock_inventory_2026-09-09.csv
+OK: validation_outputs/approved_mca/mca_audit.csv
+OK: validation_outputs/approved_mca/mca_results.csv
+OK: validation_outputs/approved_mca/recommendation_results.csv
+OK: validation_outputs/approved_mca/risk_results.csv
+OK: validation_outputs/approved_mca/single_snapshot_frequency_audit.csv
+OK: validation_outputs/five_criterion_mca/mca_audit.csv
+OK: validation_outputs/five_criterion_mca/mca_results.csv
+OK: validation_outputs/five_criterion_mca/mca_sensitivity.csv
+OK: validation_outputs/five_criterion_mca/recommendation_results.csv
+OK: validation_outputs/five_criterion_mca/return_request_review.csv
+OK: validation_outputs/five_criterion_mca/risk_results.csv
+OK: validation_outputs/five_criterion_mca/uploaded_stock_mca_audit.csv
+OK: validation_outputs/forecast_accuracy/best_methods.csv
+OK: validation_outputs/forecast_accuracy/eligibility.csv
+OK: validation_outputs/forecast_accuracy/forecast_output.csv
+OK: validation_outputs/forecast_accuracy/frontend_accuracy.csv
+OK: validation_outputs/forecast_accuracy/methodology.csv
+OK: validation_outputs/forecast_accuracy/selection_status.csv
+OK: validation_outputs/forecast_accuracy/validation_detail.csv
+OK: validation_outputs/forecast_accuracy/validation_metrics.csv
+OK: validation_outputs/historical_variance/2025-12-31_equal_thirds.csv
+OK: validation_outputs/historical_variance/2025-12-31_readiness.csv
+OK: validation_outputs/historical_variance/2025-12-31_sensitivity.csv
+OK: validation_outputs/historical_variance/2025-12-31_volume_quality.csv
+OK: validation_outputs/historical_variance/2026-01-31_equal_thirds.csv
+OK: validation_outputs/historical_variance/2026-01-31_readiness.csv
+OK: validation_outputs/historical_variance/2026-01-31_sensitivity.csv
+OK: validation_outputs/historical_variance/2026-01-31_volume_quality.csv
+OK: validation_outputs/historical_variance/2026-02-28_equal_thirds.csv
+OK: validation_outputs/historical_variance/2026-02-28_readiness.csv
+OK: validation_outputs/historical_variance/2026-02-28_sensitivity.csv
+OK: validation_outputs/historical_variance/2026-02-28_volume_quality.csv
+OK: validation_outputs/historical_variance/2026-03-31_equal_thirds.csv
+OK: validation_outputs/historical_variance/2026-03-31_readiness.csv
+OK: validation_outputs/historical_variance/2026-03-31_sensitivity.csv
+OK: validation_outputs/historical_variance/2026-03-31_volume_quality.csv
+OK: validation_outputs/integration_readiness/independent_forecast_checks.csv
+OK: validation_outputs/integration_readiness/independently_checked_equal_thirds.csv
+OK: validation_outputs/integration_readiness/independently_checked_volume_quality.csv
+OK: validation_outputs/mca_investigation/current_catalog_history.csv
+OK: validation_outputs/mca_investigation/current_forecasts.csv
+OK: validation_outputs/mca_investigation/current_selected_methods.csv
+OK: validation_outputs/mca_investigation/forecast_eligibility_counts.csv
+OK: validation_outputs/mca_investigation/stock_exclusion_counts.csv
+OK: validation_outputs/mca_investigation/unique_historical_sku_history.csv
+OK: validation_outputs/sku_recovery/after_forecasts.csv
+OK: validation_outputs/sku_recovery/after_mca_audit.csv
+OK: validation_outputs/sku_recovery/after_mca_results.csv
+OK: validation_outputs/sku_recovery/after_mca_sensitivity.csv
+OK: validation_outputs/sku_recovery/before_forecasts.csv
+OK: validation_outputs/sku_recovery/before_mca_audit.csv
+OK: validation_outputs/sku_recovery/before_mca_results.csv
+OK: validation_outputs/sku_recovery/before_mca_sensitivity.csv
+OK: validation_outputs/sku_recovery/safe_existing_mapping_fill_counts.csv
+OK: validation_outputs/sku_recovery/source_exact_changes.csv
+OK: validation_outputs/synthetic_mca/synthetic_rankings.csv
+OK: validation_outputs/three_criterion_mca/equal_thirds.csv
+OK: validation_outputs/three_criterion_mca/mca_audit.csv
+OK: validation_outputs/three_criterion_mca/mca_results.csv
+OK: validation_outputs/three_criterion_mca/mca_sensitivity.csv
+OK: validation_outputs/three_criterion_mca/recommendation_results.csv
+OK: validation_outputs/three_criterion_mca/risk_results.csv
+OK: validation_outputs/three_criterion_mca/sensitivity.csv
+OK: validation_outputs/three_criterion_mca/volume_quality.csv
+OK: audit_reports/43_monthly_historical_coverage.csv
+OK: audit_reports/44_forecast_eligibility_report.csv

@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from zlib import compress, decompress
 
+import numpy as np
 import pandas as pd
 from utils.inventory_store import _connect, _frame_from_json
 from utils.runtime_paths import OPERATIONAL_DB_PATH
@@ -17,17 +18,42 @@ _FRAME_CHUNK_ROWS = 50_000
 
 
 def _encode_frame(frame: pd.DataFrame) -> str:
-    raw = frame.to_json(orient="table", date_format="iso", double_precision=15).encode("utf-8")
-    return b64encode(compress(raw, level=1)).decode("ascii")
+    """Keep JSON-table compatibility and round-trip native float32/64 exactly.
+
+    pandas' JSON writer caps floating point decimal precision at 15 places.
+    Store the native IEEE float columns separately in a compressed, non-executable
+    encoding; the JSON table carries schema, text identifiers and dates.
+    Older cache rows remain readable. No float downcasting is performed.
+    """
+    binary = []
+    table = frame.copy(deep=False)
+    for position, dtype in enumerate(frame.dtypes):
+        if isinstance(dtype, np.dtype) and dtype.kind == "f" and dtype.itemsize in (4, 8):
+            values = frame.iloc[:, position].to_numpy(copy=False)
+            binary.append([position, dtype.str, b64encode(compress(values.tobytes(), level=1)).decode("ascii")])
+            # Replacing an entire column on the shallow table does not mutate
+            # the source; avoid serializing a second decimal representation.
+            table.isetitem(position, np.full(len(table), np.nan, dtype=dtype))
+    raw = table.to_json(orient="table", date_format="iso", double_precision=15).encode("utf-8")
+    encoded = b64encode(compress(raw, level=1)).decode("ascii")
+    return "f64v1:" + json.dumps([encoded, binary], separators=(",", ":")) if binary else encoded
 
 
 def _decode_frame(payload: str) -> pd.DataFrame:
-    raw = decompress(b64decode(payload))
-    return _frame_from_json(raw.decode("utf-8"))
+    if payload.startswith("f64v1:"):
+        encoded, binary = json.loads(payload[6:])
+    else:
+        encoded, binary = payload, []
+    frame = _frame_from_json(decompress(b64decode(encoded)).decode("utf-8"))
+    for position, dtype, data in binary:
+        values = np.frombuffer(decompress(b64decode(data)), dtype=np.dtype(dtype)).copy()
+        if len(values) != len(frame):
+            raise ValueError("Invalid saved forecast float column length")
+        frame.isetitem(position, values)
+    return frame
 
 
 _FORECAST_VERSION_CACHE: tuple[tuple[tuple[str, int | None, int | None], ...], str] | None = None
-_DEPENDENCY_VERSION_CACHE: tuple[tuple, str] | None = None
 
 
 def _path_stat(path: Path) -> tuple[str, int | None, int | None]:
@@ -46,7 +72,7 @@ def forecast_version() -> str:
              "prescriptive_pipeline.py", "prescriptive_calculations.py",
              "forecasting_pipeline.py", "forecasting_calculations.py", "sku_forecasting.py", "mca_inputs.py",
              "sales_processing.py", "utils/forecast_view.py", "analytics_calculations.py", "analytics_pipeline.py", "active_inventory.py",
-             "etl_inventory.py", "return_refund_store.py", "utils/state.py", "utils/recommendation_store.py", "utils/assessment_dates.py",
+             "etl_inventory.py", "return_refund_store.py", "utils/loading_cache.py", "utils/forecast_execution.py", "utils/state.py", "utils/recommendation_store.py", "utils/assessment_dates.py",
              "src/prescriptive/mca.py",
              "src/prescriptive/recommendation_rules.py")
     stats = tuple(_path_stat(root / name) for name in names)
@@ -62,23 +88,20 @@ def forecast_version() -> str:
 
 def dependency_version():
     """Fingerprint implementation and the refund evidence used by decisions."""
-    global _DEPENDENCY_VERSION_CACHE
     from mca_refresh import review_path
     from return_refund_store import load_evidence
-    f_ver = forecast_version()
-    r_path = review_path()
-    cache_key = (f_ver, _path_stat(r_path), _path_stat(Path(str(r_path) + "-wal")))
-    if _DEPENDENCY_VERSION_CACHE is not None and _DEPENDENCY_VERSION_CACHE[0] == cache_key:
-        return _DEPENDENCY_VERSION_CACHE[1]
-    digest = hashlib.sha256(f_ver.encode("ascii"))
-    evidence = load_evidence(r_path)
+    # Read the committed evidence and coverage from the same SQLite snapshot.
+    # File timestamps/size are not authoritative revision identifiers (WAL,
+    # restored DBs and in-memory providers can change without a new stat).
+    digest = hashlib.sha256(forecast_version().encode("ascii"))
+    evidence = load_evidence(review_path())
     if evidence is not None:
         frame, coverage = evidence
-        digest.update(frame.to_json(orient="split", date_format="iso").encode())
+        digest.update(b"evidence-v2\0")
+        digest.update(json.dumps([list(frame.columns), list(map(str, frame.dtypes))], default=str).encode())
+        digest.update(pd.util.hash_pandas_object(frame, index=True).values.tobytes())
         digest.update(json.dumps(coverage, sort_keys=True, default=str).encode())
-    result = digest.hexdigest()
-    _DEPENDENCY_VERSION_CACHE = (cache_key, result)
-    return result
+    return digest.hexdigest()
 
 
 def _schema(conn):

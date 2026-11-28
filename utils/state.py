@@ -98,7 +98,11 @@ def restore_runtime_authority() -> None:
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return
 
-    if st.session_state.get("_runtime_authority_loaded"):
+    from utils.loading_cache import runtime_source_version
+    version = runtime_source_version()
+    already_loaded = st.session_state.get("_runtime_authority_loaded")
+    previous_version = st.session_state.get("_runtime_authority_version")
+    if already_loaded and previous_version == version:
         return
 
     import logging
@@ -107,6 +111,16 @@ def restore_runtime_authority() -> None:
     try:
         from utils.loading_cache import load_runtime_for_ui
         runtime = load_runtime_for_ui()
+        if runtime_source_version() != version:
+            # Publication can replace the authority while a load is in flight.
+            # Do not publish the earlier snapshot under the newer revision.
+            raise RuntimeError("Sales authority changed while loading; retry saved datasets.")
+        if already_loaded:
+            clear_stock_dependent_results()
+            set_analytics_results(None)
+            st.session_state["star_schema"] = None
+            st.session_state.pop("_login_outputs_initialized", None)
+        st.session_state["_runtime_authority_version"] = version
         txns = runtime.transactions
         st.session_state["_using_bundled_baseline"] = runtime.bootstrapped_from_baseline
         st.session_state["active_dataset_id"] = runtime.dataset_id
@@ -148,8 +162,33 @@ def restore_runtime_authority() -> None:
         st.session_state["_runtime_restore_error"] = (str(exc) if isinstance(exc, BaselineUnavailableError)
             else "Saved sales data could not be restored. Check the server logs and runtime storage.")
         _log.exception("Runtime authority restore failed; app will show an empty state until the user requests data.")
+        # Do not display the previous authority as if it were current after a
+        # successful replacement that cannot yet be loaded by this session.
+        clear_stock_dependent_results()
+        set_analytics_results(None)
+        for key in ("prepared_transactions", "processed_dataset", "processed_sales", "star_schema", "active_dataset_id"):
+            st.session_state[key] = None
+        st.session_state["data_status"] = DataStatus.NO_DATA.value
+        st.session_state["_runtime_authority_version"] = version
         st.session_state["_runtime_authority_loaded"] = True
         st.session_state["_bootstrapped"] = True
+
+
+def forecast_authority_changed() -> bool:
+    """A fragment must not render captured data after another session publishes."""
+    version = st.session_state.get("_runtime_authority_version")
+    if version is None:
+        return False  # standalone fixture or pre-initialization state
+    from utils.loading_cache import runtime_source_version
+    if runtime_source_version() != version:
+        return True
+    owner = st.session_state.get("authenticated_username")
+    dataset = st.session_state.get("active_dataset_id")
+    if owner and dataset:
+        from utils.inventory_store import load_active_inventory_metadata
+        latest = load_active_inventory_metadata(owner, dataset)
+        return (latest or {}).get("snapshot_id") != st.session_state.get("inventory_snapshot_id")
+    return False
 
 
 def initialize_authenticated_results() -> None:
@@ -646,6 +685,8 @@ def set_etl_results(
 ) -> None:
     """Store one coherent active runtime snapshot in session state."""
     from sales_processing import SALES_RULE_VERSION
+    from utils.loading_cache import runtime_source_version
+    st.session_state["_runtime_authority_version"] = runtime_source_version()
     st.session_state["_using_bundled_baseline"] = False
     st.session_state["_runtime_authority_loaded"] = True
     st.session_state.pop("_runtime_restore_error", None)
@@ -657,6 +698,8 @@ def set_etl_results(
     # canonical handoff; it is not a separate dataset or calculation.
     st.session_state["processed_dataset"] = prepared_transactions
     st.session_state["active_dataset_id"] = dataset_id
+    for key in ("_sf_active_forecast_view", "_sf_prior_week", "_sf_input_scope", "_sf_input_revision", "_sf_failed_request", "sf_active_historical_cutoff", "sf_pending_filter_updates"):
+        st.session_state.pop(key, None)
     st.session_state["reconciliation_summary"] = reconciliation_summary
     st.session_state["etl_validation_report"] = validation_report
     st.session_state["etl_error_message"] = error_message
@@ -838,20 +881,9 @@ def set_prescriptive_results(
                 version = dependency_version()
                 if expected_dependency_version is not None and version != expected_dependency_version:
                     raise ValueError("Return/refund evidence changed before recommendations could be saved.")
-                # Exclude large intermediate frames that are only used during
-                # computation and are never displayed directly by any page.
-                # forecasting_dataset and sku_dataset together account for ~15 MB
-                # of the bundle (350 MB raw JSON) and add ~8s to every cold-session
-                # restore without contributing to any UI output.
-                raw_forecast = st.session_state.get("forecast_results")
-                _BUNDLE_EXCLUDED_FORECAST_KEYS = frozenset({
-                    "forecasting_dataset", "sku_dataset",
-                })
-                forecast_for_bundle = (
-                    {k: v for k, v in raw_forecast.items()
-                     if k not in _BUNDLE_EXCLUDED_FORECAST_KEYS}
-                    if isinstance(raw_forecast, dict) else raw_forecast
-                )
+                # UI forecasting already requests retain_history=False. Preserve
+                # explicitly supplied audit histories for callers of the full API.
+                forecast_for_bundle = st.session_state.get("forecast_results")
                 save_bundle(owner, dataset, snapshot, version, {
                     "risk_results": risk, "mca_results": mca, "mca_audit": mca_audit,
                     "recommendation_results": recommendations, "mca_sensitivity": mca_sensitivity,
@@ -1060,6 +1092,8 @@ def clear_stock_derived_results(*, preserve_forecast: bool = False) -> None:
     st.session_state.pop("_recommendation_scope", None)
     st.session_state.pop("_persisted_stock_prescriptive_attempted_id", None)
     if not preserve_forecast:
+        for key in ("_sf_active_forecast_view", "_sf_prior_week", "_sf_input_scope", "_sf_input_revision", "_sf_failed_request", "sf_active_historical_cutoff", "sf_pending_filter_updates"):
+            st.session_state.pop(key, None)
         st.session_state.pop("_persisted_stock_forecast_attempted_id", None)
         st.session_state["forecast_results"] = None
         st.session_state["forecast_dataset_id"] = None

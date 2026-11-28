@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from analytics_calculations import exclude_incomplete_latest_month
+from analytics_calculations import (exclude_incomplete_latest_month, REQUIRED_SOURCE_COLUMNS, SERVICE_FEE_SOURCE_COLUMN)
 from forecasting_calculations import (
     evaluate_category_eligibility,
     prepare_forecasting_dataset,
@@ -37,8 +37,9 @@ def build_category_eligibility(
     does not modify the transaction data used by descriptive analytics.
     """
 
+    columns = [c for c in (*REQUIRED_SOURCE_COLUMNS, SERVICE_FEE_SOURCE_COLUMN) if c in transactions]
     history = prepare_forecasting_dataset(
-        exclude_incomplete_latest_month(transactions, coverage_end=coverage_end),
+        exclude_incomplete_latest_month(transactions.loc[:, columns], coverage_end=coverage_end),
         frequency="M",
         demand_definition=FORECAST_DEMAND_DEFINITION,
     )

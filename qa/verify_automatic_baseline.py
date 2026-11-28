@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 shim = importlib.util.find_spec('streamlit') is None
 if shim:
     st = types.ModuleType('streamlit'); st.session_state = {}
-    st.cache_data = lambda **kw: (lambda f: f)
+    st.cache_data = st.cache_resource = lambda **kw: (lambda f: f)
     sys.modules['streamlit'] = st
 else:
     import streamlit as st

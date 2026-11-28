@@ -253,7 +253,7 @@ def assemble_star_schema_transactions(
 
 _PREPARED_TX_CACHE: OrderedDict[tuple, pd.DataFrame] = OrderedDict()
 _PREPARED_TX_CACHE_LOCK = Lock()
-_PREPARED_TX_CACHE_MAX = 4
+_PREPARED_TX_CACHE_MAX = 1
 
 
 def _tx_cache_key(transactions: pd.DataFrame):
@@ -264,7 +264,7 @@ def _tx_cache_key(transactions: pd.DataFrame):
     columns = [*REQUIRED_SOURCE_COLUMNS]
     if SERVICE_FEE_SOURCE_COLUMN in transactions:
         columns.append(SERVICE_FEE_SOURCE_COLUMN)
-    frame = transactions[columns]
+    frame = transactions if list(transactions.columns) == columns else transactions[columns]
     digest = sha256(pd.util.hash_pandas_object(frame, index=True).values.tobytes()).hexdigest()
     return (tuple(columns), tuple(map(str, frame.dtypes)), digest)
 
@@ -282,7 +282,8 @@ def prepare_transactions(transactions: pd.DataFrame) -> pd.DataFrame:
             cached = _PREPARED_TX_CACHE.get(cache_key)
             if cached is not None:
                 _PREPARED_TX_CACHE.move_to_end(cache_key)
-                return cached.copy()
+                cow = int(pd.__version__.split(".")[0]) >= 3 or pd.options.mode.copy_on_write is True
+                return cached.copy(deep=not cow)
 
     prepared = pd.DataFrame(index=transactions.index)
     prepared["Order ID"] = _clean_text(transactions["Order ID"])
@@ -351,7 +352,8 @@ def prepare_transactions(transactions: pd.DataFrame) -> pd.DataFrame:
     result = prepared.reset_index(drop=True)
     if cache_key is not None:
         with _PREPARED_TX_CACHE_LOCK:
-            _PREPARED_TX_CACHE[cache_key] = result.copy()
+            cow = int(pd.__version__.split(".")[0]) >= 3 or pd.options.mode.copy_on_write is True
+            _PREPARED_TX_CACHE[cache_key] = result.copy(deep=not cow)
             _PREPARED_TX_CACHE.move_to_end(cache_key)
             while len(_PREPARED_TX_CACHE) > _PREPARED_TX_CACHE_MAX:
                 _PREPARED_TX_CACHE.popitem(last=False)

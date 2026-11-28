@@ -249,13 +249,14 @@ def run_forecasting_pipeline(
     config: "ForecastConfig | None" = None,
     coverage_end: str | pd.Timestamp | None = None,
     confirmed_periods: pd.PeriodIndex | None = None,
+    retain_history: bool = True,
 ) -> dict[str, pd.DataFrame]:
     """Week 2 public entry point: forecast SKUs, then aggregate bottom-up."""
     from sku_forecasting import run_sku_forecasting
 
     return run_sku_forecasting(
         transactions, mapping=mapping, config=config, coverage_end=coverage_end,
-        confirmed_periods=confirmed_periods,
+        confirmed_periods=confirmed_periods, retain_history=retain_history,
     )
 
 

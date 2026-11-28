@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from html import escape
 import os
+import logging
 from pathlib import Path
 import re
 
@@ -67,6 +68,8 @@ from utils.state import (
     get_data_status,
     get_forecast_error_message,
     get_forecast_results,
+    forecast_authority_changed,
+    ensure_prescriptive_results_loaded,
     get_prepared_transactions,
     has_valid_forecast_for_active_dataset,
 )
@@ -1629,6 +1632,10 @@ _inject_forecast_styles()
 # DATA AVAILABILITY & FORECAST GENERATION CHECKS (PRESERVED)
 # ==============================================================================
 data_ready = get_data_status() is DataStatus.DATA_READY
+# Refresh stock authority before the validity check (a different session may
+# have published a new stock snapshot while this page was open).
+if data_ready and st.session_state.get("_runtime_authority_version") is not None:
+    ensure_prescriptive_results_loaded()
 if data_ready and not has_valid_forecast_for_active_dataset():
     with st.spinner("Preparing demand forecast..."):
         ensure_derived_outputs_for_active_dataset()
@@ -1696,7 +1703,13 @@ def _compute_forecast_display_data(
         except Exception:
             hor = None
 
-    tbl = attach_verified_variation(tbl, tx_source, results.get("sku_mapping"))
+    # Historical product labels must not be enriched from future transaction rows.
+    variation_source = tx_source
+    if results.get("_historical_exploration") and isinstance(tx_source, pd.DataFrame):
+        dates = pd.to_datetime(tx_source["order_date"], errors="coerce").dt.normalize()
+        columns = [c for c in ("product_key", "standardized_variation_name", "Variation Name") if c in tx_source]
+        variation_source = tx_source.loc[dates.le(pd.Timestamp(results["_historical_cutoff"])), columns]
+    tbl = attach_verified_variation(tbl, variation_source, results.get("sku_mapping"))
     mapping = results.get("sku_mapping")
     if (
         isinstance(mapping, pd.DataFrame)
@@ -1713,10 +1726,9 @@ def _compute_forecast_display_data(
             if not meta_lookup["SKU"].duplicated().any():
                 tbl = tbl.merge(meta_lookup, on="SKU", how="left", validate="many_to_one")
 
-    s_to_cat, _, _, _ = _build_sku_category_and_price_maps(
-        results,
-        tx_source if isinstance(tx_source, pd.DataFrame) else None,
-    )
+    # A valid SKU table already has categories; the old fallback also built two
+    # unused price maps over all raw transactions. Do not run it on the normal path.
+    s_to_cat = {} if "Category" in tbl.columns else _build_sku_category_and_price_maps(results, None)[0]
     prices = historical_sku_prices(results, tx_source) if isinstance(tx_source, pd.DataFrame) else {}
     rel_map = _build_sku_reliability_map(results)
 
@@ -1757,13 +1769,25 @@ def _compute_forecast_display_data(
     return tbl, hor, prices, cov_basis
 
 
-@st.cache_data(show_spinner=False, max_entries=8)
+@st.cache_data(show_spinner=False, max_entries=2)
 def _cached_forecast_display_data(
     cache_key: tuple,
     _results: dict[str, object],
     _tx_source: pd.DataFrame | None,
 ) -> tuple[pd.DataFrame, tuple[datetime, datetime] | None, dict[str, float], pd.Series]:
     return _compute_forecast_display_data(_results, _tx_source)
+
+
+def _forecast_data_revision(tx_source):
+    from utils.forecast_execution import forecast_data_revision
+    if not isinstance(tx_source, pd.DataFrame):
+        return "unavailable"
+    key = (st.session_state.get("active_dataset_id"), id(tx_source))
+    saved = st.session_state.get("_sf_input_revision")
+    if saved is None or saved[0] != key:
+        saved = (key, forecast_data_revision(tx_source))
+        st.session_state["_sf_input_revision"] = saved
+    return saved[1]
 
 
 def _prepare_forecast_display_data(
@@ -1780,13 +1804,16 @@ def _prepare_forecast_display_data(
     tx_len = len(tx_source) if isinstance(tx_source, pd.DataFrame) else 0
     if ds_id and fc_shape[0] > 0:
         is_hist = bool(results.get("_historical_exploration", False))
-        cache_key = (str(ds_id), str(snap_id or ""), cutoff_key, is_hist, fc_shape, tx_len)
+        from utils.recommendation_store import forecast_version
+        cache_key = (str(st.session_state.get("authenticated_username") or ""), str(ds_id),
+                     str(snap_id or ""), forecast_version(), tuple(available_categories(results)),
+                     _forecast_data_revision(tx_source), cutoff_key, is_hist, fc_shape, tx_len)
         tbl, hor, prices, cov_basis = _cached_forecast_display_data(cache_key, results, tx_source)
         return tbl.copy(), hor, dict(prices), cov_basis
     return _compute_forecast_display_data(results, tx_source)
 
 
-@st.cache_data(show_spinner=False, max_entries=4)
+@st.cache_data(show_spinner=False, max_entries=2)
 def _cached_supported_cutoff_bounds(
     cache_key: tuple,
     _tx: pd.DataFrame,
@@ -1796,6 +1823,43 @@ def _cached_supported_cutoff_bounds(
     from utils.historical_forecast_cache import supported_historical_cutoff_bounds
 
     return supported_historical_cutoff_bounds(_tx, official_cats, max_cutoff=max_cutoff)
+
+
+
+def _prior_week_source(tx_source, forecast_horizon):
+    """Retain only the preceding seven days and the columns needed by the chart."""
+    if not isinstance(tx_source, pd.DataFrame) or not forecast_horizon:
+        return pd.DataFrame()
+    date_col = next((c for c in ("Date", "Order Date", "Order Creation Date", "Order Created Time",
+        "Order Date/Time", "Transaction Date", "date", "order_date", "order_date_local", "created_at", "Time") if c in tx_source), None)
+    if date_col is None:
+        return pd.DataFrame()
+    cols = [c for c in (date_col, "Quantity", "Quantity Sold", "Units Sold", "Sales Quantity",
+        "Product Quantity", "Qty", "quantity", "qty", "Units", "Order Status", "product_key",
+        "SKU", "Parent SKU", "sku") if c in tx_source]
+    first = pd.Timestamp(forecast_horizon[0]).normalize()
+    dates = pd.to_datetime(tx_source[date_col], errors="coerce").dt.normalize()
+    return tx_source.loc[dates.ge(first-pd.Timedelta(days=7)) & dates.lt(first), cols].copy()
+
+
+def _prepared_prior_week(tx_source, forecast_horizon, scope):
+    key = (scope, forecast_horizon)
+    saved = st.session_state.get("_sf_prior_week")
+    if saved is None or saved[0] != key:
+        saved = (key, _prior_week_source(tx_source, forecast_horizon))
+        st.session_state["_sf_prior_week"] = saved
+    return saved[1]
+
+
+def _request_historical(tx_source, cutoff, categories):
+    from utils.historical_forecast_cache import get_historical_cutoff_forecast
+    try:
+        return get_historical_cutoff_forecast(tx_source, cutoff,
+            dataset_id=st.session_state.get("active_dataset_id"), official_categories=categories,
+            display_only=True, dataset_revision=_forecast_data_revision(tx_source))
+    except Exception:
+        logging.getLogger(__name__).exception("Historical forecast request failed")
+        return {"status": "failed", "reason": "The historical forecast could not be prepared. Try again or reset the filters.", "results": {}}
 
 
 tx_data = get_prepared_transactions()
@@ -1809,20 +1873,38 @@ forecast_cutoff = saved_date(cutoffs[0]) if len(cutoffs) == 1 else None
 @st.fragment
 def _render_forecast_interactions():
     from utils.auth import is_authenticated
-    from utils.historical_forecast_cache import (
-        get_historical_cutoff_forecast,
-        supported_historical_cutoff_bounds,
-    )
+    from utils.historical_forecast_cache import supported_historical_cutoff_bounds
+    from utils.recommendation_store import forecast_version
     if not is_authenticated():
         st.rerun(scope="app")
+    try:
+        changed = forecast_authority_changed()
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception("Forecast input authority check failed")
+        st.error("The current dataset could not be checked. Please reload the page before using forecasts.")
+        return
+    if changed:
+        st.rerun(scope="app")
 
+    scope = (st.session_state.get("authenticated_username"), st.session_state.get("active_dataset_id"),
+             st.session_state.get("inventory_snapshot_id"), forecast_version(), _forecast_data_revision(tx_data),
+             tuple(eligible_cats), forecast_cutoff)
+    if st.session_state.get("_sf_input_scope") != scope:
+        for key in ("sf_active_historical_cutoff", "sf_pending_filter_updates", "_sf_active_forecast_view",
+                    "_sf_prior_week", "sf_display_filters_identity", "_sf_failed_request"):
+            st.session_state.pop(key, None)
+        st.session_state["_sf_input_scope"] = scope
     # Apply deferred filter/widget updates BEFORE filter_panel() instantiates widgets.
     _pending_sf = st.session_state.pop("sf_pending_filter_updates", None)
     if isinstance(_pending_sf, dict):
         if "display_filters" in _pending_sf:
             st.session_state["sf_display_filters"] = list(_pending_sf["display_filters"])
         for _wkey, _wval in (_pending_sf.get("widget_values") or {}).items():
-            st.session_state[_wkey] = _wval
+            if _wkey == "sf_display_filters_3":
+                st.session_state.pop(_wkey, None)
+            else:
+                st.session_state[_wkey] = _wval
         st.session_state.pop("sf_exact_product", None)
         st.session_state["sf_page"] = 1
 
@@ -1839,7 +1921,7 @@ def _render_forecast_interactions():
     # Restrict historical cutoff selection to dates supported by individual product history.
     if isinstance(tx_data, pd.DataFrame) and st.session_state.get("active_dataset_id"):
         _min_supported, _max_supported = _cached_supported_cutoff_bounds(
-            (str(st.session_state.get("active_dataset_id")), tuple(sorted(_official_cats)), str(forecast_cutoff), len(tx_data)),
+            scope,
             tx_data,
             _official_cats,
             forecast_cutoff,
@@ -1867,11 +1949,7 @@ def _render_forecast_interactions():
 
     if is_historical_mode and isinstance(tx_data, pd.DataFrame):
         with st.spinner(f"Loading historical 7-day forecast as of {active_cutoff:%B %d, %Y}..."):
-            hist_entry = get_historical_cutoff_forecast(
-                tx_data, active_cutoff,
-                dataset_id=st.session_state.get("active_dataset_id"),
-                official_categories=_official_cats,
-            )
+            hist_entry = _request_historical(tx_data, active_cutoff, _official_cats)
         if hist_entry.get("status") == "ready":
             active_results = hist_entry.get("results") or {}
             active_tx = tx_data
@@ -1880,9 +1958,14 @@ def _render_forecast_interactions():
                 active_results, active_tx
             )
         else:
-            st.session_state.pop("sf_active_historical_cutoff", None)
-            is_historical_mode = False
-            active_cutoff = forecast_cutoff
+            # Do not present the baseline under a failed historical selection.
+            st.warning(hist_entry.get("reason") or "The saved historical forecast is unavailable.")
+            if st.button("Reset to saved forecast", key="sf_recover_baseline"):
+                st.session_state.pop("sf_active_historical_cutoff", None)
+                st.session_state.pop("sf_display_filters_identity", None)
+                st.session_state.pop("_sf_active_forecast_view", None)
+                st.rerun()
+            return
 
     guidance = "Verify recent sales and actual stock before ordering. "
     if active_horizon:
@@ -1930,6 +2013,7 @@ def _render_forecast_interactions():
             return
         if cutoff == forecast_cutoff:
             st.session_state.pop("sf_active_historical_cutoff", None)
+            st.session_state.pop("_sf_active_forecast_view", None)
             if base_period_bounds:
                 next_cat = selected_category if selected_category in (ALL_CATEGORIES_LABEL, *eligible_cats) else ALL_CATEGORIES_LABEL
                 st.session_state["sf_pending_filter_updates"] = {
@@ -1941,23 +2025,26 @@ def _render_forecast_interactions():
                         "sf_display_filters_3": base_period_bounds,
                     },
                 }
-            st.rerun(scope="fragment")
+            st.rerun()
         if not isinstance(tx_data, pd.DataFrame) or tx_data.empty:
             supports_date(cutoff, forecast_cutoff, "historical cutoff date")
             return
+        attempt = (scope, cutoff, st.session_state.get("_sf_apply_sequence", 0))
+        failure = st.session_state.get("_sf_failed_request")
+        if failure and failure[0] == attempt:
+            st.info(failure[1])
+            return
         with st.spinner(f"Generating historical 7-day demand forecast as of {cutoff:%B %d, %Y}..."):
-            hist_entry = get_historical_cutoff_forecast(
-                tx_data, cutoff,
-                dataset_id=st.session_state.get("active_dataset_id"),
-                official_categories=_official_cats,
-            )
+            hist_entry = _request_historical(tx_data, cutoff, _official_cats)
         if hist_entry.get("status") != "ready":
             reason = hist_entry.get("reason") or f"Historical cutoff {cutoff:%B %d, %Y} is unsupported."
+            st.session_state["_sf_failed_request"] = (attempt, reason + " Select Apply Filters to retry or Reset.")
             if forecast_cutoff is not None:
                 st.info(f"{reason} Saved results are available only for the historical cutoff date of {forecast_cutoff:%B %d, %Y}.")
             else:
                 st.info(reason)
             return
+        st.session_state.pop("_sf_failed_request", None)
         new_results = hist_entry.get("results") or {}
         new_cats = available_categories(new_results)
         new_tbl, new_horizon, _, _ = _prepare_forecast_display_data(new_results, tx_data)
@@ -1979,7 +2066,7 @@ def _render_forecast_interactions():
                 "sf_display_filters_3": new_bounds,
             },
         }
-        st.rerun(scope="fragment")
+        st.rerun()
 
     if not active_cats:
         st.info("The approved forecast categories are unavailable for this dataset.")
@@ -2075,14 +2162,6 @@ def _render_forecast_interactions():
             '<div class="tesph-sf-kpi-sub">Pending forecast evaluation</div>'
         )
 
-    val_metrics = _without_seasonal(_frame(active_results.get("validation_metrics")))
-    val_detail = _without_seasonal(_frame(active_results.get("validation_detail")))
-    has_positive_validation_demand = (
-        not val_detail.empty
-        and "Actual" in val_detail.columns
-        and pd.to_numeric(val_detail["Actual"], errors="coerce").gt(0).any()
-    )
-
     reliability_display = "Unavailable"
     reliability_sub_html = "<span>No validated reliability score with positive test sales is available for the selected products.</span>"
     rel_values = pd.to_numeric(filtered_sku_tbl.get("_ReliabilityPct", pd.Series(dtype=float)), errors="coerce").dropna()
@@ -2156,7 +2235,9 @@ def _render_forecast_interactions():
     with chart_left_col:
         with st.container(border=True):
             daily_series_df = _extract_daily_sku_series(filtered_sku_tbl, display_horizon, active_results)
-            past_sales_df = _past_sales_comparison(daily_series_df, active_tx, filtered_sku_tbl, active_results.get("sku_mapping")) if display_horizon == active_horizon else pd.DataFrame()
+            past_sales_df = _past_sales_comparison(daily_series_df,
+                _prepared_prior_week(active_tx, active_horizon, scope), filtered_sku_tbl,
+                active_results.get("sku_mapping")) if display_horizon == active_horizon else pd.DataFrame()
             past_sales_legend = (
                 '<span><span class="tesph-sf-legend-dot" style="background:#F4CB72;"></span>Past Sales (Previous 7 Days)</span>'
                 if not past_sales_df.empty else ''
@@ -2306,7 +2387,20 @@ def _render_forecast_interactions():
 
             pkg_svg = '<span class="tesph-sf-product-package-symbol" aria-hidden="true"></span>'
 
-            for idx, row in filtered_sku_tbl.iterrows():
+            page_size = 50
+            page_count = (len(filtered_sku_tbl) + page_size - 1) // page_size
+            if not 1 <= st.session_state.get("sf_page", 1) <= page_count:
+                st.session_state["sf_page"] = 1
+            page = st.session_state.get("sf_page", 1)
+            if page_count > 1:
+                left, middle, right = st.columns([1, 3, 1], vertical_alignment="center")
+                def move_page(delta):
+                    st.session_state["sf_page"] += delta
+                left.button("Previous", key="sf_prev_page", disabled=page == 1, on_click=move_page, args=(-1,))
+                middle.caption(f"Page {page} of {page_count} · {len(filtered_sku_tbl):,} products · Export includes all matches")
+                right.button("Next", key="sf_next_page", disabled=page == page_count, on_click=move_page, args=(1,))
+            start_row = (page - 1) * page_size
+            for idx, row in filtered_sku_tbl.iloc[start_row:start_row + page_size].iterrows():
                 rank_num = idx + 1
                 prod_name = escape(display_product(row))
                 sku_code = escape(item_code_label(row.get("SKU"), verified=record_code_verified(row)))

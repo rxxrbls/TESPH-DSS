@@ -15,6 +15,7 @@ from analytics_calculations import (
     _clean_text,
     _require_columns,
     prepare_transactions,
+    REQUIRED_SOURCE_COLUMNS, SERVICE_FEE_SOURCE_COLUMN,
 )
 from analytics_data import load_transactions
 from category_scope import build_category_eligibility, selected_categories
@@ -102,7 +103,8 @@ def prepare_sku_history(
     period = cutoff.to_period(config.frequency)
     if cutoff < period.end_time.normalize():
         period -= 1
-    frame = frame.loc[frame["Time"].dt.to_period(config.frequency).le(period)].copy()
+    frame = frame.loc[frame["Time"].dt.to_period(config.frequency).le(period),
+                      ["Time", "Product Key", "SKU", "Product", "Category", "Gross Demand", "Gross Revenue"]].copy()
     if frame.empty:
         return pd.DataFrame(columns=HISTORY_COLUMNS)
     if confirmed_periods is not None:
@@ -232,14 +234,11 @@ def _tune_parameter_values(
     for window in windows:
         # Moving Average is recursive across a multi-step holdout: later
         # steps include earlier forecast values, exactly as forecast_values.
-        predicted_parts = []
-        for origin in origins:
-            history = np.empty(window + inner_horizon, dtype=float)
-            history[:window] = values[origin - window:origin]
-            for step in range(inner_horizon):
-                history[window + step] = float(np.mean(history[step:step + window]))
-            predicted_parts.append(history[-inner_horizon:])
-        predictions = np.concatenate(predicted_parts)
+        history = np.empty((len(origins), window + inner_horizon), dtype=float)
+        history[:, :window] = values[origins[:, None] - window + np.arange(window)]
+        for step in range(inner_horizon):
+            history[:, window + step] = np.mean(history[:, step:step + window], axis=1)
+        predictions = history[:, -inner_horizon:].reshape(-1)
         mape, rmse, _ = score(actuals - predictions)
         # Pandas stable sort places undefined MAPE after finite scores.
         ma_candidates.append((mape, rmse, window))
@@ -328,7 +327,7 @@ def backtest_sku(data: pd.DataFrame, config: ForecastConfig) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=DETAIL_COLUMNS)
 
 
-def sku_metrics(detail: pd.DataFrame, config: ForecastConfig) -> pd.DataFrame:
+def _reference_sku_metrics(detail: pd.DataFrame, config: ForecastConfig) -> pd.DataFrame:
     parts = []
     for sku, group in detail.groupby("SKU", sort=True):
         metrics = calculate_forecast_metrics(
@@ -351,10 +350,56 @@ def sku_metrics(detail: pd.DataFrame, config: ForecastConfig) -> pd.DataFrame:
     return pd.concat(parts, ignore_index=True)[METRIC_COLUMNS] if parts else pd.DataFrame(columns=METRIC_COLUMNS)
 
 
+def sku_metrics(detail: pd.DataFrame, config: ForecastConfig) -> pd.DataFrame:
+    """Compute each SKU/method metric from one chronological validation vector.
+
+    Same NumPy reduction order, finite/nonnegative checks and zero-demand
+    policy as the public metric functions. Unusual inputs retain legacy checks.
+    """
+    if detail.empty:
+        return pd.DataFrame(columns=METRIC_COLUMNS)
+    if (config.mape_zero_policy not in {"return_nan", "denominator_floor"}
+            or (config.mape_zero_policy == "denominator_floor" and
+                (config.mape_denominator_floor is None or not np.isfinite(config.mape_denominator_floor)
+                 or config.mape_denominator_floor <= 0))):
+        return _reference_sku_metrics(detail, config)
+    rows = []
+    for sku, group in detail.groupby("SKU", sort=True):
+        if group["Category"].nunique(dropna=False) != 1 or group["Category"].isna().any():
+            return _reference_sku_metrics(detail, config)
+        for method, part in group.groupby("Method", sort=True):
+            actual = pd.to_numeric(part["Actual"], errors="coerce").to_numpy(dtype=float)
+            predicted = pd.to_numeric(part["Forecast"], errors="coerce").to_numpy(dtype=float)
+            if not (np.isfinite(actual) & np.isfinite(predicted)).all():
+                raise ValueError("Validation actuals and forecasts must be finite; observations cannot be silently dropped")
+            if (actual < 0).any() or (predicted < 0).any():
+                raise ValueError("Validation demand and forecasts cannot be negative")
+            error = actual - predicted
+            nonzero = actual != 0.0
+            raw = float(np.mean(np.abs(error / actual)) * 100) if nonzero.all() else np.nan
+            mape = (float(np.mean(np.abs(error) / np.maximum(np.abs(actual), config.mape_denominator_floor)) * 100)
+                    if config.mape_zero_policy == "denominator_floor" else raw)
+            r2 = np.nan
+            if len(actual) >= 2 and not np.all(actual == actual[0]):
+                total = float(np.sum(np.square(actual - np.mean(actual))))
+                if total != 0.0:
+                    r2 = 1 - float(np.sum(np.square(error))) / total
+            rows.append({"SKU": sku, "Product": group["Product"].iloc[0], "Category": group["Category"].iloc[0],
+                         "Method": method, "MAE": float(np.mean(np.abs(error))),
+                         "RMSE": float(np.sqrt(np.mean(np.square(error)))), "MAPE": mape,
+                         "Raw MAPE": raw, "R2": r2, "Validation Observations": len(actual),
+                         "Zero Actual Count": int((~nonzero).sum()),
+                         "MAPE Status": (f"Adjusted denominator floor: {config.mape_denominator_floor}"
+                             if config.mape_zero_policy == "denominator_floor" else
+                             "Defined" if nonzero.all() else "Undefined: zero actual demand")})
+    return pd.DataFrame(rows, columns=METRIC_COLUMNS)
+
+
 def run_sku_forecasting(
     transactions: pd.DataFrame | None = None, *, mapping: pd.DataFrame | None = None,
     config: ForecastConfig | None = None, coverage_end: str | pd.Timestamp | None = None,
     confirmed_periods: pd.PeriodIndex | None = None,
+    retain_history: bool = True,
 ) -> dict[str, pd.DataFrame]:
     config = config or ForecastConfig()
     config.validate()
@@ -379,7 +424,8 @@ def run_sku_forecasting(
         candidates = mapping.loc[mapping["active"] & mapping["category_active"] &
                                  (mapping["client_approved"] | mapping["catalog_active"]) &
                                  mapping["Category"].astype("string").isin(selected_category_ids), "product_key"]
-        history_source = transactions.loc[transactions["product_key"].astype("string").isin(candidates)]
+        columns = [c for c in (*REQUIRED_SOURCE_COLUMNS, SERVICE_FEE_SOURCE_COLUMN) if c in transactions]
+        history_source = transactions.loc[transactions["product_key"].astype("string").isin(candidates), columns]
     history = prepare_sku_history(
         history_source, config, coverage_end=coverage_end, confirmed_periods=confirmed_periods
     )
@@ -432,8 +478,14 @@ def run_sku_forecasting(
         sku_data = mapped.groupby(["SKU", "Product", "Category", "Time"], sort=True).agg(
             Demand=("Demand", "sum"), Revenue=("Revenue", "sum"), Observed=("Observed", "any")
         ).reset_index()
-        results["sku_dataset"] = sku_data
-        details, forecasts, winners, searches = [], [], [], []
+        if retain_history:
+            results["sku_dataset"] = sku_data
+        else:
+            results.pop("forecasting_dataset", None)
+            results.pop("sku_dataset", None)
+            del history
+        del mapped
+        details, forecasts, winners, searches, metric_parts = [], [], [], [], []
         for sku, data in sku_data.groupby("SKU", sort=True):
             data = data.sort_values("Time").reset_index(drop=True)
             detail = backtest_sku(data, config)
@@ -444,6 +496,7 @@ def run_sku_forecasting(
                 continue
             details.append(detail)
             metrics = sku_metrics(detail, config)
+            metric_parts.append(metrics)
             winner = select_best_forecast_method(metrics, primary_metric=config.primary_metric, secondary_metric=config.secondary_metric)
             if config.mape_zero_policy == "denominator_floor":
                 winner["Selection Basis"] = "Adjusted MAPE, RMSE"
@@ -467,7 +520,7 @@ def run_sku_forecasting(
                 .groupby(["Category", "Time", "Method"], as_index=False)[["Actual", "Forecast"]]
                 .sum()
             )[CATEGORY_VALIDATION_COLUMNS]
-            results["validation_metrics"] = sku_metrics(results["validation_detail"], config)
+            results["validation_metrics"] = pd.concat(metric_parts, ignore_index=True)[METRIC_COLUMNS]
             results["best_methods"] = pd.concat(winners, ignore_index=True)[METRIC_COLUMNS + ["Selection Basis"]]
             results["parameter_search"] = pd.concat(searches, ignore_index=True)
             output = pd.concat(forecasts, ignore_index=True)[FORECAST_COLUMNS]
@@ -490,4 +543,7 @@ def run_sku_forecasting(
         "Forecast End": output["Time"].max() if not output.empty else pd.NaT,
         "Historical Only": bool(not output.empty and output["Time"].max().normalize() < pd.Timestamp.today().normalize()),
     }])
+    if not retain_history:
+        results.pop("forecasting_dataset", None)
+        results.pop("sku_dataset", None)
     return results

@@ -10,6 +10,9 @@ from contextlib import closing
 from dataclasses import asdict
 from datetime import date, datetime, timedelta, timezone
 import json
+import logging
+from hashlib import sha256
+from time import perf_counter
 from pathlib import Path
 
 import numpy as np
@@ -33,9 +36,31 @@ from sku_forecasting import (
     tune_parameters,
     validate_mapping,
 )
+from utils.forecast_execution import FORECAST_EXECUTION_LOCK, forecast_data_revision
 from utils.runtime_paths import OPERATIONAL_DB_PATH
 from utils.inventory_store import _connect
 from utils.recommendation_store import _decode_frame, _encode_frame, forecast_version
+
+_LOG = logging.getLogger(__name__)
+_HISTORICAL_IMPLEMENTATION = sha256(Path(__file__).read_bytes()).hexdigest()
+# One expensive historical computation at a time per server process; a second
+# request rechecks persistent storage after acquiring the lock. No per-key lock leak.
+_FORECAST_LOCK = FORECAST_EXECUTION_LOCK
+_DISPLAY_KEYS = frozenset({"forecast_output", "product_forecast", "category_forecast",
+    "validation_metrics", "best_methods", "category_eligibility", "selection_status",
+    "sku_mapping", "_historical_exploration", "_historical_cutoff",
+    "_retrospective_categories", "validation_positive_pairs"})
+
+
+def _display_results(results: dict) -> dict:
+    view = {k: v for k, v in results.items() if k in _DISPLAY_KEYS}
+    detail = results.get("validation_detail")
+    if "validation_positive_pairs" not in view and isinstance(detail, pd.DataFrame):
+        view["validation_positive_pairs"] = detail.loc[
+            pd.to_numeric(detail["Actual"], errors="coerce").gt(0), ["SKU", "Method"]
+        ].drop_duplicates().reset_index(drop=True)
+    return view
+
 
 _EXCLUDED_FORECAST_KEYS = frozenset({"forecasting_dataset", "sku_dataset"})
 
@@ -51,10 +76,15 @@ def _ensure_table(conn) -> None:
             status TEXT NOT NULL,
             reason TEXT NOT NULL,
             payload TEXT NOT NULL,
+            display_payload TEXT,
             PRIMARY KEY(dataset_id, cutoff_date, forecast_version)
         )
         """
     )
+    if "display_payload" not in {row[1] for row in conn.execute("PRAGMA table_info(historical_forecast_cache)")}:
+        # Older installations have only the complete audit payload. Add a
+        # display projection without changing any previously saved evidence.
+        conn.execute("ALTER TABLE historical_forecast_cache ADD COLUMN display_payload TEXT")
 
 
 def _encode_results(results: dict) -> str:
@@ -77,7 +107,7 @@ def _encode_results(results: dict) -> str:
     return json.dumps(encode(results), separators=(",", ":"))
 
 
-def _decode_results(payload_str: str) -> dict:
+def _decode_results(payload_str: str, *, display_only=False) -> dict:
     data = json.loads(payload_str)
 
     def decode(value):
@@ -94,23 +124,26 @@ def _decode_results(payload_str: str) -> dict:
                 return value["value"]
         return value
 
+    if display_only and "mapping" in data:
+        data = {"mapping": {k: v for k, v in data["mapping"].items() if k in _DISPLAY_KEYS}}
     return decode(data)
 
 
-def _load_db_cached(dataset_id: str, cutoff_iso: str, f_ver: str, *, db_path=OPERATIONAL_DB_PATH) -> dict | None:
+def _load_db_cached(dataset_id: str, cutoff_iso: str, f_ver: str, *, db_path=OPERATIONAL_DB_PATH, display_only=False) -> dict | None:
     path = Path(db_path)
     if not dataset_id or not cutoff_iso or not f_ver or not path.is_file():
         return None
     with closing(_connect(path)) as conn:
         _ensure_table(conn)
+        projection = "COALESCE(display_payload, payload)" if display_only else "payload"
         row = conn.execute(
-            "SELECT status, reason, payload FROM historical_forecast_cache "
+            f"SELECT status, reason, {projection} AS payload FROM historical_forecast_cache "
             "WHERE dataset_id=? AND cutoff_date=? AND forecast_version=?",
             (str(dataset_id), str(cutoff_iso), str(f_ver)),
         ).fetchone()
     if row is None:
         return None
-    decoded = _decode_results(row["payload"]) if row["payload"] else {}
+    decoded = _decode_results(row["payload"], display_only=display_only) if row["payload"] else {}
     return {"status": row["status"], "reason": row["reason"], "results": decoded}
 
 
@@ -127,12 +160,13 @@ def _save_db_cached(
     if not dataset_id or not cutoff_iso or not f_ver:
         return
     payload = _encode_results(results) if results else ""
+    display_payload = _encode_results(_display_results(results)) if results else ""
     with closing(_connect(db_path)) as conn, conn:
         _ensure_table(conn)
         conn.execute(
             "INSERT OR REPLACE INTO historical_forecast_cache "
-            "(dataset_id, cutoff_date, forecast_version, created_at, status, reason, payload) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "(dataset_id, cutoff_date, forecast_version, created_at, status, reason, payload, display_payload) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 str(dataset_id),
                 str(cutoff_iso),
@@ -141,6 +175,7 @@ def _save_db_cached(
                 str(status),
                 str(reason),
                 payload,
+                display_payload,
             ),
         )
         # Keep only the most recent six historical results per dataset and 24 overall.
@@ -165,7 +200,10 @@ def build_historical_mapping(past_tx: pd.DataFrame, selected_cats: set[str]) -> 
             ]
         )
 
-    in_cat = past_tx.loc[past_tx["final_category"].astype(str).isin(selected_cats)].copy()
+    cols = ["product_key", "final_base_product_name", "final_category"]
+    if "SKU Reference No." in past_tx:
+        cols.append("SKU Reference No.")
+    in_cat = past_tx.loc[past_tx["final_category"].astype(str).isin(selected_cats), cols]
     if in_cat.empty:
         return pd.DataFrame(
             columns=[
@@ -290,8 +328,6 @@ def _run_fixed_scope_historical_forecast(
     history = prepare_sku_history(history_source, config, coverage_end=cutoff_ts)
 
     results = {
-        "forecasting_dataset": history,
-        "sku_dataset": pd.DataFrame(columns=HISTORY_COLUMNS),
         "validation_detail": pd.DataFrame(columns=DETAIL_COLUMNS),
         "category_validation_detail": pd.DataFrame(columns=CATEGORY_VALIDATION_COLUMNS),
         "validation_metrics": pd.DataFrame(columns=METRIC_COLUMNS),
@@ -337,9 +373,9 @@ def _run_fixed_scope_historical_forecast(
     sku_data = mapped.groupby(["SKU", "Product", "Category", "Time"], sort=True).agg(
         Demand=("Demand", "sum"), Revenue=("Revenue", "sum"), Observed=("Observed", "any")
     ).reset_index()
-    results["sku_dataset"] = sku_data
+    del mapped, history
 
-    details, forecasts, winners, searches = [], [], [], []
+    details, forecasts, winners, searches, metric_parts = [], [], [], [], []
     for sku, data in sku_data.groupby("SKU", sort=True):
         data = data.sort_values("Time").reset_index(drop=True)
         detail = backtest_sku(data, config)
@@ -350,6 +386,7 @@ def _run_fixed_scope_historical_forecast(
             continue
         details.append(detail)
         metrics = sku_metrics(detail, config)
+        metric_parts.append(metrics)
         winner = select_best_forecast_method(metrics, primary_metric=config.primary_metric, secondary_metric=config.secondary_metric)
         if config.mape_zero_policy == "denominator_floor":
             winner["Selection Basis"] = "Adjusted MAPE, RMSE"
@@ -375,7 +412,7 @@ def _run_fixed_scope_historical_forecast(
             .groupby(["Category", "Time", "Method"], as_index=False)[["Actual", "Forecast"]]
             .sum()
         )[CATEGORY_VALIDATION_COLUMNS]
-        results["validation_metrics"] = sku_metrics(results["validation_detail"], config)
+        results["validation_metrics"] = pd.concat(metric_parts, ignore_index=True)[METRIC_COLUMNS]
         results["best_methods"] = pd.concat(winners, ignore_index=True)[METRIC_COLUMNS + ["Selection Basis"]]
         results["parameter_search"] = pd.concat(searches, ignore_index=True)
         output = pd.concat(forecasts, ignore_index=True)[FORECAST_COLUMNS]
@@ -404,22 +441,28 @@ def _run_fixed_scope_historical_forecast(
     return results
 
 
-@st.cache_data(max_entries=6, show_spinner=False)
 def _compute_cached_historical(
     dataset_id: str,
     cutoff_iso: str,
     f_ver: str,
     official_cats_key: str,
     _transactions: pd.DataFrame,
+    *, display_only=False,
 ) -> dict:
-    combined_ver = f"{f_ver}|fixed_top3_v2={official_cats_key}"
-    db_hit = _load_db_cached(dataset_id, cutoff_iso, combined_ver)
+    combined_ver = f"{f_ver}|fixed_top3_v4={official_cats_key}"
+    db_hit = _load_db_cached(dataset_id, cutoff_iso, combined_ver, display_only=display_only)
     if db_hit is not None:
+        _LOG.warning("Historical forecast cache hit: persistent")
         return db_hit
+    _LOG.warning("Historical forecast cache miss: computing")
 
     cutoff_ts = pd.Timestamp(cutoff_iso).normalize()
     dates = pd.to_datetime(_transactions["order_date"], errors="coerce").dt.normalize()
-    past_tx = _transactions.loc[dates.le(cutoff_ts)].copy()
+    from analytics_calculations import REQUIRED_SOURCE_COLUMNS, SERVICE_FEE_SOURCE_COLUMN
+    cols = [*REQUIRED_SOURCE_COLUMNS]
+    if SERVICE_FEE_SOURCE_COLUMN in _transactions:
+        cols.append(SERVICE_FEE_SOURCE_COLUMN)
+    past_tx = _transactions.loc[dates.le(cutoff_ts), cols]
 
     if past_tx.empty:
         out = {
@@ -430,7 +473,7 @@ def _compute_cached_historical(
         _save_db_cached(dataset_id, cutoff_iso, combined_ver, out["status"], out["reason"], {})
         return out
 
-    official_cats = set(official_cats_key.split("|")) if official_cats_key else set()
+    official_cats = set(json.loads(official_cats_key)) if official_cats_key else set()
     if not official_cats:
         out = {
             "status": "unsupported",
@@ -467,6 +510,8 @@ def _compute_cached_historical(
     )
 
     trimmed = {k: v for k, v in results.items() if k not in _EXCLUDED_FORECAST_KEYS}
+    trimmed.update({"validation_positive_pairs": _display_results(trimmed)["validation_positive_pairs"]})
+    del results, past_tx
     forecast_out = trimmed.get("forecast_output")
     min_days = int(cfg.minimum_training_periods) + int(cfg.horizon)
     if forecast_out is None or getattr(forecast_out, "empty", True):
@@ -483,6 +528,8 @@ def _compute_cached_historical(
         out = {"status": "ready", "reason": "", "results": trimmed}
 
     _save_db_cached(dataset_id, cutoff_iso, combined_ver, out["status"], out["reason"], trimmed)
+    if display_only:
+        out["results"] = _display_results(trimmed)
     return out
 
 
@@ -492,6 +539,8 @@ def get_historical_cutoff_forecast(
     *,
     dataset_id: str | None,
     official_categories: frozenset[str] | None = None,
+    display_only: bool = False,
+    dataset_revision: str | None = None,
 ) -> dict:
     """Return a cached or newly computed historical 7-day forecast for `cutoff`.
 
@@ -503,45 +552,64 @@ def get_historical_cutoff_forecast(
     """
     if transactions is None or transactions.empty or "order_date" not in transactions.columns:
         return {"status": "unsupported", "reason": "Historical transaction data is unavailable.", "results": {}}
-    dates = pd.to_datetime(transactions["order_date"], errors="coerce").dropna().dt.normalize()
-    if dates.empty:
-        return {"status": "unsupported", "reason": "Historical transaction dates are unavailable.", "results": {}}
-    min_date = dates.min().date()
-    max_date = dates.max().date()
-    if cutoff < min_date or cutoff > max_date:
-        return {
-            "status": "unsupported",
-            "reason": (
-                f"Historical cutoff {cutoff:%B %d, %Y} is outside the recorded sales coverage "
-                f"({min_date:%B %d, %Y} – {max_date:%B %d, %Y})."
-            ),
-            "results": {},
-        }
-    if official_categories:
-        min_supported, max_supported = supported_historical_cutoff_bounds(
-            transactions, official_categories, max_cutoff=max_date
-        )
-        if min_supported is not None and cutoff < min_supported:
-            return {
-                "status": "unsupported",
-                "reason": (
-                    f"Historical forecasts require at least 44 days of prior sales history "
-                    f"for at least one product in the selected categories. "
-                    f"The earliest supported cutoff date is {min_supported:%B %d, %Y}."
-                ),
-                "results": {},
-            }
-    official_cats_key = "|".join(sorted(official_categories)) if official_categories else ""
+    official_cats_key = json.dumps(sorted(official_categories or ()), separators=(",", ":"))
     if not dataset_id:
         # Never share a generic cache key across unrelated transaction snapshots.
-        from hashlib import sha256
         digest = sha256(pd.util.hash_pandas_object(transactions, index=True).values.tobytes())
         digest.update(repr((tuple(transactions.columns), tuple(map(str, transactions.dtypes)))).encode())
         dataset_id = "content-" + digest.hexdigest()
-    return _compute_cached_historical(
-        str(dataset_id),
-        cutoff.isoformat(),
-        forecast_version(),
-        official_cats_key,
-        transactions,
-    )
+    # A data revision is represented by the governed dataset_id. Bind the saved
+    # result to the authenticated owner, stock snapshot, category scope and code version.
+    owner = str(st.session_state.get("authenticated_username") or "offline")
+    snapshot = str(st.session_state.get("inventory_snapshot_id") or "")
+    revision = dataset_revision or forecast_data_revision(transactions)
+    scoped_dataset = sha256(json.dumps([owner, str(dataset_id), revision, snapshot]).encode()).hexdigest()
+    version = forecast_version() + ":" + _HISTORICAL_IMPLEMENTATION
+    key = (scoped_dataset, cutoff.isoformat(), version, official_cats_key)
+    if display_only:
+        active = st.session_state.get("_sf_active_forecast_view")
+        if active is not None and active[0] == key:
+            _LOG.debug("Historical forecast cache hit: active view")
+            return active[1]
+    combined_ver = f"{version}|fixed_top3_v4={official_cats_key}"
+    with _FORECAST_LOCK:
+        cached = _load_db_cached(scoped_dataset, cutoff.isoformat(), combined_ver, display_only=display_only)
+        if cached is not None:
+            _LOG.warning("Historical forecast cache hit: persistent")
+            entry = cached
+        else:
+            dates = pd.to_datetime(transactions["order_date"], errors="coerce").dropna().dt.normalize()
+            if dates.empty:
+                return {"status": "unsupported", "reason": "Historical transaction dates are unavailable.", "results": {}}
+            min_date = dates.min().date()
+            max_date = dates.max().date()
+            if cutoff < min_date or cutoff > max_date:
+                return {
+                    "status": "unsupported",
+                    "reason": (
+                        f"Historical cutoff {cutoff:%B %d, %Y} is outside the recorded sales coverage "
+                        f"({min_date:%B %d, %Y} – {max_date:%B %d, %Y})."
+                    ),
+                    "results": {},
+                }
+            if official_categories:
+                min_supported, max_supported = supported_historical_cutoff_bounds(
+                    transactions, official_categories, max_cutoff=max_date
+                )
+                if min_supported is not None and cutoff < min_supported:
+                    return {
+                        "status": "unsupported",
+                        "reason": (
+                            f"Historical forecasts require at least 44 days of prior sales history "
+                            f"for at least one product in the selected categories. "
+                            f"The earliest supported cutoff date is {min_supported:%B %d, %Y}."
+                        ),
+                        "results": {},
+                    }
+            t = perf_counter()
+            entry = _compute_cached_historical(scoped_dataset, cutoff.isoformat(), version,
+                official_cats_key, transactions, display_only=display_only)
+            _LOG.warning("Historical forecast request completed: %.3fs; status=%s", perf_counter()-t, entry["status"])
+    if display_only and entry["status"] == "ready":
+        st.session_state["_sf_active_forecast_view"] = (key, entry)
+    return entry

@@ -1,4 +1,6 @@
 """Bounded, copy-on-read caches for authenticated dashboard loading."""
+from copy import deepcopy
+from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 
@@ -15,20 +17,38 @@ def _file_version(path):
         return str(path), None
 
 
-@st.cache_data(max_entries=1, show_spinner=False)
+@st.cache_resource(max_entries=1, show_spinner=False)
 def _runtime(version):
     from runtime_data_store import load_active_state
     return load_active_state()
 
 
-def load_runtime_for_ui():
+def runtime_source_version():
     from etl_config import RUNTIME_DB_PATH
     from runtime_data_store import BASELINE_PATH
     # Runtime publication replaces the database atomically. Include WAL changes
     # and baseline changes too; never key mutable source data by row count alone.
-    version = tuple(_file_version(p) for p in
-                    (RUNTIME_DB_PATH, str(RUNTIME_DB_PATH) + "-wal", BASELINE_PATH))
-    return _runtime(version)
+    return tuple(_file_version(p) for p in
+                 (RUNTIME_DB_PATH, str(RUNTIME_DB_PATH) + "-wal", BASELINE_PATH))
+
+
+def _session_runtime_copy(runtime):
+    """Do not expose the shared cache object to session mutation.
+
+    Pandas 3 has copy-on-write by default. Pandas 2 uses a safe deep copy
+    unless CoW is enabled. The source handoff contains scalar cells only.
+    Avoid keeping a second serialized copy of the large transaction frame.
+    """
+    from runtime_data_store import RuntimeState
+    if not isinstance(runtime, RuntimeState):
+        return deepcopy(runtime)
+    cow = int(pd.__version__.split(".")[0]) >= 3 or pd.options.mode.copy_on_write is True
+    return replace(runtime, transactions=runtime.transactions.copy(deep=not cow),
+                   batches=runtime.batches.copy(deep=not cow))
+
+
+def load_runtime_for_ui():
+    return _session_runtime_copy(_runtime(runtime_source_version()))
 
 
 @st.cache_data(max_entries=2, show_spinner=False)
@@ -48,8 +68,9 @@ def load_analytics_for_ui(transactions):
     return _analytics(fingerprint, implementation, transactions)
 
 
-@st.cache_data(max_entries=2, show_spinner=False)
+@st.cache_data(max_entries=1, show_spinner=False)
 def _stock_forecast(
+    owner_scope,
     txns_fingerprint,
     crosswalk_fingerprint,
     snapshot_id,
@@ -70,7 +91,9 @@ def _stock_forecast(
         as_of=as_of_ts,
         max_stock_age_days=int(max_stock_age_days),
     )
-    forecasts = run_forecasting_pipeline(_transactions, mapping=mapping)
+    from utils.forecast_execution import FORECAST_EXECUTION_LOCK
+    with FORECAST_EXECUTION_LOCK:
+        forecasts = run_forecasting_pipeline(_transactions, mapping=mapping, retain_history=False)
     forecasts["inventory_review"] = inventory_review
     forecasts["sku_mapping"] = mapping
     return forecasts
@@ -92,6 +115,7 @@ def load_stock_forecast_for_ui(
     cw_digest = sha256(pd.util.hash_pandas_object(crosswalk, index=True).values.tobytes()).hexdigest()
     cw_fp = (tuple(crosswalk.columns), tuple(map(str, crosswalk.dtypes)), cw_digest)
     return _stock_forecast(
+        str(st.session_state.get("authenticated_username") or "offline"),
         txns_fp,
         cw_fp,
         str(snapshot_id),

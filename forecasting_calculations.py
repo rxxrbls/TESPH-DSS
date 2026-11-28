@@ -142,7 +142,8 @@ def forecast_values(values: np.ndarray, method: str, horizon: int, *, window: in
         _validate_positive_integer(window, "window")
         if len(values) < window:
             raise ValueError(f"Moving Average requires at least {window} historical periods")
-        history = values.tolist()
+        # Recursive MA only needs its last window; the rest was already validated.
+        history = values[-window:].tolist()
         for _ in range(horizon):
             history.append(float(np.mean(history[-window:])))
         return np.asarray(history[-horizon:])
