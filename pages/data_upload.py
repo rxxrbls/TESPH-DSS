@@ -34,6 +34,7 @@ from utils.components import (
     info_message,
     primary_button,
     persistence_error_state,
+    page_eyebrow,
     render_page_shell,
     validation_error_state,
 )
@@ -229,7 +230,8 @@ def render_return_refund_upload(upload, process_requested: bool = False):
         st.info(message)
     with st.expander(
         "Return/Refund Validation Details",
-        expanded=False,
+        key="return_validation_details",
+        on_change="rerun",
     ):
         from mca_refresh import review_path
         from return_refund_store import load_request_review, load_upload_summary
@@ -635,6 +637,7 @@ render_page_shell("Upload & Manage Data", "Data Management")
 st.markdown(
     """
     <style>
+    .st-key-processed_sales_panel { margin-top: 1rem !important; }
     .data-prep-card { border:1px solid #E4DDD2; border-radius:8px; background:#fff; padding:1rem; margin-bottom:.75rem; }
     .data-prep-card h3.data-prep-card-title { margin:0 0 .75rem !important; color:#22201D !important; font-size:.9rem !important; font-weight:700 !important; line-height:1.25 !important; }
     .data-prep-status { display:flex; align-items:center; justify-content:space-between; gap:.5rem; padding:.55rem 0; border-bottom:1px solid #F0ECE6; font-size:.8rem; }
@@ -860,8 +863,8 @@ st.markdown(
       .st-key-du_return_card .upload-row-content{min-height:65px!important}
     }
     </style>
-    <div class="du-hero"><div class="du-hero-icon"><svg width="43" height="43" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a5 5 0 0 1-.5-9.9A7 7 0 0 1 20 10a4 4 0 0 1-1 8"/><path d="M12 21V11m-4 4 4-4 4 4"/></svg></div><div class="du-hero-copy"><h1>Upload &amp; Manage Data</h1><p>Upload your Shopee sales and inventory files and keep your store data accurate, complete, and ready for analysis.</p></div></div>
-    """,
+    <div class="du-hero"><div class="du-hero-icon"><svg width="43" height="43" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a5 5 0 0 1-.5-9.9A7 7 0 0 1 20 10a4 4 0 0 1-1 8"/><path d="M12 21V11m-4 4 4-4 4 4"/></svg></div><div class="du-hero-copy">__page_eyebrow__<h1>Upload &amp; Manage Data</h1><p>Upload your Shopee sales and inventory files and keep your store data accurate, complete, and ready for analysis.</p></div></div>
+    """.replace("__page_eyebrow__", page_eyebrow(__file__)),
     unsafe_allow_html=True,
 )
 
@@ -926,7 +929,7 @@ with _main_column:
             )
         with row_input:
             stock_file = st.file_uploader("Stock inventory file", type=["xlsx"], key="stock_uploader", label_visibility="collapsed")
-        stock_panel_slot = st.empty()
+        stock_panel_slot = st.container(key="stock_upload_details")
         stock_file_identity = _stock_upload_identity(stock_file)
         previous_stock_identity = st.session_state.get("_stock_snapshot_file_identity", object())
         if stock_file_identity != previous_stock_identity:
@@ -961,7 +964,7 @@ with _main_column:
             )
         with row_input:
             return_upload = st.file_uploader("Return and refund data file", type=["csv", "zip"], key="return_evidence", label_visibility="collapsed")
-        return_panel_slot = st.empty()
+        return_panel_slot = st.container(key="return_upload_details")
 
     if uploaded_files:
         file_names = [f.name for f in uploaded_files]
@@ -1283,8 +1286,8 @@ if get_data_status() is DataStatus.DATA_READY:
                         on_click="ignore",
                     )
 
-with stock_panel_slot.container():
-  with st.expander("Stock Verification & Details", expanded=False):
+with stock_panel_slot:
+  with st.expander("Stock Verification & Details", key="stock_verification_details", on_change="rerun"):
     stock_mapping_ready = bool(stock_file is not None and _stock_mapping_dependencies_ready())
     active_snapshot = inventory_snapshot_metadata
     if active_snapshot and active_snapshot.get("validation_status") == "validated":
@@ -1441,7 +1444,7 @@ with stock_panel_slot.container():
 if get_data_status() is DataStatus.NO_DATA and report is None:
     info_message("No data is available yet. Upload and process a Shopee transaction file to begin analysis.")
 
-with return_panel_slot.container():
+with return_panel_slot:
     processed_return_file = st.session_state.get("return_refund_processed_file")
     if (
         return_upload is not None

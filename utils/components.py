@@ -5,7 +5,7 @@ import html
 import json
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -85,6 +85,7 @@ def refresh_branding_assets() -> None:
 
 def inject_global_styles() -> None:
     """Apply the consolidated TESPH-DSS visual system across Streamlit."""
+    st.html(Path(__file__).resolve().parents[1] / "assets" / "frontend_refinement.css")
     bg_uri = _background_data_uri()
     if bg_uri:
         st.markdown(
@@ -1099,40 +1100,51 @@ def _toggle_sidebar_collapsed() -> None:
     st.session_state[SIDEBAR_COLLAPSED_KEY] = not st.session_state.get(SIDEBAR_COLLAPSED_KEY, False)
 
 
+SIDEBAR_GROUPS = (
+    ("Overview", (("pages/dashboard.py", "Dashboard", ":material/dashboard:"),)),
+    ("Data Management", (("pages/data_upload.py", "Upload & Manage Data", ":material/cloud_upload:"),)),
+    (
+        "Business Insights",
+        (
+            ("pages/sales_product_analytics.py", "Sales Performance", ":material/analytics:"),
+            ("pages/demand_forecast.py", "Sales Forecast", ":material/trending_up:"),
+            ("pages/stock_out_risk.py", "Inventory Risk", ":material/warning:"),
+        ),
+    ),
+    (
+        "Action Planning",
+        (
+            ("pages/replenishment_recommendations.py", "Restock Recommendations", ":material/refresh:"),
+            ("pages/product_prioritization.py", "Product Priorities", ":material/format_list_numbered:"),
+        ),
+    ),
+    (
+        "Support",
+        (
+            ("pages/settings.py", "Settings", ":material/settings:"),
+            ("pages/help_user_guide.py", "Help & Guide", ":material/help:"),
+        ),
+    ),
+)
+
+
+def page_eyebrow(page_file: str) -> str:
+    """Return the heading label for a page's visible sidebar group."""
+    filename = Path(page_file).name
+    for label, links in SIDEBAR_GROUPS:
+        if any(Path(route).name == filename for route, _, _ in links):
+            return f'<div class="tesph-page-eyebrow">{html.escape(label)}</div>'
+    return ""
+
+
 def render_sidebar() -> None:
     """Render the approved navigation below the application-wide top bar."""
-    groups = (
-        ("Overview", (("pages/dashboard.py", "Dashboard", ":material/dashboard:"),)),
-        ("Data Management", (("pages/data_upload.py", "Upload & Manage Data", ":material/cloud_upload:"),)),
-        (
-            "Business Insights",
-            (
-                ("pages/sales_product_analytics.py", "Sales Performance", ":material/analytics:"),
-                ("pages/demand_forecast.py", "Sales Forecast", ":material/trending_up:"),
-                ("pages/stock_out_risk.py", "Inventory Risk", ":material/warning:"),
-            ),
-        ),
-        (
-            "Action Planning",
-            (
-                ("pages/replenishment_recommendations.py", "Restock Recommendations", ":material/refresh:"),
-                ("pages/product_prioritization.py", "Product Priorities", ":material/format_list_numbered:"),
-            ),
-        ),
-        (
-            "Support",
-            (
-                ("pages/settings.py", "Settings", ":material/settings:"),
-                ("pages/help_user_guide.py", "Help & Guide", ":material/help:"),
-            ),
-        ),
-    )
     st.session_state.setdefault(SIDEBAR_COLLAPSED_KEY, False)
     collapsed = bool(st.session_state[SIDEBAR_COLLAPSED_KEY])
     with st.sidebar:
         state_class = "tesph-sidebar-collapsed" if collapsed else "tesph-sidebar-expanded"
         st.markdown(f'<span class="{state_class}" aria-hidden="true"></span>', unsafe_allow_html=True)
-        for group_index, (section, links) in enumerate(groups):
+        for group_index, (section, links) in enumerate(SIDEBAR_GROUPS):
             if not collapsed:
                 first_section_class = " nav-section-first" if group_index == 0 else ""
                 st.markdown(
@@ -1412,6 +1424,62 @@ def _session_timeout_reload_timer() -> None:
     _render_timeout_script(script)
 
 
+def render_product_pagination(
+    page: int,
+    pages: int,
+    total: int,
+    *,
+    key: str,
+    previous_key: str,
+    next_key: str,
+    number_key_prefix: str,
+    move_page: Callable[[int], None],
+    compact: bool = False,
+) -> None:
+    """Render numbered product navigation with page-specific widget keys."""
+    numbers: Sequence[int] = range(1, pages + 1)
+    if compact and pages > 6:
+        start = max(2, min(page - 1, pages - 3))
+        numbers = (1, *range(start, start + 3), pages)
+
+    with st.container(key=key, border=True):
+        left, center, right = st.columns(3, vertical_alignment="center")
+        left.button("Previous", icon=":material/chevron_left:", key=previous_key,
+                    disabled=page <= 1, on_click=move_page, args=(-1,))
+        with center, st.container(key=f"{key}_numbers", horizontal=True, wrap=True,
+                                  horizontal_alignment="center", vertical_alignment="center", gap="xsmall"):
+            st.html(
+                '<div class="tesph-product-page-summary">'
+                '<span class="tesph-product-page-package" aria-hidden="true"></span>'
+                f'<strong aria-current="page">Page {page} of {pages}</strong>'
+                '<span aria-hidden="true">·</span>'
+                f'<span>{total:,} products</span></div>',
+                width="content",
+            )
+            previous_number = 0
+            for number in numbers:
+                if number > previous_number + 1:
+                    st.html('<span class="tesph-product-page-ellipsis" aria-label="Skipped pages">…</span>',
+                            width="content")
+                st.button(str(number), key=f"{number_key_prefix}{number}",
+                          type="primary" if number == page else "secondary",
+                          on_click=move_page, args=(number - page,))
+                previous_number = number
+        right.button("Next", icon=":material/chevron_right:", icon_position="right",
+                     key=next_key, disabled=page >= pages, on_click=move_page, args=(1,))
+
+
+def render_page_intro(title: str, description: str, icon: str, *, page_file: str) -> None:
+    """Render the shared heading for a main application page."""
+    illustration = base64.b64encode(icon_svg(icon, size=36, color="#fff").encode()).decode("ascii")
+    st.html(
+        '<header class="tesph-page-intro"><span class="tesph-page-intro-icon" aria-hidden="true">'
+        + f'<img src="data:image/svg+xml;base64,{illustration}" width="36" height="36" alt="">'
+        + f'</span><div>{page_eyebrow(page_file)}<h1>{html.escape(title)}</h1>'
+        + f'<p>{html.escape(description)}</p></div></header>'
+    )
+
+
 @st.fragment
 def render_page_shell(title: str, breadcrumb: str) -> None:
     """Render the Figma-inspired topbar consistently on every approved page."""
@@ -1420,7 +1488,8 @@ def render_page_shell(title: str, breadcrumb: str) -> None:
     _session_timeout_reload_timer()
     st.session_state.pop("show_logout_dialog", None)
     current_page = f"{breadcrumb}:{title}"
-    if st.session_state.get("_topbar_active_page") != current_page:
+    page_changed = st.session_state.get("_topbar_active_page") != current_page
+    if page_changed:
         st.session_state["show_notifications_panel"] = False
         st.session_state["show_profile_menu"] = False
         if title != "Settings":
@@ -1433,6 +1502,13 @@ def render_page_shell(title: str, breadcrumb: str) -> None:
             ):
                 st.session_state.pop(key, None)
         st.session_state["_topbar_active_page"] = current_page
+    if page_changed:
+        st.html(
+            '<style>@media (prefers-reduced-motion: no-preference) {'
+            ':is(.pf-hero,.db-hero,.sp-hero,.tesph-sf-hero,.ir-hero,.rr-hero,.du-hero,.tesph-page-intro) '
+            '{animation:tesph-enter var(--tesph-motion) var(--tesph-motion-ease)}'
+            '}</style>'
+        )
     generate_system_notifications()
     topbar_state_class = "tesph-topbar-collapsed" if st.session_state.get(SIDEBAR_COLLAPSED_KEY, False) else "tesph-topbar-expanded"
     business_name = html.escape(get_business_name())

@@ -1,6 +1,7 @@
 
 """Descriptive sales and product analytics from the approved analytics pipeline."""
 
+from base64 import b64encode
 from html import escape
 
 import pandas as pd
@@ -23,6 +24,7 @@ from utils.components import (
     info_message,
     kpi_card,
     primary_button,
+    page_eyebrow,
     render_page_shell,
     section_header,
 )
@@ -245,8 +247,8 @@ def _sp_products_dialog_content(review: pd.DataFrame) -> None:
 
 @st.fragment
 def _render_review_products(review: pd.DataFrame) -> None:
-    st.markdown('<div class="sp-review-art">' + _sp_art("boxes",155) + '</div>',unsafe_allow_html=True)
-    if st.button("View Products  →",key="sp_view_products"):
+    st.markdown('<div class="sp-review-art">' + _sp_art("boxes",155) + "</div>", unsafe_allow_html=True)
+    if st.button("View Products  ?",key="sp_view_products"):
         st.session_state["sp_show_review_products"] = True
         st.session_state["sp_review_action"] = None
         _sp_products_dialog(review)
@@ -594,10 +596,12 @@ def _sp_icon(name: str, size: int = 24) -> str:
 
 
 def _sp_heading(icon: str, title: str, subtitle: str) -> None:
-    st.markdown(
-        f'<div class="sp-heading"><span class="sp-heading-icon">{_sp_icon(icon,24)}</span>'
-        f'<div class="sp-heading-copy"><h3>{escape(title)}</h3><p>{escape(subtitle)}</p></div></div>',
-        unsafe_allow_html=True,
+    svg = _sp_icon(icon, 24).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1)
+    image = b64encode(svg.replace('stroke="currentColor"', 'stroke="#c78a12"').encode()).decode("ascii")
+    st.html(
+        '<div class="sp-heading">'
+        f'<img class="sp-heading-icon" src="data:image/svg+xml;base64,{image}" width="24" height="24" alt="">'
+        f'<h3>{escape(title)}</h3><p>{escape(subtitle)}</p></div>'
     )
 
 
@@ -640,10 +644,7 @@ st.markdown("""
 .sp-hero h1{font-size:29px!important;font-weight:800!important;letter-spacing:-.8px!important;line-height:1.13!important;color:#151923!important;margin:0!important}
 .sp-hero p{font-size:13px!important;color:#303848!important;margin:5px 0 0!important}
 .sp-panel{border:1px solid #e7ded3;border-radius:14px;background:linear-gradient(120deg,#fff,#fffdf9);box-shadow:0 3px 10px #5439170b;padding:13px 14px;margin:0 0 13px}
-.sp-heading{display:flex;align-items:flex-start;gap:11px;margin:0 0 10px}
-.sp-heading-icon{flex:0 0 27px;width:27px;display:grid;place-items:center;color:#c78a12}
-.sp-heading h3{margin:0!important;color:#171b24!important;font-size:17px!important;line-height:1.18!important;font-weight:780!important}
-.sp-heading p{margin:3px 0 0!important;font-size:11px!important;line-height:1.35!important;color:#3e4654!important}
+
 .sp-filter-head{display:flex;gap:9px;align-items:center;font-weight:750;font-size:15px;margin-bottom:9px;color:#171b24}
 .sp-filter-head svg{color:#bc840e}
 .st-key-sp_filter_panel{background:linear-gradient(105deg,#fff,#fffaf3)!important;border:1px solid #e5d9ca!important;border-radius:13px!important;padding:12px 14px 11px!important;box-shadow:0 3px 12px #573f1b0b!important;margin-bottom:13px!important}
@@ -724,14 +725,10 @@ st.markdown("""
     .sp-hero h1{font-size:1.75rem!important}
     .sp-hero p{font-size:.86rem!important}
 }
-.sp-heading{display:grid!important;grid-template-columns:27px minmax(0,1fr)!important;align-items:start!important;column-gap:10px!important;margin:0 0 9px!important;padding:0!important;min-height:0!important}
-.sp-heading-icon{width:27px!important;height:27px!important;display:grid!important;place-items:start center!important;padding-top:1px!important}
-.sp-heading-copy{display:flex!important;flex-direction:column!important;gap:2px!important;min-width:0!important}
-.sp-heading h3{margin:0!important;padding:0!important;font-size:16px!important;line-height:1.2!important}
-.sp-heading p{margin:0!important;padding:0!important;font-size:11px!important;line-height:1.3!important}
+
 :is(.st-key-sp_summary_panel,.st-key-sp_chart_product,.st-key-sp_chart_trends,.st-key-sp_returns,.st-key-sp_cancellations,.st-key-sp_movement,.st-key-sp_review,.st-key-sp_insights){padding:12px 13px!important;margin:0 0 12px!important;box-sizing:border-box!important;min-width:0!important}
 :is(.st-key-sp_summary_panel,.st-key-sp_chart_product,.st-key-sp_chart_trends,.st-key-sp_returns,.st-key-sp_cancellations,.st-key-sp_movement,.st-key-sp_review,.st-key-sp_insights) > [data-testid="stVerticalBlock"]{gap:8px!important}
-:is(.st-key-sp_summary_panel,.st-key-sp_chart_product,.st-key-sp_chart_trends,.st-key-sp_returns,.st-key-sp_cancellations,.st-key-sp_movement,.st-key-sp_review,.st-key-sp_insights) [data-testid="stElementContainer"]:has(> .sp-heading){margin:0!important}
+
 .st-key-sp_summary_panel [data-testid="stHorizontalBlock"]{align-items:stretch!important;gap:8px!important}
 .st-key-sp_summary_panel [data-testid="stColumn"]{min-width:0!important;display:flex!important}
 .st-key-sp_summary_panel .sp-stat{height:100%!important;min-height:101px!important;width:100%!important;padding:10px 9px!important;display:flex!important;flex-direction:column!important;justify-content:flex-start!important}
@@ -765,24 +762,10 @@ st.markdown("""
 .st-key-sp_review .st-key-sp_view_products button{min-height:36px!important}
 @media(max-width:1000px){.st-key-sp_summary_panel .sp-stat{min-height:112px!important}.sp-stat-value{font-size:15px!important}}
 
-/* RETURNS */
-.st-key-sp_returns {
-    padding-bottom: 30px !important;
-}
-
-/* CANCELLATIONS */
+/* Order panels share the same clearance beneath their KPI cards. */
+.st-key-sp_returns,
 .st-key-sp_cancellations {
-    padding-bottom: 30px !important;
-}
-
-/* PRODUCT MOVEMENT */
-.st-key-sp_movement {
-    padding-bottom: 30px !important;
-}
-
-/* UNDERPERFORMING PRODUCTS */
-.st-key-sp_review {
-    padding-bottom: 15px !important;
+    padding-bottom: 14px !important;
 }
 
 /* KEY BUSINESS INSIGHTS */
@@ -792,7 +775,7 @@ st.markdown("""
 
 /* SALES SUMMARY */
 .st-key-sp_summary_panel {
-    padding-bottom: 30px !important;
+    padding-bottom: 14px !important;
 }
 
 /* PRODUCT PERFORMANCE CHART */
@@ -805,37 +788,22 @@ st.markdown("""
     padding-bottom: 25px !important;
 }
 
-
-
 /* Reference-aligned Sales Performance header and underperforming-products card. */
 .sp-hero{margin-top:-6rem!important}
 .st-key-sp_review{position:relative!important;overflow:hidden!important;min-height:185px!important;background:linear-gradient(120deg,#fff 35%,#fff8eb 100%)!important;border:1px solid #e9a022!important;border-radius:17px!important;box-shadow:0 5px 18px #7c4b1115!important;padding:16px 18px!important}
-.st-key-sp_review .sp-heading{position:relative;z-index:1;max-width:76%}
-.st-key-sp_review .sp-heading-icon{width:48px!important;flex:0 0 48px!important;height:48px;background:linear-gradient(145deg,#fff8e9,#ffedc7);border-radius:12px;place-items:center!important;color:#d89500!important}
-.st-key-sp_review .sp-heading-icon svg{width:30px;height:30px}
-.st-key-sp_review .sp-heading h3{font-size:17px!important;color:#0b1d42!important}
-.st-key-sp_review .sp-heading p{font-size:12px!important;line-height:1.4!important}
-.sp-review-art{position:absolute;right:8px;bottom:2px;opacity:.98;pointer-events:none}
+
 .st-key-sp_review .st-key-sp_view_products button{position:relative;z-index:1;background:linear-gradient(180deg,#edae1b,#bf7b00)!important;border:0!important;border-radius:12px!important;min-width:175px!important;min-height:45px!important;box-shadow:0 4px 12px #b7782036!important;transition:transform .2s,filter .2s!important}
 .st-key-sp_review .st-key-sp_view_products button:hover{transform:translateY(-2px);filter:brightness(1.04)}
 /* V2: precise card alignment; no changes to data or interaction behavior. */
 .st-key-sp_review{min-height:205px!important;padding:17px 18px 16px!important;isolation:isolate}
 .st-key-sp_review > [data-testid="stVerticalBlock"]{position:relative!important;gap:12px!important;min-height:170px!important}
-.st-key-sp_review .sp-heading{display:grid!important;grid-template-columns:64px minmax(0,1fr)!important;column-gap:13px!important;align-items:start!important;width:100%!important;max-width:none!important;margin:0!important;position:relative!important;z-index:2!important}
-.st-key-sp_review .sp-heading-icon{width:64px!important;height:64px!important;display:grid!important;place-items:center!important;padding:0!important;border-radius:14px!important}
-.st-key-sp_review .sp-heading-icon svg{width:35px!important;height:35px!important}
-.st-key-sp_review .sp-heading-copy{min-width:0!important;width:100%!important}
-.st-key-sp_review .sp-heading h3{font-size:18px!important;line-height:1.24!important;letter-spacing:-.25px!important;max-width:none!important}
-.st-key-sp_review .sp-heading p{font-size:12.5px!important;line-height:1.42!important;max-width:470px!important;margin-top:5px!important}
-.st-key-sp_review [data-testid="stElementContainer"]:has(.sp-review-art){position:absolute!important;right:0!important;bottom:0!important;width:200px!important;height:140px!important;margin:0!important;z-index:0!important;pointer-events:none!important}
-.st-key-sp_review .sp-review-art{position:absolute!important;right:-4px!important;bottom:-5px!important;width:190px!important;height:140px!important;display:flex!important;align-items:flex-end!important;justify-content:flex-end!important}
-.st-key-sp_review .sp-review-art svg{width:190px!important;height:175px!important;max-width:none!important;display:block!important}
+
 .st-key-sp_review [data-testid="stElementContainer"]:has(.st-key-sp_view_products){position:relative!important;z-index:3!important;width:max-content!important;max-width:100%!important;margin-top:7px!important}
 .st-key-sp_review .st-key-sp_view_products{width:max-content!important;max-width:100%!important;position:relative!important;z-index:3!important}
 .st-key-sp_review .st-key-sp_view_products button{width:220px!important;max-width:100%!important;height:51px!important;min-height:51px!important;border-radius:13px!important;font-size:15px!important;font-weight:750!important}
 .st-key-sp_review .st-key-sp_view_products button p{font-size:15px!important;font-weight:750!important}
-@media(max-width:1200px){.st-key-sp_review .sp-heading{grid-template-columns:54px minmax(0,1fr)!important;column-gap:10px!important}.st-key-sp_review .sp-heading-icon{width:54px!important;height:54px!important}.st-key-sp_review .sp-heading h3{font-size:16px!important}.st-key-sp_review .sp-heading p{max-width:340px!important}.st-key-sp_review .sp-review-art{opacity:.8!important}.st-key-sp_review .st-key-sp_view_products button{width:190px!important}}
-@media(max-width:650px){.st-key-sp_review{min-height:220px!important}.st-key-sp_review .sp-heading p{max-width:100%!important}.st-key-sp_review [data-testid="stElementContainer"]:has(.sp-review-art){opacity:.35!important}.st-key-sp_review .st-key-sp_view_products button{width:185px!important}}
+@media(max-width:1200px){.st-key-sp_review .st-key-sp_view_products button{width:190px!important}}
+@media(max-width:650px){.st-key-sp_review{min-height:220px!important}.st-key-sp_review .st-key-sp_view_products button{width:185px!important}}
 
 /* V3: compact review card sized to match adjacent Product Movement card. */
 .st-key-sp_review{
@@ -846,38 +814,10 @@ st.markdown("""
   min-height:0!important;height:100%!important;
   gap:9px!important;align-content:start!important;
 }
-.st-key-sp_review .sp-heading{
-  grid-template-columns:42px minmax(0,1fr)!important;
-  column-gap:9px!important;max-width:100%!important;
-  width:100%!important;align-items:start!important;
-}
-.st-key-sp_review .sp-heading-icon{
-  width:42px!important;height:42px!important;
-  border-radius:10px!important;padding:0!important;
-}
-.st-key-sp_review .sp-heading-icon svg{width:25px!important;height:25px!important}
-.st-key-sp_review .sp-heading h3{
-  font-size:16px!important;line-height:1.2!important;
-  letter-spacing:0!important;font-weight:800!important;
-}
-.st-key-sp_review .sp-heading p{
-  font-size:11px!important;line-height:1.3!important;
-  margin-top:2px!important;max-width:calc(100% - 105px)!important;
-}
-.st-key-sp_review [data-testid="stElementContainer"]:has(.sp-review-art){
-  right:0!important;bottom:0!important;
-  width:148px!important;height:113px!important;
-}
-.st-key-sp_review .sp-review-art{
-  right:-5px!important;bottom:-5px!important;
-  width:145px!important;height:110px!important;
-}
-.st-key-sp_review .sp-review-art svg{
-  width:145px!important;height:133px!important;
-}
+
 .st-key-sp_review [data-testid="stElementContainer"]:has(.st-key-sp_view_products){
-  margin-top:12px!important;margin-left:9px!important;
-  width:max-content!important;max-width:calc(100% - 155px)!important;
+  margin-top:0!important;margin-left:0!important;
+  width:max-content!important;max-width:100%!important;
 }
 .st-key-sp_review .st-key-sp_view_products button{
   width:175px!important;min-width:0!important;
@@ -889,62 +829,22 @@ st.markdown("""
   font-size:12px!important;line-height:1.2!important;
 }
 @media(max-width:1200px){
-  .st-key-sp_review .sp-heading{grid-template-columns:39px minmax(0,1fr)!important}
-  .st-key-sp_review .sp-heading-icon{width:39px!important;height:39px!important}
-  .st-key-sp_review .sp-heading h3{font-size:15px!important}
-  .st-key-sp_review .sp-heading p{max-width:calc(100% - 95px)!important}
-  .st-key-sp_review .sp-review-art{width:125px!important;height:100px!important}
-  .st-key-sp_review .sp-review-art svg{width:125px!important;height:115px!important}
+
   .st-key-sp_review .st-key-sp_view_products button{width:158px!important}
 }
 @media(max-width:650px){
   .st-key-sp_review{min-height:160px!important;height:auto!important}
-  .st-key-sp_review .sp-heading p{max-width:calc(100% - 65px)!important}
-  .st-key-sp_review [data-testid="stElementContainer"]:has(.sp-review-art){opacity:.5!important}
-  .st-key-sp_review [data-testid="stElementContainer"]:has(.st-key-sp_view_products){max-width:calc(100% - 100px)!important}
+
 }
 
-/* V4: Match the height of the two adjacent movement/review cards. */
-.st-key-sp_movement,.st-key-sp_review{
-  min-height:185px!important;
-  height:185px!important;
-  box-sizing:border-box!important;
-  margin-bottom:12px!important;
-}
-.st-key-sp_movement{padding:12px 13px!important}
-.st-key-sp_review{
-  padding:12px 13px!important;
-  overflow:hidden!important;
-}
+/* Keep the review heading and artwork compact on the paired cards. */
 .st-key-sp_review > [data-testid="stVerticalBlock"]{
-  min-height:0!important;height:100%!important;
   gap:10px!important;
 }
-.st-key-sp_review .sp-heading{
-  grid-template-columns:40px minmax(0,1fr)!important;
-  column-gap:9px!important;
-}
-.st-key-sp_review .sp-heading-icon{
-  width:40px!important;height:40px!important;
-  border-radius:10px!important;
-}
-.st-key-sp_review .sp-heading-icon svg{width:23px!important;height:23px!important}
-.st-key-sp_review .sp-heading h3{font-size:16px!important;line-height:1.2!important}
-.st-key-sp_review .sp-heading p{font-size:11px!important;line-height:1.3!important;max-width:calc(100% - 125px)!important}
-.st-key-sp_review [data-testid="stElementContainer"]:has(.sp-review-art){
-  right:0!important;bottom:0!important;
-  width:125px!important;height:99px!important;
-}
-.st-key-sp_review .sp-review-art{
-  right:0!important;bottom:-3px!important;
-  width:125px!important;height:98px!important;
-}
-.st-key-sp_review .sp-review-art svg{
-  width:125px!important;height:113px!important;
-}
+
 .st-key-sp_review [data-testid="stElementContainer"]:has(.st-key-sp_view_products){
-  margin-top:16px!important;margin-left:11px!important;
-  max-width:calc(100% - 130px)!important;
+  margin-top:0!important;margin-left:0!important;
+  max-width:100%!important;
 }
 .st-key-sp_review .st-key-sp_view_products button{
   width:172px!important;height:39px!important;
@@ -953,75 +853,42 @@ st.markdown("""
   border-radius:11px!important;
 }
 .st-key-sp_review .st-key-sp_view_products button p{font-size:12px!important}
-@media(max-width:1050px){
-  .st-key-sp_movement,.st-key-sp_review{height:auto!important;min-height:185px!important}
-  .st-key-sp_review .sp-heading p{max-width:calc(100% - 85px)!important}
-}
-@media(max-width:650px){
-  .st-key-sp_movement,.st-key-sp_review{height:auto!important;min-height:180px!important}
-  .st-key-sp_review [data-testid="stElementContainer"]:has(.sp-review-art){opacity:.55!important}
-}
 
-/* V5: eliminate empty card bottoms; align both cards with compact upper-row cards. */
-.st-key-sp_movement,.st-key-sp_review{
-  height:156px!important;min-height:156px!important;max-height:156px!important;
-  padding:11px 13px 10px!important;margin-bottom:12px!important;
-  box-sizing:border-box!important;overflow:hidden!important;
+/* Stretch the panels to the taller column while keeping their content in flow. */
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-sp_movement):has(> [data-testid="stColumn"] .st-key-sp_review){
+  align-items:stretch!important;
 }
+[data-testid="stColumn"]:has(.st-key-sp_movement, .st-key-sp_review),
+[data-testid="stColumn"] :is([data-testid="stVerticalBlock"], [data-testid="stLayoutWrapper"]):has(.st-key-sp_movement, .st-key-sp_review){
+  display:flex!important;
+  flex-direction:column!important;
+  flex-grow:1;
+}
+.st-key-sp_movement,.st-key-sp_review{
+  flex:1 1 auto;
+  height:auto!important;min-height:0!important;max-height:none!important;
+  padding:11px 13px 18px!important;margin-bottom:12px!important;
+  box-sizing:border-box!important;overflow:visible!important;
+}
+.st-key-sp_movement{padding-bottom:25px!important}
 .st-key-sp_movement > [data-testid="stVerticalBlock"],
 .st-key-sp_review > [data-testid="stVerticalBlock"]{
   min-height:0!important;height:auto!important;gap:7px!important;
 }
-.st-key-sp_movement .sp-heading{margin-bottom:2px!important}
-.st-key-sp_movement .sp-mini{min-height:56px!important;padding:7px 9px!important}
-.st-key-sp_review .sp-heading{margin-bottom:0!important}
-.st-key-sp_review .sp-heading p{line-height:1.25!important}
+
+.st-key-sp_movement .sp-mini{height:auto!important;min-height:56px!important;padding:7px 9px!important}
+
+
 .st-key-sp_review [data-testid="stElementContainer"]:has(.st-key-sp_view_products){
-  margin-top:21px!important;margin-left:10px!important;
+  margin-top:12px!important;margin-left:10px!important;
 }
 .st-key-sp_review .st-key-sp_view_products button{
   height:38px!important;min-height:38px!important;width:172px!important;
 }
-.st-key-sp_review [data-testid="stElementContainer"]:has(.sp-review-art){
-  bottom:0!important;height:95px!important;width:125px!important;
-}
-.st-key-sp_review .sp-review-art{bottom:-2px!important;height:95px!important}
-@media(max-width:1100px){
-  .st-key-sp_movement,.st-key-sp_review{height:auto!important;min-height:156px!important;max-height:none!important;overflow:visible!important}
-}
+
+
 @media(max-width:650px){
-  .st-key-sp_review [data-testid="stElementContainer"]:has(.st-key-sp_view_products){margin-top:16px!important}
-}
-
-/* V6: tighter shared card bottom edge; lower action button toward the illustration. */
-.st-key-sp_movement,.st-key-sp_review{
-  height:140px!important;min-height:135px!important;max-height:140px!important;
-  padding-bottom:5px!important;
-}
-
-/* V6: tighter shared card bottom edge; lower action button toward the illustration. */
-.st-key-sp_movement,.st-key-sp_review{
-  height:140px!important;
-  min-height:135px!important;
-  max-height:140px!important;
-  padding-bottom:4px!important;
-}
-
-/* MOVE VIEW PRODUCTS BUTTON DOWN */
-.st-key-sp_review .st-key-sp_view_products button {
-  transform: translateY(15px) !important;
-}
-.st-key-sp_review [data-testid="stElementContainer"]:has(.st-key-sp_view_products){
-  margin-top:45px!important;
-}
-.st-key-sp_review [data-testid="stElementContainer"]:has(.sp-review-art){
-  bottom:0!important;
-}
-@media(max-width:1100px){
-  .st-key-sp_movement,.st-key-sp_review{height:auto!important;min-height:140px!important;max-height:none!important;overflow:visible!important}
-}
-@media(max-width:650px){
-  .st-key-sp_review [data-testid="stElementContainer"]:has(.st-key-sp_view_products){margin-top:18px!important}
+  .st-key-sp_review [data-testid="stElementContainer"]:has(.st-key-sp_view_products){max-width:100%!important}
 }
 
 /* Streamlit native dialog restyled as a right-hand overlay; all controls remain native. */
@@ -1715,9 +1582,138 @@ st.markdown("""
   margin-bottom:0!important;
   padding-bottom:0!important;
 }
+/* Shared heading geometry for Sales Performance sections. */
+.sp-heading {
+    display:grid;
+    grid-template-columns:24px minmax(0,1fr);
+    column-gap:14px;
+    row-gap:7px;
+    align-items:center;
+}
+.sp-heading > .sp-heading-icon {
+    grid-area:1 / 1;
+    display:block;
+    width:24px;
+    height:24px;
+    transform:translateY(5px);
+}
+.sp-heading h3,.sp-heading p {
+    grid-column:2;
+    min-width:0;
+    margin:0!important;
+    padding:0!important;
+    text-align:start;
+    overflow-wrap:anywhere;
+}
+.sp-heading h3 {
+    grid-row:1;
+    color:#101b31!important;
+    font-size:19px!important;
+    font-weight:800!important;
+    line-height:1.22!important;
+}
+.sp-heading p {
+    grid-row:2;
+    color:#34435b!important;
+    font-size:12px!important;
+    line-height:1.4!important;
+}
+/* Share the taller header and KPI tracks only across the order panels. */
+@supports (grid-template-rows: subgrid) {
+    @media (min-width:360px) {
+        .st-key-sp_order_pair [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-sp_returns) {
+            display:grid!important;
+            grid-template-columns:repeat(2,minmax(0,1fr));
+            row-gap:16px;
+            align-items:stretch!important;
+        }
+        .st-key-sp_order_pair [data-testid="stColumn"]:has(.st-key-sp_returns,.st-key-sp_cancellations),
+        .st-key-sp_order_pair :is(.st-key-sp_returns,.st-key-sp_cancellations) {
+            display:grid!important;
+            grid-template-columns:minmax(0,1fr);
+            grid-template-rows:subgrid;
+            grid-row:span 2;
+            width:auto!important;
+            min-width:0!important;
+        }
+        .st-key-sp_order_pair [data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.st-key-sp_returns,.st-key-sp_cancellations),
+        .st-key-sp_order_pair [data-testid="stLayoutWrapper"]:has(> :is(.st-key-sp_returns,.st-key-sp_cancellations)),
+        .st-key-sp_order_pair :is(.st-key-sp_returns,.st-key-sp_cancellations) > [data-testid="stLayoutWrapper"]:has(> [data-testid="stHorizontalBlock"]) {
+            display:contents!important;
+        }
+    }
+}
+.st-key-sp_order_pair :is(.st-key-sp_returns,.st-key-sp_cancellations) [data-testid="stHorizontalBlock"] {
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    align-self:stretch;
+    width:100%!important;
+}
+.st-key-sp_order_pair [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(.sp-mini):not(:has(.st-key-sp_returns,.st-key-sp_cancellations)) {
+    width:auto!important;
+}
+.st-key-sp_order_pair [data-testid="stColumn"]:has(.sp-mini),
+.st-key-sp_order_pair [data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.sp-mini),
+.st-key-sp_order_pair [data-testid="stElementContainer"]:has(.sp-mini),
+.st-key-sp_order_pair [data-testid="stMarkdown"]:has(.sp-mini),
+.st-key-sp_order_pair [data-testid="stMarkdown"]:has(.sp-mini) > div,
+.st-key-sp_order_pair [data-testid="stMarkdownContainer"]:has(.sp-mini) {
+    display:flex;
+    flex-direction:column;
+    flex:1 1 auto;
+    min-width:0;
+}
+.st-key-sp_order_pair [data-testid="stMarkdownContainer"]:has(.sp-mini) {
+    margin-bottom:0!important;
+}
+.st-key-sp_order_pair .sp-mini {
+    flex:1 1 auto;
+    height:auto!important;
+    width:100%;
+}
+/* Let equal-width KPI columns stretch their cards without a fixed height. */
+.st-key-sp_summary_panel [data-testid="stColumn"] > [data-testid="stVerticalBlock"],
+.st-key-sp_summary_panel [data-testid="stElementContainer"]:has(.sp-stat),
+.st-key-sp_summary_panel [data-testid="stMarkdown"]:has(.sp-stat),
+.st-key-sp_summary_panel [data-testid="stMarkdown"]:has(.sp-stat) > div,
+.st-key-sp_summary_panel [data-testid="stMarkdownContainer"]:has(.sp-stat) {
+    display:flex;
+    flex-direction:column;
+    flex:1 1 auto;
+    min-width:0;
+    width:100%;
+}
+.st-key-sp_summary_panel [data-testid="stMarkdownContainer"]:has(.sp-stat) {
+    margin-bottom:0!important;
+}
+.st-key-sp_summary_panel .sp-stat {
+    height:auto!important;
+    flex:1 1 auto;
+}
+
+/* Restore the review artwork to the card's lower right without sizing the panel. */
+.st-key-sp_review [data-testid="stElementContainer"]:has(.sp-review-art) {
+    position:absolute!important;
+    inset:auto 0 0 auto;
+    width:125px;
+    pointer-events:none;
+    z-index:0;
+}
+.st-key-sp_review .sp-review-art svg {
+    display:block;
+    width:100%;
+    height:auto;
+}
+.st-key-sp_review .sp-heading {
+    position:relative;
+    z-index:1;
+}
+.st-key-sp_review .sp-heading p {
+    padding-inline-end:min(125px, 30%)!important;
+}
 </style>
-<div class="sp-hero"><div class="sp-hero-icon"><svg width="29" height="29" viewBox="0 0 24 24" fill="white"><rect x="3" y="12" width="4" height="9" rx="1"/><rect x="10" y="8" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg></div><div class="sp-hero-copy"><h1>__sales_title__</h1><p>Analyze sales performance, product movement, and key business insights.</p></div></div>
-""".replace("__sales_title__", coverage_title("Sales Performance", "This page shows sales and product performance across all categories.")),unsafe_allow_html=True)
+<div class="sp-hero"><div class="sp-hero-icon"><svg width="29" height="29" viewBox="0 0 24 24" fill="white"><rect x="3" y="12" width="4" height="9" rx="1"/><rect x="10" y="8" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg></div><div class="sp-hero-copy">__page_eyebrow__<h1>__sales_title__</h1><p>Analyze sales performance, product movement, and key business insights.</p></div></div>
+""".replace("__page_eyebrow__", page_eyebrow(__file__)).replace("__sales_title__", coverage_title("Sales Performance", "This page shows sales and product performance across all categories.")),unsafe_allow_html=True)
 
 with st.spinner("Preparing sales and product analytics..."):
     ensure_derived_outputs_for_active_dataset(
@@ -1785,11 +1781,7 @@ if coverage_end is None:
 # ---------------------------------------------------------
 
 if filtered_transactions.empty:
-    st.markdown(
-        '<h2 class="section-title analytics-sales-summary-title">Sales Summary</h2>'
-        '<p class="section-description">No transaction rows match the selected filters.</p>',
-        unsafe_allow_html=True,
-    )
+    _sp_heading("briefcase", "Sales Summary", "No transaction rows match the selected filters.")
 
     st.info(
         "Adjust or reset the filters to view analytics."
@@ -1901,21 +1893,22 @@ with st.container(key="sp_chart_row"):
             if not render_sales_trend(filtered_analytics.get("sales_trends"),height=265):
                 info_message("Sales trend data is unavailable for this dataset.")
 
-return_col,cancel_col=st.columns(2,gap="medium")
-with return_col:
-    with st.container(key="sp_returns"):
-        _sp_heading("return","Order Returns","Returns recorded in your Shopee sales export. (Separately uploaded return/refund request files are tracked under Data Upload.)")
-        returns=filtered_analytics.get("return_indicators")
-        if returns is not None and not returns.empty:
-            row=returns.iloc[0]
-            for col,(ico,label,val) in zip(st.columns(2,gap="small"),[("box","Returned Quantity",number(row["Returned Quantity"])),("percent","Return Order Rate",percent(row["Return Order Rate"]))]):
+with st.container(key="sp_order_pair"):
+    return_col,cancel_col=st.columns(2,gap="medium")
+    with return_col:
+        with st.container(key="sp_returns"):
+            _sp_heading("return","Order Returns","Returns recorded in your Shopee sales export. (Separately uploaded return/refund request files are tracked under Data Upload.)")
+            returns=filtered_analytics.get("return_indicators")
+            if returns is not None and not returns.empty:
+                row=returns.iloc[0]
+                for col,(ico,label,val) in zip(st.columns(2,gap="small"),[("box","Returned Quantity",number(row["Returned Quantity"])),("percent","Return Order Rate",percent(row["Return Order Rate"]))]):
+                    with col:_sp_mini(ico,label,val)
+            else: info_message("Return indicators are unavailable for this dataset.")
+    with cancel_col:
+        with st.container(key="sp_cancellations"):
+            _sp_heading("cancel","Order Cancellations","Cancelled orders and quantities from your Shopee sales export.")
+            for col,(ico,label,val) in zip(st.columns(2,gap="small"),[("file","Cancelled Orders",number(summary["Cancelled Order Count"])),("box","Cancelled Quantity",number(summary["Cancelled Quantity"]))]):
                 with col:_sp_mini(ico,label,val)
-        else: info_message("Return indicators are unavailable for this dataset.")
-with cancel_col:
-    with st.container(key="sp_cancellations"):
-        _sp_heading("cancel","Order Cancellations","Cancelled orders and quantities from your Shopee sales export.")
-        for col,(ico,label,val) in zip(st.columns(2,gap="small"),[("file","Cancelled Orders",number(summary["Cancelled Order Count"])),("box","Cancelled Quantity",number(summary["Cancelled Quantity"]))]):
-            with col:_sp_mini(ico,label,val)
 
 movement_col,review_col=st.columns((1.25,1),gap="medium")
 with movement_col:

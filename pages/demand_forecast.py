@@ -24,7 +24,9 @@ from utils.components import (
     info_message,
     kpi_card,
     page_hero_header,
+    page_eyebrow,
     render_page_shell,
+    render_product_pagination,
 )
 from utils.forecast_display import format_metric, render_forecast_accuracy
 from utils.historical_forecast_view import render_historical_forecast_evaluation, render_local_scenario_holdout
@@ -898,21 +900,6 @@ def _inject_forecast_styles() -> None:
             box-shadow: 0 2px 8px rgba(22, 32, 51, 0.03) !important;
             margin-top: 0.4rem !important;
         }
-        div.st-key-sf_export_btn button {
-            min-height: 38px !important;
-            height: 38px !important;
-            border-radius: 10px !important;
-            border: 1px solid #E2D5BC !important;
-            background: #FFFDF8 !important;
-            color: #5C4312 !important;
-            font-weight: 650 !important;
-            font-size: 0.84rem !important;
-            padding: 0 0.95rem !important;
-        }
-        div.st-key-sf_export_btn button:hover {
-            background: #FFF5DC !important;
-            border-color: #D99612 !important;
-        }
 
         /* Custom HTML Product Forecast Table matching screenshot */
         .tesph-sf-table-wrap {
@@ -1059,8 +1046,6 @@ table.tesph-sf-table td.tesph-sf-rank{white-space:nowrap!important;word-break:ke
 .st-key-sf_generate_btn button svg{width:17px!important;height:17px!important}
 .st-key-sf_reset_btn button{background:#fff!important;color:#a46c07!important;border:1px solid #e6c99b!important}
 .st-key-sf_reset_btn button *{color:#a46c07!important}
-.st-key-sf_export_btn button{background:#fff!important;color:#b8790a!important;border:1px solid #e6c99b!important}
-.st-key-sf_export_btn button *{color:#b8790a!important}
 .tesph-sf-kpi-card{min-height:125px!important}
 @media(max-width:1150px){.st-key-sf_generate_btn button{font-size:0.76rem!important}}
 
@@ -1118,7 +1103,15 @@ div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) [d
 
 /* Product Forecast reference-matched compact header and table */
 .tesph-sf-product-heading{display:flex!important;align-items:center!important;gap:13px!important;margin:0!important;padding:0!important;min-height:43px!important}
-.tesph-sf-product-heading-icon{display:flex!important;align-items:center!important;justify-content:center!important;flex:0 0 35px!important;width:35px!important;height:38px!important;font-family:Arial,sans-serif!important;font-size:36px!important;line-height:1!important;font-weight:700!important;color:#dd9700!important;-webkit-text-fill-color:#dd9700!important}
+.tesph-sf-product-heading-icon{display:flex!important;align-items:center!important;justify-content:center!important;flex:0 0 35px!important;width:35px!important;height:38px!important;gap:3px;color:#dd9700!important}
+.tesph-sf-product-heading-icon::before,.tesph-sf-product-heading-icon::after{
+    content:"";
+    width:10px;
+    height:4px;
+    border-radius:1px;
+    background:currentColor;
+    box-shadow:0 -9px currentColor,0 9px currentColor;
+}
 .tesph-sf-product-heading-copy{display:flex!important;flex-direction:column!important;justify-content:center!important;gap:2px!important;margin:0!important;padding:0!important}
 .tesph-sf-product-heading-copy h3{margin:0!important;padding:0!important;font-size:18px!important;line-height:1.2!important;color:#111c34!important;font-weight:750!important}
 .tesph-sf-product-heading-copy p{margin:0!important;padding:0!important;font-size:12px!important;line-height:1.3!important;color:#526079!important}
@@ -1139,7 +1132,7 @@ div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-table-marker){padd
 .tesph-sf-kpi-value{color:#0d172b!important;font-weight:800!important;}
 .tesph-sf-kpi-grid{gap:14px!important;}
 .tesph-sf-prod-thumb{background:transparent!important;border:0!important;width:39px!important;height:39px!important;min-width:39px!important;display:flex!important;align-items:center!important;justify-content:center!important;}
-.tesph-sf-product-package-symbol{display:block!important;width:26px!important;height:26px!important;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d99100%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m12%202%209%205-9%205-9-5%209-5Z%22%2F%3E%3Cpath%20d%3D%22M3%207v10l9%205%209-5V7M12%2012v10%22%2F%3E%3C%2Fsvg%3E")!important;background-size:contain!important;background-position:center!important;background-repeat:no-repeat!important;}
+.tesph-sf-product-package-symbol{display:block!important;width:26px!important;height:26px!important;background-image:var(--tesph-cube-icon)!important;background-size:contain!important;background-position:center!important;background-repeat:no-repeat!important;}
 
 
 /* V5: Product icon tiles and reference-aligned Forecast Options */
@@ -1653,6 +1646,7 @@ st.html(
           {icon_svg("trending_up", size=28, color="#FFFFFF")}
         </div>
         <div class="tesph-sf-hero-text">
+          {page_eyebrow(__file__)}
           <h1 class="tesph-sf-hero-title">{coverage_title("Sales Forecast", "This page focuses on products from the 3 categories included in your sales forecast.", eligible_cats)}</h1>
           <p class="tesph-sf-hero-sub">
             Review saved estimates of product demand and sales before planning inventory.
@@ -1967,7 +1961,7 @@ def _render_forecast_interactions():
                 st.rerun()
             return
 
-    guidance = "Verify recent sales and actual stock before ordering. "
+    guidance = "These estimates are based on past sales. Check recent sales and actual stock before deciding what to order. "
     if active_horizon:
         guidance += f"Saved forecast: {active_horizon[0]:%b %d, %Y}–{active_horizon[1]:%b %d, %Y}. "
         if pd.Timestamp(active_horizon[1]).normalize() < pd.Timestamp.today().normalize():
@@ -2307,13 +2301,12 @@ def _render_forecast_interactions():
     with st.container(border=True):
         st.markdown('<div class="tesph-sf-table-marker"></div>', unsafe_allow_html=True)
 
-        tbl_hdr_col, tbl_btn_col = st.columns([4.2, 1.0], gap="small", vertical_alignment="center")
+        tbl_hdr_col, tbl_btn_col = st.columns([3, 1.25], gap="small", vertical_alignment="center")
         with tbl_hdr_col:
             # A single HTML block keeps the title, subtitle and icon together.
-            # Text-based icon is intentional: no SVG sanitizer or cross-block selector can hide it.
             st.html("""
             <div class="tesph-sf-product-heading">
-              <span class="tesph-sf-product-heading-icon" aria-hidden="true">☷</span>
+              <span class="tesph-sf-product-heading-icon" aria-hidden="true"></span>
               <div class="tesph-sf-product-heading-copy">
                 <h3>Product Forecast</h3>
                 <p>Projected demand and sales for the selected saved forecast dates.</p>
@@ -2347,16 +2340,19 @@ def _render_forecast_interactions():
             if not export_df.empty:
                 csv_bytes = public_export(export_df).to_csv(index=False).encode("utf-8-sig")
                 st.download_button(
-                    label="⬇ Export Report",
+                    label="Export Report",
+                    icon=":material/download:",
                     data=csv_bytes,
                     file_name=f"tesph_sales_forecast_{datetime.now().strftime('%Y%m%d')}.csv",
                     mime="text/csv",
                     key="sf_export_btn",
                     width="stretch",
-                 on_click="ignore")
+                    on_click="ignore",
+                )
             else:
                 st.button(
-                    "⬇ Export Report",
+                    "Export Report",
+                    icon=":material/download:",
                     disabled=True,
                     key="sf_export_btn",
                     width="stretch",
@@ -2372,7 +2368,7 @@ def _render_forecast_interactions():
             )
         else:
             html_parts = [
-                '<div class="tesph-sf-table-wrap">',
+                '<div class="tesph-sf-table-wrap" role="region" aria-label="Product forecast results" tabindex="0">',
                 '<table class="tesph-sf-table">',
                 "<thead><tr>",
                 '<th class="center">#</th>',
@@ -2385,7 +2381,8 @@ def _render_forecast_interactions():
                 "<tbody>",
             ]
 
-            pkg_svg = '<span class="tesph-sf-product-package-symbol" aria-hidden="true"></span>'
+            package_icon = '<span class="tesph-sf-product-package-symbol"></span>'
+            tag_svg = icon_svg("tag", size=12, color="currentColor")
 
             page_size = 50
             page_count = (len(filtered_sku_tbl) + page_size - 1) // page_size
@@ -2393,12 +2390,14 @@ def _render_forecast_interactions():
                 st.session_state["sf_page"] = 1
             page = st.session_state.get("sf_page", 1)
             if page_count > 1:
-                left, middle, right = st.columns([1, 3, 1], vertical_alignment="center")
                 def move_page(delta):
-                    st.session_state["sf_page"] += delta
-                left.button("Previous", key="sf_prev_page", disabled=page == 1, on_click=move_page, args=(-1,))
-                middle.caption(f"Page {page} of {page_count} · {len(filtered_sku_tbl):,} products · Export includes all matches")
-                right.button("Next", key="sf_next_page", disabled=page == page_count, on_click=move_page, args=(1,))
+                    st.session_state["sf_page"] = st.session_state.get("sf_page", 1) + delta
+
+                render_product_pagination(
+                    page, page_count, len(filtered_sku_tbl), key="sf_pagination",
+                    previous_key="sf_prev_page", next_key="sf_next_page",
+                    number_key_prefix="sf_page_number_", move_page=move_page,
+                )
             start_row = (page - 1) * page_size
             for idx, row in filtered_sku_tbl.iloc[start_row:start_row + page_size].iterrows():
                 rank_num = idx + 1
@@ -2418,22 +2417,22 @@ def _render_forecast_interactions():
                 if pd.notna(rel_val):
                     r_float = float(rel_val)
                     if r_float >= 80.0:
-                        rel_badge = f'<span class="tesph-sf-rel-pill tesph-sf-rel-high">✓ {r_float:.0f}%</span>'
+                        rel_badge = f'<span class="tesph-sf-rel-pill tesph-sf-rel-high">{icon_svg("check", size=14, color="currentColor")} {r_float:.0f}%</span>'
                     elif r_float >= 60.0:
-                        rel_badge = f'<span class="tesph-sf-rel-pill tesph-sf-rel-med">• {r_float:.0f}%</span>'
+                        rel_badge = f'<span class="tesph-sf-rel-pill tesph-sf-rel-med">{icon_svg("info", size=14, color="currentColor")} {r_float:.0f}%</span>'
                     else:
-                        rel_badge = f'<span class="tesph-sf-rel-pill tesph-sf-rel-low">! {r_float:.0f}%</span>'
+                        rel_badge = f'<span class="tesph-sf-rel-pill tesph-sf-rel-low">{icon_svg("alert_triangle", size=14, color="currentColor")} {r_float:.0f}%</span>'
                 else:
                     rel_badge = '<span class="tesph-sf-rel-pill tesph-sf-rel-na">N/A</span>'
 
-                sku_sub_html = f'<div class="tesph-sf-prod-sku">{sku_code}</div>' if sku_code and sku_code != prod_name else ""
+                sku_sub_html = f'<div class="tesph-sf-prod-sku tesph-item-code">{tag_svg}{sku_code}</div>' if sku_code and sku_code != prod_name else ""
 
                 html_parts.append(
                     f"<tr>"
                     f'  <td class="center tesph-sf-rank">{rank_num}</td>'
                     f'  <td>'
                     f'    <div class="tesph-sf-prod-cell">'
-                    f'      <div class="tesph-sf-prod-thumb" aria-hidden="true">{pkg_svg}</div>'
+                    f'      <div class="tesph-sf-prod-thumb" aria-hidden="true">{package_icon}</div>'
                     f'      <div>'
                     f'        <div class="tesph-sf-prod-name">{prod_name}</div>'
                     f'        {sku_sub_html}'

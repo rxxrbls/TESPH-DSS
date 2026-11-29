@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import html
+from urllib.parse import quote
 
 import numpy as np
 import pandas as pd
 import streamlit as st
 from utils.release_presentation import item_code_label, public_export, attach_verified_variation, display_product
 from utils.restock_guidance import before_restock, decision_guidance
+from utils.icons import icon_svg
 from utils.display_filters import (
     ALL_CATEGORIES, approved_categories, coverage_title, display_rows,
     filter_panel, saved_date, exact_product_filter,
@@ -17,7 +19,7 @@ from utils.priority_explanation import priority_reason
 from utils.dataset_readiness import refund_dataset_status
 
 from three_criterion_mca import CRITERIA as THREE_CRITERIA, RATE as THREE_RATE, SCENARIOS
-from utils.components import empty_state, guard_protected_page, info_message, render_page_shell, section_header
+from utils.components import empty_state, guard_protected_page, info_message, page_eyebrow, render_page_shell, section_header
 from utils.state import (
     DataStatus,
     ensure_derived_outputs_for_active_dataset,
@@ -228,19 +230,18 @@ def _inject_priority_styles() -> None:
         }
 
 /* Products to Focus On — reference-aligned presentation */
-.pf-hero{display:flex;align-items:center;gap:16px;padding:7px 0 17px;margin-bottom:4px}.pf-hero-icon{display:grid;place-items:center;flex:0 0 66px;width:66px;height:66px;border-radius:14px;background:linear-gradient(145deg,#f9d785,#e7a51c);color:white;font-size:45px;line-height:1}.pf-eyebrow{font-size:12px;letter-spacing:.09em;font-weight:800;color:#55412b}.pf-hero h1{font-size:32px!important;font-weight:850!important;line-height:1.1!important;margin:3px 0 4px!important;color:#111c33!important}.pf-hero p{font-size:13px!important;line-height:1.35!important;margin:0!important;color:#34435b!important}
+.pf-hero{display:flex;align-items:center;gap:16px;padding:7px 0 17px;margin-bottom:4px}.pf-hero-icon{display:grid;place-items:center;flex:0 0 66px;width:66px;height:66px;border-radius:14px;background:linear-gradient(145deg,#f9d785,#e7a51c);color:white;font-size:45px;line-height:1}.pf-hero h1{font-size:32px!important;font-weight:850!important;line-height:1.1!important;margin:3px 0 4px!important;color:#111c33!important}.pf-hero p{font-size:13px!important;line-height:1.35!important;margin:0!important;color:#34435b!important}
 .pf-kpi{min-height:118px;border:1px solid #eadfda;border-radius:15px;display:flex;align-items:center;gap:18px;padding:15px 18px;margin:0 0 20px;box-shadow:0 3px 9px #3e2c1710}.pf-red{background:linear-gradient(110deg,#fff,#fff0f2);border-color:#f3d8db}.pf-gold{background:linear-gradient(110deg,#fff,#fff6e3);border-color:#f0e0c2}.pf-slate{background:linear-gradient(110deg,#fff,#fafafa);border-color:#e5e1df}.pf-kpi-icon{width:75px;height:75px;flex:0 0 75px;border-radius:16px;display:grid;place-items:center;font-size:37px;background:#ffffff9c;color:#e6a00b}.pf-kpi-copy{display:flex;flex-direction:column;gap:2px;min-width:0}.pf-kpi-copy strong{font-size:16px;line-height:1.25;color:#152039}.pf-red .pf-kpi-copy strong,.pf-red .pf-kpi-copy b{color:#ae1421}.pf-gold .pf-kpi-copy b{color:#85500d}.pf-kpi-copy b{font-size:35px;line-height:1.12;color:#101a2e}.pf-kpi-copy span{font-size:12px;color:#34435b;line-height:1.3}
-.st-key-pf_ranking_panel,.st-key-pf_reason_panel,.st-key-pf_factors_panel{border:1px solid #ebe4dc;border-radius:15px;background:#fff;box-shadow:0 4px 13px #4830110a;padding:14px 15px!important}.st-key-pf_ranking_panel{min-height:560px}.st-key-pf_reason_panel{margin-bottom:14px}.st-key-pf_ranking_panel [data-testid="stVerticalBlock"],.st-key-pf_reason_panel [data-testid="stVerticalBlock"],.st-key-pf_factors_panel [data-testid="stVerticalBlock"]{gap:9px!important}.pf-section-heading{display:flex;align-items:flex-start;gap:12px;margin:0 0 8px}.pf-heading-icon{flex:0 0 48px;width:48px;text-align:center;color:#df9405;font-size:35px;line-height:1.05}.pf-section-heading h3{font-size:19px!important;line-height:1.2!important;color:#101b31!important;margin:0 0 4px!important;font-weight:800!important}.pf-section-heading p{font-size:12px!important;line-height:1.36!important;color:#34435b!important;margin:0!important}.st-key-pf_ranking_panel [data-baseweb="input"],.st-key-pf_ranking_panel [data-baseweb="select"],.st-key-pf_reason_panel [data-baseweb="select"]{border-radius:10px!important;min-height:40px!important}
-.pf-table-wrap{border:1px solid #e8e1d9;border-radius:10px;overflow:hidden;width:100%}.pf-table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:12px;color:#142037}.pf-table th{background:linear-gradient(90deg,#fff9ed,#fff4e5);font-size:11px;font-weight:800;text-align:left;padding:11px 10px;line-height:1.25}.pf-table td{border-top:1px solid #ece9e5;border-right:1px solid #f0ede9;padding:10px;line-height:1.35;vertical-align:middle;overflow-wrap:anywhere}.pf-table td:last-child{border-right:0}.pf-table th:nth-child(1){width:12%;text-align:center}.pf-table th:nth-child(2){width:47%}.pf-table th:nth-child(3){width:22%;text-align:center}.pf-table th:nth-child(4){width:19%;text-align:center}.pf-table .pf-rank,.pf-table .pf-score{text-align:center;font-weight:650}.pf-table .pf-product{font-weight:550}.pf-table td:last-child{text-align:center}.pf-badge{display:inline-flex;align-items:center;justify-content:center;min-width:78px;max-width:100%;border-radius:30px;padding:6px 9px;font-size:11px;font-weight:750;white-space:nowrap}.pf-badge-high{color:#a20f18;background:#fce7e7}.pf-badge-medium{color:#975100;background:#fff1d5}.pf-badge-low{color:#14703a;background:#e9f8ee}.pf-badge-other{color:#475569;background:#eef0f3}.pf-no-results{text-align:center!important;padding:26px!important;color:#64748b}.st-key-pf_pagination{padding:6px 0!important}.st-key-pf_pagination [data-testid="stCaptionContainer"] p{font-size:11px!important}.st-key-pf_pagination button{min-height:31px!important;padding:3px!important;border-radius:10px!important;font-size:11px!important}.st-key-pf_pagination button[kind="primary"]{background:linear-gradient(145deg,#f4bb3d,#d99008)!important;color:white!important;border-color:#d99008!important}
-.pf-overall{display:flex;align-items:center;gap:15px;border:1px solid #f0e1c9;background:linear-gradient(110deg,#fff,#fffaf1);border-radius:13px;padding:10px 13px;min-height:81px}.pf-overall-icon{display:grid;place-items:center;flex:0 0 66px;height:66px;border-radius:14px;background:#fff3dc;font-size:32px}.pf-overall>div:nth-child(2){display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}.pf-overall small{font-size:11px;color:#5a3616;font-weight:750}.pf-overall strong{font-size:28px;color:#151d30;line-height:1.2}.pf-overall>.pf-badge{min-width:106px}.pf-reason-title{font-weight:800;color:#142039;font-size:14px;display:flex;align-items:center;gap:9px;margin:3px 0 0}.pf-reason-title span{color:#e29b0d;font-size:24px}.pf-reason-box{background:linear-gradient(105deg,#fff9ee,#fff2dd);border-radius:10px;padding:12px 15px 12px 36px;font-size:12px;line-height:1.5;color:#142039;min-height:60px}.pf-factors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.pf-factor{min-height:118px;padding:12px 8px;border:1px solid #f1e3ca;border-radius:12px;background:linear-gradient(145deg,#fff,#fffaf2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center}.pf-factor>span{font-size:30px;color:#e19804;line-height:1.1;margin-bottom:5px}.pf-factor strong{font-size:12px;line-height:1.25;font-weight:650;color:#121d32}.pf-factor small{font-size:11px;line-height:1.2;color:#334155}
-@media(max-width:900px){.pf-kpi{gap:8px;padding:10px}.pf-kpi-icon{width:46px;height:55px;flex-basis:46px;font-size:27px}.pf-kpi-copy b{font-size:27px}.pf-factors{gap:5px}.pf-factor{padding:8px 4px}.pf-table th,.pf-table td{padding:8px 5px}.pf-badge{min-width:0;padding:5px 6px}}
+.st-key-pf_ranking_panel,.st-key-pf_reason_panel,.st-key-pf_factors_panel{border:1px solid #ebe4dc;border-radius:15px;background:#fff;box-shadow:0 4px 13px #4830110a;padding:14px 15px!important}.st-key-pf_reason_panel{margin-bottom:14px}.st-key-pf_ranking_panel [data-testid="stVerticalBlock"],.st-key-pf_reason_panel [data-testid="stVerticalBlock"],.st-key-pf_factors_panel [data-testid="stVerticalBlock"]{gap:9px!important}.pf-section-heading{display:flex;align-items:flex-start;gap:12px;margin:0 0 8px}.pf-heading-icon{flex:0 0 48px;width:48px;text-align:center;color:#df9405;font-size:35px;line-height:1.05}.pf-section-heading h3{font-size:19px!important;line-height:1.2!important;color:#101b31!important;margin:0 0 4px!important;font-weight:800!important}.pf-section-heading p{font-size:12px!important;line-height:1.36!important;color:#34435b!important;margin:0!important}.st-key-pf_ranking_panel [data-baseweb="input"],.st-key-pf_ranking_panel [data-baseweb="select"],.st-key-pf_reason_panel [data-baseweb="select"]{border-radius:10px!important;min-height:40px!important}
+.pf-table-wrap{border:1px solid #e8e1d9;border-radius:10px;overflow:hidden;width:100%}.pf-table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:12px;color:#142037}.pf-table th{background:linear-gradient(90deg,#fff9ed,#fff4e5);font-size:11px;font-weight:800;text-align:left;padding:11px 10px;line-height:1.25}.pf-table td{border-top:1px solid #ece9e5;border-right:1px solid #f0ede9;padding:10px;line-height:1.35;vertical-align:middle;overflow-wrap:anywhere}.pf-table td:last-child{border-right:0}.pf-table th:nth-child(1){width:12%;text-align:center}.pf-table th:nth-child(2){width:47%}.pf-table th:nth-child(3){width:22%;text-align:center}.pf-table th:nth-child(4){width:19%;text-align:center}.pf-table .pf-rank,.pf-table .pf-score{text-align:center;font-weight:650}.pf-table .pf-product{font-weight:550}.pf-table td:last-child{text-align:center}.pf-badge{display:inline-flex;align-items:center;justify-content:center;min-width:78px;max-width:100%;border-radius:30px;padding:6px 9px;font-size:11px;font-weight:750;white-space:nowrap}.pf-badge-high{color:#a20f18;background:#fce7e7}.pf-badge-medium{color:#975100;background:#fff1d5}.pf-badge-low{color:#14703a;background:#e9f8ee}.pf-badge-other{color:#475569;background:#eef0f3}.pf-no-results{text-align:center!important;padding:26px!important;color:#64748b}.st-key-pf_footer{width:100%!important;margin-top:8px!important}.st-key-pf_footer [data-testid="stHorizontalBlock"]{align-items:center!important}.st-key-pf_footer [data-testid="stColumn"]{display:flex!important;align-items:center!important;justify-content:center!important;min-height:38px!important}.st-key-pf_footer [data-testid="stColumn"]:first-child{flex-direction:column!important;align-items:flex-start!important;justify-content:center!important}.st-key-pf_footer [data-testid="stColumn"]:first-child [data-testid="stDownloadButton"]{width:auto!important;align-self:flex-start!important;margin:0!important}.st-key-pf_footer [data-testid="stColumn"]:first-child [data-testid="stCaptionContainer"]{width:auto!important;align-self:flex-start!important;text-align:left!important;margin:0!important;padding:0!important}.st-key-pf_footer [data-testid="stCaptionContainer"] p{font-size:11px!important;white-space:nowrap!important;margin:0!important}.st-key-pf_pagination{width:100%!important;padding:0!important}.st-key-pf_pagination [data-testid="stHorizontalBlock"]{width:fit-content!important;align-items:center!important;justify-content:flex-end!important;flex-wrap:nowrap!important;gap:5px!important;margin-left:auto!important}.st-key-pf_pagination [data-testid="stColumn"]{flex:0 0 32px!important;width:32px!important;min-width:32px!important;padding:0!important;align-items:center!important;justify-content:center!important}.st-key-pf_pagination button{width:100%!important;min-height:31px!important;padding:3px!important;border-radius:9px!important;font-size:11px!important}.st-key-pf_pagination button[kind="primary"]{background:linear-gradient(145deg,#f4bb3d,#d99008)!important;color:white!important;border-color:#d99008!important}
+.pf-overall{display:flex;align-items:center;gap:15px;border:1px solid #f0e1c9;background:linear-gradient(110deg,#fff,#fffaf1);border-radius:13px;padding:10px 13px;min-height:81px}.pf-overall-icon{display:grid;place-items:center;flex:0 0 66px;height:66px;border-radius:14px;background:#fff3dc;font-size:32px}.pf-overall>div:nth-child(2){display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}.pf-overall small{font-size:11px;color:#5a3616;font-weight:750}.pf-overall strong{font-size:28px;color:#151d30;line-height:1.2}.pf-overall>.pf-badge{min-width:106px}.pf-reason-title{font-weight:800;color:#142039;font-size:14px;display:flex;align-items:center;gap:9px;margin:14px 0 8px}.pf-reason-title span{color:#e29b0d;font-size:24px}.pf-reason-box{background:linear-gradient(105deg,#fff9ee,#fff2dd);border-radius:10px;padding:12px 15px 12px 36px;font-size:12px;line-height:1.5;color:#142039;min-height:60px}.pf-factors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.pf-factor{min-height:118px;padding:12px 8px;border:1px solid #f1e3ca;border-radius:12px;background:linear-gradient(145deg,#fff,#fffaf2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center}.pf-factor>span{font-size:30px;color:#e19804;line-height:1.1;margin-bottom:5px}.pf-factor strong{font-size:12px;line-height:1.25;font-weight:650;color:#121d32}.pf-factor small{font-size:11px;line-height:1.2;color:#334155}
+@media(max-width:900px){.pf-kpi{gap:8px;padding:10px}.pf-kpi-icon{width:46px;height:55px;flex-basis:46px;font-size:27px}.pf-kpi-copy b{font-size:27px}.pf-factors{gap:5px}.pf-factor{padding:8px 4px}.pf-table th,.pf-table td{padding:8px 5px}.pf-badge{min-width:0;padding:5px 6px}.st-key-pf_footer [data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;row-gap:8px!important}.st-key-pf_footer [data-testid="stColumn"]{flex:1 1 100%!important;width:100%!important;min-width:100%!important}.st-key-pf_footer [data-testid="stColumn"]:first-child{align-items:center!important}.st-key-pf_footer [data-testid="stColumn"]:nth-child(2){justify-content:center!important}.st-key-pf_footer [data-testid="stCaptionContainer"] p{white-space:normal!important}.st-key-pf_pagination [data-testid="stHorizontalBlock"]{justify-content:center!important}}
 
 
 /* Precise shared alignment for every heading and subtitle */
 .pf-hero{align-items:center!important;gap:17px!important;padding:7px 0 17px!important}
 .pf-hero-icon{flex:0 0 66px!important;width:66px!important;height:66px!important}
 .pf-hero>div:last-child{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;min-width:0}
-.pf-eyebrow{line-height:1.15!important;margin:0!important}
 .pf-hero h1{margin:0!important;padding:0!important;line-height:1.17!important}
 .pf-hero p{margin:0!important;padding:0!important;line-height:1.4!important}
 .pf-section-heading{display:flex!important;align-items:center!important;gap:12px!important;margin:0 0 9px!important}
@@ -324,6 +325,18 @@ def _inject_priority_styles() -> None:
 .pf-how-priorities{border-left:3px solid #eba11b;padding:0 0 0 18px;margin:12px 0 15px}
 .pf-how-priorities strong{display:block;font-size:17px;font-weight:800;color:#1b1b2a;line-height:1.25;margin-bottom:3px}
 .pf-how-priorities p{font-size:12px;color:#273148;line-height:1.4;margin:0}
+ .st-key-pf_footer [data-testid="stColumn"]:first-child{align-items:center!important;flex-direction:column!important}
+ .st-key-pf_footer [data-testid="stColumn"]:first-child [data-testid="stVerticalBlock"]{gap:4px!important}
+ .st-key-pf_footer [data-testid="stColumn"]:first-child [data-testid="stDownloadButton"]{width:fit-content!important;align-self:center!important;margin:0 auto!important}
+ .st-key-pf_footer [data-testid="stColumn"]:first-child [data-testid="stDownloadButton"] button{width:auto!important;margin:0 auto!important;margin-top:10px!important}
+ .st-key-pf_footer [data-testid="stColumn"]:first-child [data-testid="stCaptionContainer"]{width:100%!important;align-self:stretch!important;text-align:left!important;margin:0!important;padding:0!important;margin-left:32px!important}
+ .st-key-pf_footer [data-testid="stColumn"]:first-child [data-testid="stCaptionContainer"] p{margin:0!important}
+ .st-key-pf_pagination [data-testid="stHorizontalBlock"]{width:fit-content!important;align-items:center!important;flex-wrap:nowrap!important;gap:5px!important;margin-left:auto!important}
+ .st-key-pf_pagination [data-testid="stColumn"]{flex:0 0 32px!important;width:32px!important;min-width:32px!important;align-items:center!important;justify-content:center!important;padding:0!important}
+ .st-key-pf_pagination [data-testid="stColumn"]:first-child{margin-right:5px!important;margin-top:5px!important}
+ .st-key-pf_pagination [data-testid="stColumn"]:last-child{margin-left:5px!important;margin-top:1px!important}
+ .st-key-pf_pagination button{width:100%!important;min-height:32px!important}
+@media(max-width:900px){.st-key-pf_pagination [data-testid="stHorizontalBlock"]{margin-left:auto!important;margin-right:auto!important}}
 
 </style>
         """,
@@ -635,7 +648,7 @@ from utils.inventory_audit_view import input_dates
 from utils.assessment_dates import context_for_rows
 categories = approved_categories(forecast_results)
 title = coverage_title("Products to Focus On", "This page ranks products from the 3 selected categories to help you decide what needs attention.", categories)
-st.markdown(f'''<div class="pf-hero"><div class="pf-hero-icon">{_pf_icon("layers", 46)}</div><div><div class="pf-eyebrow">ACTION PLANNING</div><h1>{title}</h1><p>Discover which products deserve attention based on sales, expected demand, and recorded returns.</p></div></div>''', unsafe_allow_html=True)
+st.markdown(f'''<div class="pf-hero"><div class="pf-hero-icon">{_pf_icon("layers", 46)}</div><div>{page_eyebrow(__file__)}<h1>{title}</h1><p>Discover which products deserve attention based on sales, expected demand, and recorded returns.</p></div></div>''', unsafe_allow_html=True)
 
 if get_data_status() is not DataStatus.DATA_READY:
     empty_state("No data available", "Upload and process a Shopee export before reviewing product priority.")
@@ -733,7 +746,10 @@ def _render_priority_interactions():
     from utils.auth import is_authenticated
     if not is_authenticated():
         st.rerun(scope="app")
-    before_restock(decision_guidance(mca_date_context, priorities=True))
+    before_restock(
+        "These rankings highlight products based on past sales, expected demand, and recorded returns. Review current stock before restocking. "
+        + decision_guidance(mca_date_context, priorities=True)
+    )
     present_levels = set(
         approved_ranked.get("Priority Level", pd.Series(dtype=str))
         .dropna()
@@ -800,38 +816,40 @@ def _render_priority_interactions():
             if not rows_html:
                 rows_html.append('<tr><td colspan="4" class="pf-no-results">No products match the selected filters.</td></tr>')
             st.markdown('<div class="pf-table-wrap"><table class="pf-table"><thead><tr><th>Rank</th><th>Product</th><th>Overall Rating <span title="Approved weighted priority score">ⓘ</span></th><th>Priority</th></tr></thead><tbody>' + ''.join(rows_html) + '</tbody></table></div>', unsafe_allow_html=True)
-            if not ranked.empty:
-                export = mca.loc[mca["SKU"].astype(str).isin(ranked["SKU"].astype(str))].copy()
-                if isinstance(audit, pd.DataFrame) and {"SKU", "MCA Period Start", "MCA Period End"}.issubset(audit):
-                    export = export.merge(audit[["SKU", "MCA Period Start", "MCA Period End"]], on="SKU", how="left", validate="one_to_one")
-                export = export.assign(**mca_date_context)
-                st.download_button(
-                    "Download MCA rankings", public_export(export).to_csv(index=False), "mca_rankings.csv", "text/csv",
-                    on_click="ignore",
-                )
-            with st.container(key="pf_pagination"):
-                summary_col, nav_col = st.columns((1.2, 1), vertical_alignment="center")
-                with summary_col:
+            with st.container(key="pf_footer"):
+                download_col, nav_col = st.columns((1.8, 1), gap="small", vertical_alignment="center")
+                with download_col:
+                    if not ranked.empty:
+                        export = mca.loc[mca["SKU"].astype(str).isin(ranked["SKU"].astype(str))].copy()
+                        if isinstance(audit, pd.DataFrame) and {"SKU", "MCA Period Start", "MCA Period End"}.issubset(audit):
+                            export = export.merge(audit[["SKU", "MCA Period Start", "MCA Period End"]], on="SKU", how="left", validate="one_to_one")
+                        export = export.assign(**mca_date_context)
+                        st.download_button(
+                            "Download MCA Rankings", public_export(export).to_csv(index=False), "mca_rankings.csv", "text/csv",
+                            key="pf_ranking_export", type="primary", icon=":material/download:", on_click="ignore", width="content",
+                        )
                     if len(ranked):
                         st.caption(f"Showing {(current_page-1)*per_page+1}–{min(current_page*per_page,len(ranked))} of {len(ranked)} products")
                     else:
                         st.caption("Showing 0 products")
                 with nav_col:
-                    nav = st.columns([1, 1, 1, 1, 1], gap="small")
-                    with nav[0]:
-                        if st.button("❮", key="pf_prev", disabled=current_page == 1, width="stretch"):
-                            st.session_state["pf_page"] = current_page - 1
-                            st.rerun(scope="fragment")
-                    for idx in range(3):
-                        page_num = max(1, min(current_page - 1, max(1, page_count - 2))) + idx
-                        with nav[idx+1]:
-                            if page_num <= page_count and st.button(str(page_num), key=f"pf_num_{idx}_{page_num}", type="primary" if page_num == current_page else "secondary", width="stretch"):
-                                st.session_state["pf_page"] = page_num
+                    with st.container(key="pf_pagination"):
+                        first_page = max(1, min(current_page - 1, max(1, page_count - 2)))
+                        page_numbers = list(range(first_page, min(first_page + 3, page_count + 1)))
+                        nav = st.columns(len(page_numbers) + 2, gap="small")
+                        with nav[0]:
+                            if st.button("❮", key="pf_prev", disabled=current_page == 1, width="stretch"):
+                                st.session_state["pf_page"] = current_page - 1
                                 st.rerun(scope="fragment")
-                    with nav[4]:
-                        if st.button("❯", key="pf_next", disabled=current_page >= page_count, width="stretch"):
-                            st.session_state["pf_page"] = current_page + 1
-                            st.rerun(scope="fragment")
+                        for idx, page_num in enumerate(page_numbers):
+                            with nav[idx+1]:
+                                if st.button(str(page_num), key=f"pf_num_{idx}_{page_num}", type="primary" if page_num == current_page else "secondary", width="stretch"):
+                                    st.session_state["pf_page"] = page_num
+                                    st.rerun(scope="fragment")
+                        with nav[-1]:
+                            if st.button("❯", key="pf_next", disabled=current_page >= page_count, width="stretch"):
+                                st.session_state["pf_page"] = current_page + 1
+                                st.rerun(scope="fragment")
     with right:
         with st.container(key="pf_reason_panel"):
             st.markdown(f'''<div class="pf-section-heading"><span class="pf-heading-icon">{_pf_icon("target", 36)}</span><div><h3>Why Is This Product a Priority?</h3><p>Select a product to see the main reasons for its ranking.</p></div></div>''', unsafe_allow_html=True)
@@ -841,7 +859,14 @@ def _render_priority_interactions():
             # The main exact product filter is the sole selection control.
             selected = ranked.iloc[0] if len(ranked) == 1 else None
             if selected is None:
-                st.info("Select one product above to see its individual score and reasons.")
+                illustration = quote(icon_svg("clipboard_search", size=52, color="#d99100"), safe="")
+                st.html(
+                    '<div class="tesph-priority-empty"><span aria-hidden="true">'
+                    + f'<img src="data:image/svg+xml,{illustration}" width="52" height="52" alt="">'
+                    + '</span><strong>Choose a product to view details</strong>'
+                    '<p>Select a product from the ranking table to see its score, priority level, and reasons.</p>'
+                    '<small>Use Select Product above to choose a ranked product.</small></div>'
+                )
             else:
                 st.markdown("**" + html.escape(display_product(selected)) + "**")
                 st.caption(item_code_label(selected.get("SKU")))
@@ -850,11 +875,6 @@ def _render_priority_interactions():
                 selected_level = str(selected.get("Priority Level", "Unavailable"))
                 selected_class = selected_level.lower() if selected_level.lower() in ("high", "medium", "low") else "other"
                 st.markdown(f'<div class="pf-overall"><div class="pf-overall-icon">{_pf_icon("trophy", 37)}</div><div><small>Overall Priority Rating</small><strong>{selected_score_text}</strong></div><span class="pf-badge pf-badge-{selected_class}">{html.escape(selected_level)} Priority</span></div>', unsafe_allow_html=True)
-                contributions = []
-                for criterion in THREE_CRITERIA:
-                    value = pd.to_numeric(selected.get("Weighted " + criterion), errors="coerce")
-                    contributions.append({"Factor": criterion, "Weighted contribution": f"{value:.3f}" if pd.notna(value) else "Unavailable"})
-                st.dataframe(pd.DataFrame(contributions), hide_index=True, width="stretch")
                 reason = priority_reason(selected, approved_ranked)
                 st.markdown(f'<div class="pf-reason-title"><span>{_pf_icon("chart", 24)}</span> Key Reason</div><div class="pf-reason-box">' + html.escape(reason) + '</div>', unsafe_allow_html=True)
         with st.container(key="pf_factors_panel"):

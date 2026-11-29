@@ -3,7 +3,7 @@
 
 import pandas as pd
 import streamlit as st
-from utils.release_presentation import item_code_label, public_export, attach_verified_variation, display_product
+from utils.release_presentation import item_code_label, public_export, attach_verified_variation, display_product, record_code_verified
 from utils.restock_guidance import before_restock, decision_guidance
 
 from utils.product_details import prepare_product_details
@@ -19,7 +19,9 @@ from utils.components import (
     guard_protected_page,
     info_message,
     kpi_card,
+    page_eyebrow,
     render_page_shell,
+    render_product_pagination,
 )
 from utils.icons import icon_svg
 from utils.state import (
@@ -571,9 +573,10 @@ def _rr_show_product_details(record):
     details = prepare_product_details(record)
     from utils.assessment_dates import context_for_rows
     detail_context = context_for_rows(input_dates(get_forecast_results() or {}), pd.DataFrame([record]))
-    if not detail_context["Operational Date Candidate"]:
-        st.caption("Historical review only — not a current purchase instruction.")
-    st.caption(item_code_label(record.get("SKU")))
+    detail_guidance = (
+        " Use this historical comparison for review only. Check current stock and demand before purchasing."
+        if not detail_context["Operational Date Candidate"] else ""
+    )
 
     product = html.escape(display_product(record))
     category = html.escape(_rr_safe_value(record.get("Category", record.get("Product Category"))))
@@ -585,8 +588,11 @@ def _rr_show_product_details(record):
     kind = _rr_status_class(label)
     st.markdown(
         '<div class="rr-detail-intro"><div class="rr-detail-icon">' + _rr_svg("eye", 30) + '</div>'
-        '<div><h3>Product Details</h3><p>View the stock status, demand, and restock recommendation for this product.</p></div></div>'
+        '<div><h3>Product Details</h3><p>View the stock status, demand, and restock recommendation for this product.'
+        + detail_guidance + '</p></div></div>'
         '<div class="rr-detail-product"><h3>' + product + '</h3>'
+        + '<small class="tesph-item-code">'
+        + html.escape(item_code_label(record.get("SKU"), verified=record_code_verified(record))) + '</small>'
         + (('<span class="rr-detail-category">' + category + '</span>') if category != "Unavailable" else '')
         + '</div>', unsafe_allow_html=True)
     st.markdown(
@@ -667,7 +673,6 @@ def _rr_styles() -> None:
 <style>
 /* Scoped to Restock Recommendations only. Do not alter the shared navigation. */
 /* Scoped restock notice refinements */
-.rr-hero{margin-top:-6rem!important}
 .rr-notice{display:flex;align-items:center;gap:12px;padding:10px 15px;margin:0 0 9px;border-radius:11px;min-height:45px;box-sizing:border-box}
 .rr-notice-icon{display:flex;align-items:center;justify-content:center;flex:0 0 25px;width:25px}
 .rr-notice-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -677,7 +682,7 @@ def _rr_styles() -> None:
 .rr-notice-stock{border:1px solid #f2e6c9;background:linear-gradient(105deg,#fffdf7,#fff2cf);color:#e79a00}
 .rr-notice-warning{border:1px solid #f3e2c9;background:linear-gradient(100deg,#fffdf9,#fff5e8);color:#e69a00}
 .rr-notice-supplier{border:1px solid #cfe3fa;background:linear-gradient(100deg,#f8fcff,#dfedff);color:#1769aa}
-@media(max-width:760px){.rr-hero{margin-top:-2rem!important}.rr-notice{padding:10px 12px}}
+@media(max-width:760px){.rr-notice{padding:10px 12px}}
 
 .rr-hero{display:flex;align-items:center;gap:1.15rem;min-height:88px;padding:.35rem .15rem .55rem;margin:0 0 13px;background:transparent;border:0;box-shadow:none}
 .rr-hero-icon{width:64px;height:64px;flex:0 0 64px;display:grid;place-items:center;border-radius:15px;background:linear-gradient(145deg,#f7d58b,#d79518);color:#fff;box-shadow:0 6px 14px #d996123f}
@@ -698,8 +703,7 @@ def _rr_styles() -> None:
 .st-key-rr_filters [data-testid="stTextInput"] input{font-size:12px!important}
 .st-key-rr_export button{min-height:42px!important;border-radius:10px!important;background:linear-gradient(180deg,#efb23d,#c9860b)!important;color:white!important;border:1px solid #ca8a15!important}
 .st-key-rr_export button :is(p,svg,span){color:white!important;stroke:white!important}
-.st-key-rr_product_panel,.st-key-rr_how_panel,.st-key-rr_guide_panel{background:#fff;border:1px solid #e8e0d8;border-radius:16px;padding:17px 16px;box-shadow:0 4px 14px #3e2a0b0a}
-.st-key-rr_product_panel [data-testid="stVerticalBlock"],.st-key-rr_how_panel [data-testid="stVerticalBlock"],.st-key-rr_guide_panel [data-testid="stVerticalBlock"]{gap:.55rem!important}
+.st-key-rr_product_panel,.st-key-rr_how_panel,.st-key-rr_guide_panel{background:#fff;border:1px solid #e8e0d8;border-radius:16px;box-shadow:0 4px 14px #3e2a0b0a}
 .rr-table-scroll{overflow-x:auto;width:100%;border:1px solid #eee6db;border-radius:11px}.rr-table{width:100%;border-collapse:collapse;font-size:12px;min-width:590px}.rr-table th{text-align:left;background:#fcf5e9;padding:12px 11px;color:#142038;font-weight:750;line-height:1.25}.rr-table td{padding:12px 11px;border-top:1px solid #eeeae4;color:#17243a;vertical-align:middle}.rr-table tr:hover td{background:#fffdfa}.rr-table .rr-num{text-align:center;font-variant-numeric:tabular-nums}.rr-product-name{font-weight:600}.rr-pill{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:30px;padding:5px 9px;font-size:11px;font-weight:700;white-space:nowrap}.rr-pill-red{background:#fcebed;color:#a71731}.rr-pill-amber{background:#fff3dd;color:#925a0a}.rr-pill-blue{background:#e9f3ff;color:#3565a0}.rr-pill-green{background:#e8f8ec;color:#116b35}.rr-pill-gray{background:#f0f2f5;color:#475569}.rr-empty{text-align:center;color:#64748b!important;padding:24px!important}
 .rr-guide-row{display:grid;grid-template-columns:minmax(135px,58%) 1fr;align-items:stretch;gap:0;border:1px solid #eee9e3;border-radius:12px;padding:0;margin:0;min-height:48px;overflow:hidden;background:#fff}.rr-guide-row + .rr-guide-row{margin-top:3px}.rr-guide-row > span{padding:7px 10px!important;border-radius:11px!important;justify-content:flex-start!important;width:100%;min-width:0;box-sizing:border-box}.rr-guide-row > p{display:flex;align-items:center;padding:6px 10px!important;box-sizing:border-box}.rr-guide-row > .rr-pill-red{background:linear-gradient(90deg,#fff5f5,#fff1f3)!important}.rr-guide-row > .rr-pill-amber{background:linear-gradient(90deg,#fff9ee,#fff5e8)!important}.rr-guide-row > .rr-pill-blue{background:linear-gradient(90deg,#f1f7ff,#eaf3ff)!important}.rr-guide-row > .rr-pill-green{background:linear-gradient(90deg,#effbf2,#e9f8ed)!important}.rr-guide-row span{display:flex;align-items:center;gap:9px;font-size:12px;font-weight:700;white-space:nowrap}.rr-guide-row p{margin:0;font-size:11.5px;color:#344156;line-height:1.3}.rr-guide-row svg{flex-shrink:0;color:currentColor!important;stroke:currentColor!important}.rr-guide-item{display:flex;align-items:center;gap:12px;border:1px solid #ece5db;border-radius:10px;padding:9px 12px;margin:0 0 8px}
 /* Hide Streamlit's redundant native dialog title and top-right X.
@@ -789,11 +793,9 @@ div[data-testid="stDialog"]:has(.rr-detail-intro) .rr-detail-evidence{grid-templ
 .rr-detail-heading{display:flex;align-items:center;gap:8px;font-size:16px;color:#111d36;margin:0 0 9px}.rr-detail-heading svg{color:#d8910b}
 .rr-detail-evidence{display:grid;grid-template-columns:42px 145px 1fr;align-items:center;gap:9px;border:1px solid #eee8e0;border-radius:11px;padding:6px 9px;margin:6px 0;font-size:11px;color:#33415a}
 .rr-detail-evidence strong{color:#172039}.rr-detail-evidence-icon{display:grid;place-items:center;height:34px;border-radius:8px;background:#fff8e9;color:#d38b07}
+.st-key-rr_detail_close{margin-top:16px!important}
 @media(max-width:680px){.rr-native-head{font-size:9px;gap:3px}.rr-detail-metrics{grid-template-columns:1fr}.rr-detail-evidence{grid-template-columns:35px 95px 1fr}}
 /* Product Recommendations: reference-matched compact header and table */
-.st-key-rr_product_panel{padding:12px 12px 14px!important}
-.st-key-rr_product_panel [data-testid="stVerticalBlock"]{gap:6px!important}
-.st-key-rr_product_panel .rr-section{display:flex!important;align-items:center!important;gap:9px!important;margin:0 0 7px!important}
 .st-key-rr_product_panel .rr-section-icon{width:29px!important;flex:0 0 29px!important;display:grid!important;place-items:center!important;align-self:center!important}
 .st-key-rr_product_panel .rr-section-copy{display:flex!important;flex-direction:column!important;justify-content:center!important;gap:2px!important}
 .st-key-rr_product_panel .rr-section h3{margin:0!important;padding:0!important;font-size:16px!important;line-height:1.2!important}
@@ -806,61 +808,88 @@ div[data-testid="stDialog"]:has(.rr-detail-intro) .rr-detail-evidence{grid-templ
 .st-key-rr_product_panel .rr-pill svg{width:15px!important;height:15px!important}
 .st-key-rr_product_panel .rr-product-name{font-size:11px!important}
 .st-key-rr_product_panel .rr-table tbody tr:last-child td{border-bottom:1px solid #eeeae4}
-/* Compact reference-style How the Recommendation Works panel */
-.st-key-rr_how_panel{
-    padding:12px 13px 30px!important;
-}
-/* Recommendation Guide — reduce bottom spacing */
-.st-key-rr_guide_panel > div,
-.st-key-rr_guide_panel [data-testid="stVerticalBlock"],
-.st-key-rr_guide_panel [data-testid="stVerticalBlockBorderWrapper"] {
-    padding-bottom: 0px !important;
-    margin-bottom: 0px !important;
-}
-/* Recommendation Guide — adjust spacing independently */
-.st-key-rr_guide_panel .rr-section{
-    margin-bottom:0px!important;
-}
-
-/* Reduce vertical spacing inside the panel */
-.st-key-rr_guide_panel [data-testid="stVerticalBlock"]{
-    gap:4px!important;
-}
-
-/* Adjust top and bottom padding of the entire panel */
-.st-key-rr_guide_panel{
-    padding-top:5px!important;
-    padding-bottom:12px!important;
-}
-.st-key-rr_how_panel [data-testid="stVerticalBlock"]{gap:5px!important}
-.st-key-rr_how_panel .rr-section{display:flex!important;gap:10px!important;margin:0 0 6px!important;align-items:center!important}
 .st-key-rr_how_panel .rr-section-icon{width:32px!important;flex:0 0 32px!important;align-self:center!important;display:grid!important;place-items:center!important}
 .st-key-rr_how_panel .rr-section-copy{display:flex!important;flex-direction:column!important;justify-content:center!important;gap:2px!important}.st-key-rr_how_panel .rr-section h3{font-size:16px!important;line-height:1.2!important;margin:0!important;padding:0!important}
 .st-key-rr_how_panel .rr-section p{margin:0!important;padding:0!important;line-height:1.25!important}
-.st-key-rr_how_panel .rr-how-items{display:flex;flex-direction:column;gap:3px}
 .st-key-rr_how_panel .rr-guide-item{min-height:46px;box-sizing:border-box;gap:10px;padding:3px 7px;margin:0!important;border-radius:10px;background:linear-gradient(90deg,#fffdf9,#fff);border:1px solid #eae5df}
 .st-key-rr_how_panel .rr-guide-item-icon{flex:0 0 55px;height:39px;border-radius:8px;background:linear-gradient(90deg,#fff7e8,#fffaf2)}
 .st-key-rr_how_panel .rr-guide-item-copy{gap:1px;justify-content:center}
 .st-key-rr_how_panel .rr-guide-item-copy strong{font-size:12px;line-height:1.15}
 .st-key-rr_how_panel .rr-guide-item-copy span{font-size:11px;line-height:1.2}
 .rr-guide-item-icon{display:grid;place-items:center;flex:0 0 40px;height:40px;border-radius:9px;background:#fff7e9;color:#d28a0a}.rr-guide-item-copy{display:flex;flex-direction:column;gap:2px}.rr-guide-item-copy strong{font-size:12px;color:#17243a}.rr-guide-item-copy span{font-size:11px;color:#4c5870}
-.st-key-rr_panels [data-testid="stHorizontalBlock"]{align-items:stretch!important}.st-key-rr_panels [data-testid="stColumn"]{display:flex!important;flex-direction:column!important}.st-key-rr_panels [data-testid="stColumn"] > [data-testid="stVerticalBlock"]{flex:1 1 auto!important}.st-key-rr_product_panel{height:100%!important}.st-key-rr_product_panel [data-testid="stDataFrame"]{border-radius:10px}
-/* Guide only: prevent inherited flex stretching and collapse the space after the last row. */
-.st-key-rr_guide_panel{flex:0 0 auto!important;align-self:stretch!important;height:auto!important;min-height:0!important;padding-bottom:30px!important}
-.st-key-rr_guide_panel > [data-testid="stVerticalBlock"],
-.st-key-rr_guide_panel > [data-testid="stVerticalBlockBorderWrapper"],
-.st-key-rr_guide_panel [data-testid="stVerticalBlock"]{flex:0 0 auto!important;height:auto!important;min-height:0!important;justify-content:flex-start!important;align-content:start!important}
-.st-key-rr_guide_panel [data-testid="stElementContainer"]:last-child,
-.st-key-rr_guide_panel [data-testid="element-container"]:last-child{margin-bottom:0!important;padding-bottom:0!important}
-.st-key-rr_guide_panel .rr-guide-row:last-child{margin-bottom:0!important}
-
-.st-key-rr_pagination{padding:17px 4px 7px!important}
-.st-key-rr_pagination [data-testid="stHorizontalBlock"]{align-items:center!important}
-.st-key-rr_pagination button{height:32px!important;min-height:32px!important;padding:3px 6px!important;border-radius:12px!important;border:1px solid #e8e7e5!important;background:#fff!important;color:#152039!important;font-size:12px!important;font-weight:800!important;box-shadow:0 2px 6px #1c24300b!important}
-.st-key-rr_pagination button[kind="primary"]{background:linear-gradient(145deg,#f5bd43,#d9940b)!important;border-color:#e5aa2a!important;color:#fff!important;box-shadow:0 3px 8px #d9940b30!important}
-.st-key-rr_pagination button:hover:not(:disabled){border-color:#dfa124!important;background:#fff9ed!important;color:#a46a04!important}
-.st-key-rr_pagination button[kind="primary"]:hover{background:#d9940b!important;color:#fff!important}
-.st-key-rr_pagination button:disabled{opacity:.45!important}
+/* Let each panel grow around its own header and content. */
+.stApp .st-key-rr_panels{
+    --tesph-panel-padding:20px;
+    --rr-card-gap:12px;
+    --rr-table-columns:minmax(0,2.1fr) minmax(0,1.05fr) minmax(0,1.25fr) minmax(0,1.65fr) minmax(0,1.15fr);
+}
+.stApp .st-key-rr_panels :is(.st-key-rr_product_panel,.st-key-rr_how_panel,.st-key-rr_guide_panel){
+    box-sizing:border-box;
+    padding:var(--tesph-panel-padding)!important;
+    min-width:0;
+    height:auto!important;
+    min-height:0!important;
+    max-height:none!important;
+    overflow:visible!important;
+}
+.st-key-rr_panels :is(.st-key-rr_product_panel,.st-key-rr_how_panel,.st-key-rr_guide_panel),
+.st-key-rr_panels :is(.st-key-rr_product_panel,.st-key-rr_how_panel,.st-key-rr_guide_panel) > [data-testid="stVerticalBlock"]{
+    gap:0!important;
+}
+/* Streamlit offsets Markdown blocks by 1rem. Keep HTML panel content in flow. */
+.st-key-rr_panels [data-testid="stMarkdown"] [data-testid="stMarkdownContainer"]{
+    margin-bottom:0!important;
+}
+.stApp .st-key-rr_panels .rr-section{
+    align-items:center!important;
+    gap:12px!important;
+    margin:0!important;
+    padding:0 0 16px!important;
+}
+.st-key-rr_panels .rr-section-copy{
+    flex:1;
+    min-width:0;
+    gap:4px!important;
+    overflow-wrap:anywhere;
+}
+.st-key-rr_panels .rr-section-copy p{margin:0!important}
+.st-key-rr_panels :is(.rr-how-items,.rr-guide-items){
+    display:grid;
+    gap:var(--rr-card-gap);
+}
+.st-key-rr_guide_panel .rr-guide-row{margin:0;min-height:48px}
+.st-key-rr_guide_panel .rr-guide-row + .rr-guide-row{margin:0}
+.st-key-rr_guide_panel .rr-guide-row > span{white-space:normal}
+.st-key-rr_how_panel .rr-guide-item{padding:5px 8px}
+.st-key-rr_recommendation_table{
+    overflow-x:auto;
+    min-width:0;
+    gap:0!important;
+}
+.st-key-rr_recommendation_table > [data-testid="stVerticalBlock"]{gap:0!important}
+.st-key-rr_recommendation_table :is(.rr-native-head,[class*="st-key-rr_product_row_"]){
+    min-width:560px;
+    box-sizing:border-box;
+}
+.st-key-rr_recommendation_table .rr-native-head,
+.st-key-rr_recommendation_table [class*="st-key-rr_product_row_"] [data-testid="stHorizontalBlock"]{
+    display:grid!important;
+    grid-template-columns:var(--rr-table-columns);
+    align-items:center!important;
+    gap:8px!important;
+}
+.st-key-rr_recommendation_table .rr-native-head{padding:9px}
+.st-key-rr_recommendation_table .rr-native-head > span:not(:first-child){text-align:center}
+.st-key-rr_recommendation_table [class*="st-key-rr_product_row_"]{padding:7px 9px!important}
+.st-key-rr_recommendation_table [class*="st-key-rr_product_row_"] [data-testid="stColumn"]{
+    min-width:0!important;
+    width:auto!important;
+}
+.st-key-rr_recommendation_table [data-testid="stColumn"]:nth-child(4) [data-testid="stMarkdownContainer"]{text-align:center}
+.st-key-rr_recommendation_table .rr-native-product{overflow-wrap:anywhere}
+.st-key-rr_recommendation_table .rr-pill,
+.st-key-rr_recommendation_table [class*="st-key-rr_details_"] button{white-space:normal!important}
+.st-key-rr_pagination{margin-top:8px!important}
 [class*="st-key-rr_details_"] button{background:linear-gradient(180deg,#fffdf9,#fff9ef)!important;border:1px solid #e3a53c!important;color:#a66700!important;box-shadow:0 1px 3px #d79a1920!important}
 [class*="st-key-rr_details_"] button p{color:#a66700!important;font-weight:750!important}
 [class*="st-key-rr_details_"] button:hover{background:#fff0d3!important;border-color:#cc8709!important;color:#925900!important}
@@ -930,13 +959,17 @@ def _render_restock_interactions():
     header_left, header_right = st.columns((4, 1.25), vertical_alignment="center")
     with header_left:
         st.markdown('<div class="rr-hero"><div class="rr-hero-icon">' + _rr_svg("cart", 35) + '</div>'
-                    '<div class="rr-hero-copy"><h1>' + title + '</h1>'
+                    '<div class="rr-hero-copy">' + page_eyebrow(__file__) + '<h1>' + title + '</h1>'
                     '<p>See which products to restock, keep an eye on, or maintain using recorded stock and saved expected demand.</p>'
                     '</div></div>', unsafe_allow_html=True)
     with header_right:
-        export_slot = st.empty()
+        with st.container(key="rr_header_export", horizontal=True, horizontal_alignment="right"):
+            export_slot = st.empty()
     from utils.inventory_audit_view import validated_snapshot_options
-    before_restock(decision_guidance(restock_context))
+    before_restock(
+        "These suggestions are based on past sales. Check your current stock and update your sales records before placing an order. "
+        + decision_guidance(restock_context)
+    )
     snap_options, default_snap_label = validated_snapshot_options(assessment_date)
     st.caption("Available stock snapshot dates reflect validated stock records, including the bundled historical snapshot.")
     selected_date_label, category, status, search = filter_panel("rr", [
@@ -988,29 +1021,17 @@ def _render_restock_interactions():
                 pages = max(1, (len(filtered) + page_size - 1) // page_size)
                 page = min(int(st.session_state.get("rr_page", 1)), pages)
                 st.session_state["rr_page"] = page
-                _rr_table(filtered, page, page_size)
-                with st.container(key="rr_pagination"):
-                    # Keep pagination compact and aligned to the bottom-right of the table.
-                    spacer, controls = st.columns((3.2, 2), gap="small", vertical_alignment="center")
-                    with controls:
-                        window_start = max(1, min(page - 1, pages - 2))
-                        visible_pages = list(range(window_start, min(pages, window_start + 3) + 1))
-                        widths = [1] + [1] * len(visible_pages) + [1]
-                        nav_cols = st.columns(widths, gap="small", vertical_alignment="center")
-                        with nav_cols[0]:
-                            if st.button("❮", disabled=page <= 1, key="rr_prev", width="stretch", help="Previous page"):
-                                st.session_state["rr_page"] = page - 1
-                                st.rerun(scope="fragment")
-                        for i, page_number in enumerate(visible_pages):
-                            with nav_cols[i + 1]:
-                                if st.button(str(page_number), key=f"rr_page_num_{page_number}",
-                                             type="primary" if page_number == page else "secondary", width="stretch"):
-                                    st.session_state["rr_page"] = page_number
-                                    st.rerun(scope="fragment")
-                        with nav_cols[-1]:
-                            if st.button("❯", disabled=page >= pages, key="rr_next", width="stretch", help="Next page"):
-                                st.session_state["rr_page"] = page + 1
-                                st.rerun(scope="fragment")
+                with st.container(key="rr_recommendation_table"):
+                    _rr_table(filtered, page, page_size)
+
+                def move_page(delta):
+                    st.session_state["rr_page"] = page + delta
+
+                render_product_pagination(
+                    page, pages, len(filtered), key="rr_pagination",
+                    previous_key="rr_prev", next_key="rr_next",
+                    number_key_prefix="rr_page_num_", move_page=move_page, compact=True,
+                )
         with right:
             with st.container(key="rr_how_panel"):
                 st.markdown('<div class="rr-section"><span class="rr-section-icon">' + _rr_svg("book", 29) + '</span>'
@@ -1031,14 +1052,18 @@ def _render_restock_interactions():
             with st.container(key="rr_guide_panel"):
                 st.markdown('<div class="rr-section"><span class="rr-section-icon">' + _rr_svg("info", 29) + '</span>'
                             '<div class="rr-section-copy"><h3>Recommendation Guide</h3></div></div>', unsafe_allow_html=True)
-                for label, detail in [
+                guide_items = [
                     ("Restock Soon", "Saved forecast indicates a potential stock shortfall. Verify dates and stock before ordering."),
                     ("Consider Restocking", "Stock is getting low. Plan to restock."),
                     ("Keep Monitoring", "Monitor demand and verify stock; this status does not establish stock availability."),
                     ("Stock is Enough", "You have enough stock for the expected need."),
-                ]:
-                    st.markdown('<div class="rr-guide-row"><span class="rr-pill-' + _rr_status_class(label) + '">' +
-                                _rr_status_icon(label) + html.escape(label) + '</span><p>' + html.escape(detail) + '</p></div>', unsafe_allow_html=True)
+                ]
+                guide_rows = "".join(
+                    '<div class="rr-guide-row"><span class="rr-pill-' + _rr_status_class(label) + '">'
+                    + _rr_status_icon(label) + html.escape(label) + '</span><p>' + html.escape(detail) + '</p></div>'
+                    for label, detail in guide_items
+                )
+                st.markdown('<div class="rr-guide-items">' + guide_rows + '</div>', unsafe_allow_html=True)
 
 
 

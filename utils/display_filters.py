@@ -226,7 +226,7 @@ def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=
     <style>
     [class*="st-key-display_panel_"] {
         box-sizing:border-box;min-width:0;max-width:100%;
-        padding:1rem;border:1px solid #e9ddc5;border-radius:14px;background:#fffaf0;
+        padding:1rem;border:1px solid #e9ddc5;border-radius:14px;background:#fff;
     }
     /* Wrap against the form's available width, including when the sidebar is open. */
     [class*="st-key-display_panel_"] [data-testid="stHorizontalBlock"] {
@@ -264,13 +264,6 @@ def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=
         box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:2.75rem;
         padding-inline:.55rem;white-space:normal;overflow-wrap:anywhere;
     }
-    [class*="st-key-display_panel_"] button[kind="primaryFormSubmit"] {
-        background:#956100!important;color:#fff!important;border-color:#956100!important}
-    [class*="st-key-display_panel_"] [data-testid="stFormSubmitButton"] button,
-    [class*="st-key-display_panel_"] [data-testid="stFormSubmitButton"] button * {color:#fff!important;fill:currentColor}
-    [class*="st-key-display_panel_"] [data-testid="stFormSubmitButton"] button {background:#956100!important;border-color:#956100!important}
-    [class*="st-key-display_panel_"] [data-testid="stFormSubmitButton"] button:hover {background:#795000!important}
-    [class*="st-key-display_panel_"] [data-testid="stFormSubmitButton"] button:focus-visible {outline:3px solid #17243b!important;outline-offset:2px}
     </style>
     """)
     with st.container(key=f"display_panel_{page}"), st.form(f"{state_key}_form", border=False):
@@ -370,11 +363,18 @@ def exact_product_filter(page, frame, *, key_column="SKU", name_column="Product"
         st.session_state[f"{page}_page"] = 1
         if page == "sales":
             st.session_state["sp_review_page"] = 1
-    st.html("""<style>[class*='st-key-select_product_']{border:1px solid #e8bd72;border-radius:13px;background:#fffaf1;padding:12px 15px}[class*='st-key-select_product_'] [data-testid='stHorizontalBlock']{align-items:center}.tesph-select-heading{display:flex;gap:12px;align-items:center;color:#17243b}.tesph-select-heading svg{flex:none;color:#b87806;background:#fff0cf;border-radius:10px;padding:8px;box-sizing:content-box}.tesph-select-heading strong{display:block}.tesph-select-heading small{font-size:.8rem}</style>""")
+    st.html("""<style>[class*='st-key-select_product_']{border:1px solid #e8bd72;border-radius:13px;background:#fff;padding:12px 15px}[class*='st-key-select_product_'] [data-testid='stHorizontalBlock']{align-items:center}.tesph-select-heading{display:flex;gap:12px;align-items:center;color:#17243b}.tesph-select-heading svg{flex:none;color:#b87806;background:#fff0cf;border-radius:10px;padding:8px;box-sizing:content-box}.tesph-select-heading div{border-left:1px solid #ead5ae;padding-left:12px}.tesph-select-heading strong{display:block}.tesph-select-heading small{font-size:.8rem}</style>""")
     with st.container(key=f"select_product_{page}"):
         label_col, input_col = st.columns((1, 2), vertical_alignment="center")
         with label_col:
-            st.html('<div class="tesph-select-heading"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 2 9 5-9 5-9-5 9-5ZM3 7v10l9 5 9-5V7M12 12v10"/></svg><div><strong>Select Product</strong><small>Select the product or item code to include.</small></div></div>')
+            if page in ("sales", "sf", "ir", "rr", "pf"):
+                icon = '<span class="tesph-select-cube" aria-hidden="true"></span>'
+            else:
+                icon = '<svg aria-hidden="true" width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 2 9 5-9 5-9-5 9-5ZM3 7v10l9 5 9-5V7M12 12v10"/></svg>'
+            st.html(
+                '<div class="tesph-select-heading">' + icon
+                + '<div><strong>Select Product</strong><small>Select the product or item code to include.</small></div></div>'
+            )
         with input_col:
             selected = st.selectbox("Select Product", ["", *choices], key=key, label_visibility="collapsed",
                                     format_func=lambda value: "All matching products" if not value else choices[value],

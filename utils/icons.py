@@ -179,6 +179,13 @@ def icon_svg(
             '<circle cx="19" cy="21" r="1"></circle>'
             '<path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path>'
         ),
+        "clipboard_search": (
+            '<path d="M7 4H4a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h11M13 4h4a1 1 0 0 1 1 1v8"/>'
+            '<path d="M7 4h1V3a2 2 0 0 1 4 0v1h1v2H7Z"/>'
+            '<path d="m6 10 1 1 2-2m-3 6 1 1 2-2m-3 5 1 1 2-2m2-8h4m-4 5h2"/>'
+            '<circle cx="17" cy="17" r="4" fill="#fff8ea"/>'
+            '<path d="m20 20 3 3m-2-20 2-2m-1 5h1"/>'
+        ),
         "package": (
             '<path d="m7.5 4.27 9 5.15"></path>'
             '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>'

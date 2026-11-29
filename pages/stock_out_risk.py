@@ -19,6 +19,7 @@ from utils.components import (
     empty_state,
     guard_protected_page,
     info_message,
+    page_eyebrow,
     render_page_shell,
     section_header,
 )
@@ -1668,7 +1669,7 @@ if not isinstance(forecast_results, dict):
 categories = approved_categories(forecast_results)
 title = coverage_title("Inventory Risk", "This page checks stock risks for products from the 3 selected categories.", categories)
 st.markdown(f"""<div class="ir-hero"><div class="ir-hero-icon">&#9888;</div><div>
-<h1>{title}</h1><p>Find out which products might run out of stock soon so you can act early.</p>
+{page_eyebrow(__file__)}<h1>{title}</h1><p>Find out which products might run out of stock soon so you can act early.</p>
 </div></div>""", unsafe_allow_html=True)
 
 if get_data_status() is not DataStatus.DATA_READY:
@@ -1733,7 +1734,10 @@ def _render_risk_interactions() -> None:
     from utils.auth import is_authenticated
     if not is_authenticated():
         st.rerun(scope="app")
-    before_restock(decision_guidance(risk_context))
+    before_restock(
+        "This comparison uses past sales and recorded stock. Check your actual stock levels before making inventory decisions. "
+        + decision_guidance(risk_context)
+    )
     snap_options, default_snap_label = validated_snapshot_options(assessment_date)
     st.caption("Available stock snapshot dates reflect validated stock records, including the bundled historical snapshot.")
     selected_date_label, active_category, active_search, active_risk = filter_panel("ir", [

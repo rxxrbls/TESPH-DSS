@@ -12,7 +12,7 @@ from utils.components import (
     render_sidebar,
 )
 from utils.auth import is_authenticated, sync_browser_session
-from utils.state import initialize_app_state, restore_runtime_authority, initialize_authenticated_results, get_inventory_snapshot_metadata
+from utils.state import initialize_app_state, restore_runtime_authority, initialize_authenticated_results
 
 
 NAVIGATION_LAYOUT_CSS = r"""
@@ -390,7 +390,6 @@ div.st-key-tesph_sidebar_toggle_collapsed button p{display:none!important}
   height:auto!important;
   margin:2px 1px!important;
   transform:none!important;
-  transition:background-color .15s ease,border-color .15s ease!important;
 }
 [data-testid="stSidebar"]:has(.tesph-sidebar-expanded)
 [data-testid="stPageLink-NavLink"]:hover{
@@ -626,8 +625,6 @@ else:
 render_sidebar()
 if st.session_state.get("_baseline_stock_error"):
     st.warning(st.session_state["_baseline_stock_error"])
-if (get_inventory_snapshot_metadata() or {}).get("stock_definition_status") == "pending_client_confirmation":
-    st.warning("Stock inventory is ready for historical analysis (September 9, 2026 snapshot). Actual sellability remains subject to client confirmation; historical results are not current purchasing advice.")
 if st.session_state.get("_runtime_restore_error"):
     st.error(st.session_state["_runtime_restore_error"])
     if st.button("Retry saved datasets", key="retry_runtime_restore"):

@@ -30,6 +30,7 @@ from utils.components import (
     info_message,
     kpi_card,
     primary_button,
+    page_eyebrow,
     render_page_shell,
     section_header,
 )
@@ -366,7 +367,7 @@ st.markdown(
 
 st.markdown(
     '<div class="db-hero"><span class="db-hero-icon">' + _db_icon("home", 37) +
-    '</span><div class="db-hero-copy"><h1>'
+    '</span><div class="db-hero-copy">' + page_eyebrow(__file__) + '<h1>'
     + coverage_title("Dashboard", "This page covers all product categories in your store.") + '</h1>'
     '<p>A quick overview of your store’s performance, inventory, and key recommendations.</p>'
     '</div></div>',
@@ -671,11 +672,10 @@ with recommendations_column:
     with st.container(key="db_recommendations_panel"):
         _db_heading(
             "Priority Recommendations",
-            "Key products to review for restocking and inventory planning.",
+            ("Historical recommendations from the selected dates are for review only."
+             if historical_recommendations else "Key products to review for restocking and inventory planning."),
             "target",
         )
-        if historical_recommendations:
-            st.caption("Historical recommendations · forecast origin within selected dates. Not a current purchasing plan.")
         if recommendations_available:
             with st.container(key="view_all_recommendations"):
                 st.page_link("pages/replenishment_recommendations.py", label="View all \u2192")

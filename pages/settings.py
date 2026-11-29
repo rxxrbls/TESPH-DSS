@@ -28,7 +28,7 @@ from utils.account_store import (
     save_account_profile,
 )
 from utils.auth import get_session_timeout_minutes, set_session_timeout_minutes
-from utils.components import guard_protected_page, render_page_shell, section_header
+from utils.components import guard_protected_page, render_page_intro, render_page_shell, section_header
 from utils.icons import icon_svg
 from utils.notifications import (
     PREF_CRITICAL_RISK,
@@ -65,13 +65,9 @@ def _settings_styles() -> None:
             background:transparent !important;
             border-bottom:3px solid #F0AD0F !important;
         }
-        .settings-header { display:flex; align-items:flex-start; gap:1rem; margin:0 0 .9rem; }
-        .settings-header-icon { display:grid; margin-top:1.05rem; place-items:center; width:2.4rem; height:2.4rem; flex:0 0 2.4rem; border-radius:.55rem; background:#FEF7E7; color:#D9980F; }
-        .settings-header .section-title { margin:0 0 .12rem !important; font-size:1.55rem !important; font-weight:700 !important; line-height:1.25 !important; }
-        .settings-header .section-description { margin-top: -.50rem !important; }
         [data-testid="stHorizontalBlock"]:has(.settings-general-card) { gap:.65rem !important; }
         .settings-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:1rem; }
-        .settings-card { padding:1rem; border:1px solid var(--tesph-border); border-radius:8px; background:#FBFCFC; box-shadow:var(--tesph-shadow); }
+        .settings-card { padding:1rem; border:1px solid var(--tesph-border); border-radius:12px; background:#fff; box-shadow:var(--tesph-shadow); }
         .settings-card h3 { margin:.1rem 0 .65rem; font-size:1.05rem !important; }
         .settings-muted { color:var(--tesph-text-muted); font-size:.82rem; line-height:1.45; }
         .settings-general-card { margin-bottom:1rem; }
@@ -726,18 +722,7 @@ render_page_shell("Settings", "Support")
 initialize_notifications()
 _settings_styles()
 
-st.markdown(
-    f"""
-    <div class="settings-header">
-      <div class="settings-header-icon">{icon_svg("settings", size=20, color="#D9980F")}</div>
-      <div>
-        <h2 class="section-title">Settings</h2>
-        <p class="section-description">Manage account, data guidance, and system information.</p>
-      </div>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+render_page_intro("Settings", "Manage account, data guidance, and system information.", "settings", page_file=__file__)
 
 username = str(st.session_state.get("authenticated_username") or "")
 profile = get_account_profile(username)

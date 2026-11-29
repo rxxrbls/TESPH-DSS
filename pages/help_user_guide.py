@@ -8,8 +8,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from utils.components import guard_protected_page, render_page_shell
-from utils.icons import icon_svg
+from utils.components import guard_protected_page, render_page_intro, render_page_shell
 
 
 GUIDES = [
@@ -123,15 +122,11 @@ def _styles() -> None:
     st.markdown(
         """
         <style>
-        .help-header { display:flex; align-items:flex-start; gap:1rem; margin:0 0 .25rem; }
-        .help-header-icon { display:grid; margin-top:1rem; place-items:center; width:2.4rem; height:2.4rem; flex:0 0 2.4rem; border-radius:.55rem; background:#FEF7E7; color:#D9980F; }
-        .help-header .section-title { margin:0 0 -.50rem !important; font-size:1.55rem !important; font-weight:700 !important; line-height:1.25 !important; }
-        .help-header .section-description { margin:0 !important; }
         .guide-nav-card { display:none; }
         [data-testid="stVerticalBlockBorderWrapper"]:has(.guide-nav-panel-marker) {
             border:1px solid #E4DDD2 !important;
-            border-radius:.55rem !important;
-            background:#FFFDF8 !important;
+            border-radius:12px !important;
+            background:#fff !important;
             box-shadow:var(--tesph-shadow) !important;
         }
         [data-testid="stVerticalBlockBorderWrapper"]:has(.guide-nav-panel-marker) > div {
@@ -191,7 +186,6 @@ def _styles() -> None:
         .guide-step-title { margin:0 !important; color:#252525 !important; font-size:.86rem !important; font-weight:850 !important; line-height:1.3 !important; }
         .guide-step-copy { margin:.22rem 0 0 !important; color:#625C54 !important; font-size:.76rem !important; line-height:1.4 !important; }
         @media (max-width: 860px) {
-            .help-header { margin-bottom:.25rem; }
             .guide-welcome { grid-template-columns:1fr; padding:1.2rem; }
             .guide-step { padding-left:.2rem; }
         }
@@ -224,18 +218,7 @@ guard_protected_page()
 render_page_shell("Help & User Guide", "Support")
 _styles()
 
-st.markdown(
-    f"""
-    <header class="help-header">
-      <div class="help-header-icon">{icon_svg("book_open", size=20, color="#D9980F")}</div>
-      <div>
-        <h2 class="section-title">Help &amp; User Guide</h2>
-        <p class="section-description">Learn how to use TheEverythingShopPH and understand its analytical features.</p>
-      </div>
-    </header>
-    """,
-    unsafe_allow_html=True,
-)
+render_page_intro("Help & User Guide", "Learn how to use TheEverythingShopPH and understand its analytical features.", "book_open", page_file=__file__)
 
 st.session_state.setdefault("selected_help_topic", GUIDES[0]["title"])
 active_title = st.session_state["selected_help_topic"]
