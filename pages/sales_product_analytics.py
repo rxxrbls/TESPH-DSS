@@ -1711,6 +1711,20 @@ st.markdown("""
 .st-key-sp_review .sp-heading p {
     padding-inline-end:min(125px, 30%)!important;
 }
+/* Only the two native shared form submit controls; preserve button surface shadows. */
+.stApp .st-key-display_panel_sales [data-testid="stFormSubmitButton"] button,
+.stApp .st-key-display_panel_sales [data-testid="stFormSubmitButton"] button:is(:hover,:active,:focus,:focus-visible),
+.stApp .st-key-display_panel_sales [data-testid="stFormSubmitButton"] button *,
+.stApp .st-key-display_panel_sales [data-testid="stFormSubmitButton"] button:is(:hover,:active,:focus,:focus-visible) *{color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;text-shadow:none!important;filter:none!important;-webkit-filter:none!important;-webkit-text-stroke:0!important}
+.stApp .st-key-display_panel_sales [data-testid="stFormSubmitButton"] button *,
+.stApp .st-key-display_panel_sales [data-testid="stFormSubmitButton"] button *::before,
+.stApp .st-key-display_panel_sales [data-testid="stFormSubmitButton"] button *::after{box-shadow:none!important;text-shadow:none!important;filter:none!important;-webkit-filter:none!important}
+.stApp .st-key-display_panel_sales [data-testid="stFormSubmitButton"] button::before,
+.stApp .st-key-display_panel_sales [data-testid="stFormSubmitButton"] button::after{text-shadow:none!important;filter:none!important;-webkit-filter:none!important}
+.stApp .st-key-display_panel_sales [data-testid="stFormSubmitButton"] button svg [stroke]:not([stroke="none"]),
+.stApp .st-key-display_panel_sales [data-testid="stFormSubmitButton"] button svg[stroke]:not([stroke="none"]){stroke:#FFFFFF!important}
+.stApp .st-key-display_panel_sales [data-testid="stFormSubmitButton"] button svg [fill]:not([fill="none"]),
+.stApp .st-key-display_panel_sales [data-testid="stFormSubmitButton"] button svg[fill]:not([fill="none"]){fill:#FFFFFF!important}
 </style>
 <div class="sp-hero"><div class="sp-hero-icon"><svg width="29" height="29" viewBox="0 0 24 24" fill="white"><rect x="3" y="12" width="4" height="9" rx="1"/><rect x="10" y="8" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg></div><div class="sp-hero-copy">__page_eyebrow__<h1>__sales_title__</h1><p>Analyze sales performance, product movement, and key business insights.</p></div></div>
 """.replace("__page_eyebrow__", page_eyebrow(__file__)).replace("__sales_title__", coverage_title("Sales Performance", "This page shows sales and product performance across all categories.")),unsafe_allow_html=True)
