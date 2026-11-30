@@ -1319,6 +1319,142 @@ section[data-testid="stMain"] .block-container:has(.tesph-sf-hero),
         margin-top: -1rem !important;
     }
 }
+
+/* Sales Forecast requested UI refinements. Page-local selectors only. */
+.tesph-sf-kpi-grid {
+    align-items:stretch; grid-auto-rows:1fr;
+    grid-template-columns:repeat(4,minmax(0,1fr));
+}
+.tesph-sf-kpi-grid .tesph-sf-kpi-card {
+    box-sizing:border-box; isolation:isolate; min-width:0;
+    min-height:152px!important; height:100%; margin:0;
+    gap:12px; padding:18px 15px 17px!important;
+    background:#fff!important; border:1px solid #eadfce!important;
+    border-radius:16px!important;
+    box-shadow:0 3px 12px rgba(91,63,22,.055)!important;
+}
+.tesph-sf-kpi-grid .tesph-sf-kpi-card::after {
+    content:""; position:absolute; inset:0!important; width:auto!important;
+    height:auto!important; z-index:-1; pointer-events:none;
+    background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20300%20140%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22w%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23fff6df%22%20stop-opacity%3D%22.35%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23f4d28c%22%20stop-opacity%3D%22.76%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M300%200V140H0C90%20127%20109%20103%20150%2086C208%2062%20256%2062%20300%200Z%22%20fill%3D%22url%28%23w%29%22%2F%3E%3Cpath%20d%3D%22M300%2042V140H76C138%20134%20169%20105%20214%2090C255%2076%20278%2064%20300%2042Z%22%20fill%3D%22%23f9dfa6%22%20fill-opacity%3D%22.45%22%2F%3E%3Cpath%20d%3D%22M300%2074V140H157C211%20128%20249%20109%20300%2074Z%22%20fill%3D%22%23efc56b%22%20fill-opacity%3D%22.24%22%2F%3E%3C%2Fsvg%3E") right bottom / 100% 100% no-repeat!important;
+}
+.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle {
+    box-sizing:border-box; flex:0 0 43px; width:43px!important;
+    height:43px!important; min-width:43px!important; margin:0;
+    border:1px solid #f2e0b8!important;
+    background:linear-gradient(145deg,#fffaf0,#fff0ce)!important;
+}
+.tesph-sf-kpi-grid .tesph-sf-kpi-body {min-width:0; align-self:flex-start;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-label {
+    font-size:.86rem!important; font-weight:700!important; color:#162033!important;
+    line-height:1.35; margin:0 0 .45rem; overflow-wrap:anywhere;
+}
+.tesph-sf-kpi-grid .tesph-sf-kpi-value {
+    font-size:clamp(1.12rem,1.55vw,1.48rem)!important;
+    line-height:1.25; font-weight:800!important; overflow-wrap:anywhere;
+}
+.tesph-sf-kpi-grid .tesph-sf-kpi-value-product {overflow-wrap:anywhere;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-sub {
+    font-size:.77rem; line-height:1.45; margin-top:.45rem;
+    color:#59677d; overflow-wrap:anywhere;
+}
+.tesph-sf-kpi-grid .tesph-sf-kpi-sub :is(.tesph-sf-badge-good,.tesph-sf-badge-warn) {
+    display:inline; font-weight:500; color:#59677d;
+}
+@media(max-width:1100px){.tesph-sf-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:640px){.tesph-sf-kpi-grid{grid-template-columns:1fr;}}
+/* Stretch the two existing chart cards, never their Vega charts or nested legend columns. */
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(1) .st-key-sf_chart_left):has(> [data-testid="stColumn"]:nth-child(2) .st-key-sf_chart_right) {
+    align-items:stretch!important;
+}
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(1) .st-key-sf_chart_left):has(> [data-testid="stColumn"]:nth-child(2) .st-key-sf_chart_right) > [data-testid="stColumn"] {
+    display:flex; flex-direction:column; min-width:0; align-self:stretch!important;
+}
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(1) .st-key-sf_chart_left):has(> [data-testid="stColumn"]:nth-child(2) .st-key-sf_chart_right) > [data-testid="stColumn"] :is([data-testid="stVerticalBlock"],[data-testid="stVerticalBlockBorderWrapper"],[data-testid="stLayoutWrapper"]):has(:is(.st-key-sf_chart_left,.st-key-sf_chart_right)) {
+    display:flex; flex-direction:column; flex:1 1 auto; min-width:0;
+}
+:is(.st-key-sf_chart_left,.st-key-sf_chart_right) {
+    flex:1 1 auto; min-width:0; box-sizing:border-box;
+}
+/* Keep the existing empty illustration and allow its panel to grow naturally. */
+.st-key-sf_chart_right .tesph-sf-category-empty {min-width:0;}
+/* Accessible forecast notes stay within their dedicated page-local wrapper. */
+.st-key-sf_restock_note [data-testid="stExpander"] {
+    border-color:#ead5ae; background:#fff; border-radius:10px;
+}
+/* Existing Streamlit pagination callbacks, restyled only for this page. */
+.st-key-sf_pagination {min-width:0;}
+.st-key-sf_pagination [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-sf_prev_page):has(> [data-testid="stColumn"] .st-key-sf_next_page) {
+    align-items:center!important; flex-wrap:wrap; gap:10px!important;
+}
+.st-key-sf_pagination [data-testid="stColumn"]:has(.st-key-sf_prev_page),
+.st-key-sf_pagination [data-testid="stColumn"]:has(.st-key-sf_next_page) {flex:0 1 auto!important; width:auto!important; min-width:0!important;}
+.st-key-sf_pagination [data-testid="stColumn"]:has(.st-key-sf_pagination_numbers) {flex:1 1 220px!important; min-width:0!important; width:auto!important;}
+.st-key-sf_pagination .st-key-sf_pagination_numbers {justify-content:center!important; align-items:center!important; flex-wrap:wrap!important;}
+.st-key-sf_pagination .st-key-sf_pagination_numbers [data-testid="stElementContainer"]:has(.tesph-product-page-summary) {flex:1 0 100%!important; width:100%!important; max-width:100%!important;}
+.st-key-sf_pagination .tesph-product-page-summary {display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:6px; text-align:center; color:#59677d; font-size:.78rem; margin:0 0 3px;}
+.st-key-sf_pagination .tesph-product-page-summary strong {color:#162033; font-weight:750;}
+.st-key-sf_pagination :is(.st-key-sf_prev_page,.st-key-sf_next_page) button,
+.st-key-sf_pagination [class*="st-key-sf_page_number_"] button {
+    min-height:35px!important; border-radius:8px!important; font-size:.8rem!important;
+    font-weight:700!important; padding:5px 10px!important; white-space:nowrap;
+    text-shadow:none!important; filter:none!important; box-shadow:none!important;
+}
+.st-key-sf_pagination [class*="st-key-sf_page_number_"] button {min-width:34px!important; padding:5px 8px!important; background:#fff!important; border:1px solid #e6ded1!important; color:#334155!important;}
+.st-key-sf_pagination :is(.st-key-sf_prev_page,.st-key-sf_next_page) button:not(:disabled),
+.st-key-sf_pagination [class*="st-key-sf_page_number_"] button:is([kind="primary"],[data-testid="stBaseButton-primary"]) {
+    background:#a76c08!important; border:1px solid #a76c08!important; color:#fff!important;
+}
+.st-key-sf_pagination :is(.st-key-sf_prev_page,.st-key-sf_next_page) button:not(:disabled):hover,
+.st-key-sf_pagination [class*="st-key-sf_page_number_"] button:is([kind="primary"],[data-testid="stBaseButton-primary"]):hover {background:#945e06!important; border-color:#945e06!important;}
+.st-key-sf_pagination [class*="st-key-sf_page_number_"] button:is([kind="secondary"],[data-testid="stBaseButton-secondary"]):hover {background:#fff7e6!important; border-color:#d7af68!important;}
+.st-key-sf_pagination :is(.st-key-sf_prev_page,.st-key-sf_next_page) button:disabled {background:#f0eeeb!important; border:1px solid #e4e0da!important; color:#817b72!important; opacity:1!important; cursor:not-allowed;}
+.st-key-sf_pagination :is(.st-key-sf_prev_page,.st-key-sf_next_page,[class*="st-key-sf_page_number_"]) button * {color:inherit!important; -webkit-text-fill-color:currentColor!important; text-shadow:none!important; filter:none!important;}
+.st-key-sf_pagination button:focus-visible {outline:2px solid #a76c08!important; outline-offset:2px;}
+/* Display-only identifiers and reliability badges, independent of global icon CSS. */
+.tesph-sf-table .tesph-sf-item-code-badge {
+    display:inline-flex; align-items:center; gap:4px; width:fit-content; max-width:100%;
+    margin-top:4px; padding:3px 7px; border:1px solid #e5e7eb; border-radius:999px;
+    background:#f1f3f5; color:#526079; font-size:.72rem; line-height:1.25;
+    font-weight:600; overflow-wrap:anywhere;
+}
+.tesph-sf-table .tesph-sf-item-code-badge > span {min-width:0; overflow-wrap:anywhere;}
+.tesph-sf-table .tesph-sf-item-code-badge::before,
+.tesph-sf-table .tesph-sf-rel-pill::before {
+    content:""; display:block; flex:0 0 14px; width:14px; height:14px;
+    background-position:center; background-size:contain; background-repeat:no-repeat;
+}
+.tesph-sf-table .tesph-sf-rel-pill {
+    display:inline-flex; align-items:center; justify-content:center; gap:5px;
+    box-sizing:border-box; min-width:74px; min-height:27px; padding:4px 9px;
+    border-radius:999px; font-size:.78rem; line-height:1.2; font-weight:700;
+    white-space:nowrap; font-variant-numeric:tabular-nums;
+}
+.tesph-sf-table .tesph-sf-rel-high {background:#e0f5e7; color:#15803d;}
+.tesph-sf-table .tesph-sf-rel-med {background:#fff2cb; color:#926108;}
+.tesph-sf-table .tesph-sf-rel-low {background:#fde7e7; color:#b91c1c;}
+.tesph-sf-table .tesph-sf-rel-na {background:#edf0f3; color:#64748b;}
+.tesph-sf-table .tesph-sf-item-code-badge::before { background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2364748B%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204h8l10%2010-7%207L3%2010V4Z%22%2F%3E%3Ccircle%20cx%3D%227.5%22%20cy%3D%228%22%20r%3D%221.1%22%2F%3E%3C%2Fsvg%3E"); }
+.tesph-sf-table .tesph-sf-rel-high::before { background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2315803D%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3Cpath%20d%3D%22m8%2012%202.5%202.5%205.5-6%22%2F%3E%3C%2Fsvg%3E"); }
+.tesph-sf-table .tesph-sf-rel-med::before { background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23A16B08%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3Cpath%20d%3D%22M12%207v5l3%202%22%2F%3E%3C%2Fsvg%3E"); }
+.tesph-sf-table .tesph-sf-rel-low::before { background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23B91C1C%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3Cpath%20d%3D%22M12%207.5v5M12%2016h.01%22%2F%3E%3C%2Fsvg%3E"); }
+.tesph-sf-table .tesph-sf-rel-na::before { background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2364748B%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3Cpath%20d%3D%22M8%2012h8%22%2F%3E%3C%2Fsvg%3E"); }
+/* Keep the form button surfaces/dimensions; remove shadows from white content only. */
+.st-key-display_panel_sf [data-testid="stFormSubmitButton"] > button,
+.st-key-display_panel_sf [data-testid="stFormSubmitButton"] > button:is(:hover,:active,:focus,:focus-visible),
+.st-key-display_panel_sf [data-testid="stFormSubmitButton"] > button *,
+.st-key-display_panel_sf [data-testid="stFormSubmitButton"] > button:is(:hover,:active,:focus,:focus-visible) * {
+    color:#fff!important; -webkit-text-fill-color:#fff!important;
+    text-shadow:none!important; filter:none!important;
+}
+.st-key-display_panel_sf [data-testid="stFormSubmitButton"] > button *,
+.st-key-display_panel_sf [data-testid="stFormSubmitButton"] > button *::before,
+.st-key-display_panel_sf [data-testid="stFormSubmitButton"] > button *::after {box-shadow:none!important; text-shadow:none!important; filter:none!important;}
+.st-key-display_panel_sf [data-testid="stFormSubmitButton"] > button :is(svg,[data-testid="stIconMaterial"]) {color:#fff!important; text-shadow:none!important; filter:none!important;}
+.st-key-display_panel_sf [data-testid="stFormSubmitButton"] > button :is(svg,[data-testid="stIconMaterial"]) [stroke]:not([stroke="none"]),
+.st-key-display_panel_sf [data-testid="stFormSubmitButton"] > button svg[stroke]:not([stroke="none"]) {stroke:#fff!important;}
+.st-key-display_panel_sf [data-testid="stFormSubmitButton"] > button svg [fill]:not([fill="none"]),
+.st-key-display_panel_sf [data-testid="stFormSubmitButton"] > button svg[fill]:not([fill="none"]) {fill:#fff!important;}
 </style>
         """,
         unsafe_allow_html=True,
@@ -1608,6 +1744,29 @@ def _render_category_demand_empty_state() -> None:
       <p class="tesph-sf-category-empty-copy">Try changing your filters or selecting a different period.</p>
     </div>
     """)
+
+
+def _forecast_item_code_badge(row) -> str:
+    """Display the existing verified public code, never an internal identity."""
+    label = item_code_label(row.get("SKU"), verified=record_code_verified(row))
+    label = {
+        "Item code unavailable": "Item Code N/A",
+        "Item code not verified": "Item Code Not Verified",
+    }.get(label, label)
+    return f'<span class="tesph-sf-item-code-badge"><span>{escape(label)}</span></span>'
+
+
+def _forecast_reliability_badge(value) -> str:
+    """Keep the existing thresholds and missing-value semantics."""
+    if pd.notna(value):
+        score = float(value)
+        level = "high" if score >= 80.0 else "med" if score >= 60.0 else "low"
+        text = f"{score:.0f}%"
+        description = {"high": "High", "med": "Moderate", "low": "Low"}[level] + " reliability"
+    else:
+        level, text, description = "na", "N/A", "Reliability unavailable"
+    return (f'<span class="tesph-sf-rel-pill tesph-sf-rel-{level}" '
+            f'aria-label="{description}: {text}" title="{description}">{text}</span>')
 
 
 def _render_category_donut(
@@ -2060,24 +2219,37 @@ def _render_forecast_interactions():
                 st.rerun()
             return
 
-    guidance = "These estimates are based on past sales. Check recent sales and actual stock before deciding what to order. "
+    guidance = "These estimates are based on past sales. Check recent sales and actual stock before deciding what to order."
+    guidance_details = ""
     if active_horizon:
-        guidance += f"Saved forecast: {active_horizon[0]:%b %d, %Y}–{active_horizon[1]:%b %d, %Y}. "
+        guidance_details += f"Saved forecast: {active_horizon[0]:%b %d, %Y}–{active_horizon[1]:%b %d, %Y}. "
         if pd.Timestamp(active_horizon[1]).normalize() < pd.Timestamp.today().normalize():
-            guidance += "Historical estimate, not current demand. "
+            guidance_details += "Historical estimate, not current demand. "
     if len(active_cov_basis) != 1 or active_cov_basis[0] != "Confirmed periods supplied":
-        guidance += "Sales calendar coverage is unconfirmed; missing dates are treated as zero, not proof of no demand. "
+        guidance_details += "Sales calendar coverage is unconfirmed; missing dates are treated as zero, not proof of no demand. "
     if not active_tbl.empty and active_tbl["_DemandUnits"].eq(0).all():
-        guidance += "Zero predicted demand does not prove future sales will be zero. "
+        guidance_details += "Zero predicted demand does not prove future sales will be zero. "
     if is_historical_mode:
-        guidance += (
+        guidance_details += (
             f"Retrospective exploration as of {active_cutoff:%b %d, %Y}: anchored to the fixed Top 3 "
             f"categories ({', '.join(sorted(_official_cats))}) with product eligibility determined solely "
             "from sales through that cutoff, without a later stock snapshot. Official baseline forecasts remain unchanged."
         )
     else:
-        guidance += "Inventory decisions use the full seven-day forecast."
+        guidance_details += "Inventory decisions use the full seven-day forecast."
+    guidance_details += " Reliability scores require validated positive test sales; unavailable reliability is not zero percent."
     before_restock(guidance)
+    historical_note = is_historical_mode or (
+        active_horizon is not None
+        and pd.Timestamp(active_horizon[1]).normalize() < pd.Timestamp.today().normalize()
+    )
+    note_label = (
+        "Historical estimate — not current purchasing advice · View forecast limitations"
+        if historical_note else "Forecast limitations and data reliability"
+    )
+    with st.container(key="sf_restock_note"):
+        with st.expander(note_label, expanded=False, icon=":material/info:"):
+            st.write(guidance_details.strip())
 
     period_bounds = (active_horizon[0].date(), active_horizon[1].date()) if active_horizon else None
     period_field = ("Forecast dates", "range", period_bounds, period_bounds) if period_bounds else ("Forecast dates", "select", "Unavailable", ("Unavailable",))
@@ -2216,7 +2388,7 @@ def _render_forecast_interactions():
         units_sub_html = (
             '<span class="tesph-sf-badge-good">Saved predictions for selected dates</span>'
             if total_forecast_units > 0
-            else '<span class="tesph-sf-badge-warn">0 projected units in the selected forecast dates</span>'
+            else '<span class="tesph-sf-badge-warn">No projected units for the selected forecast dates</span>'
         )
     else:
         units_display = "Unavailable"
@@ -2247,7 +2419,7 @@ def _render_forecast_interactions():
     elif forecast_available:
         top_prod_html = (
             '<div class="tesph-sf-kpi-value">No projected demand</div>'
-            '<div class="tesph-sf-kpi-sub">0 units projected in horizon</div>'
+            '<div class="tesph-sf-kpi-sub">0 units projected in this period</div>'
         )
     else:
         top_prod_html = (
@@ -2256,7 +2428,7 @@ def _render_forecast_interactions():
         )
 
     reliability_display = "Unavailable"
-    reliability_sub_html = "<span>No validated reliability score with positive test sales is available for the selected products.</span>"
+    reliability_sub_html = "<span>No validated reliability score available for the selected products</span>"
     rel_values = pd.to_numeric(filtered_sku_tbl.get("_ReliabilityPct", pd.Series(dtype=float)), errors="coerce").dropna()
     if not rel_values.empty:
         reliability_display = f"{rel_values.mean():.0f}%"
@@ -2326,7 +2498,7 @@ def _render_forecast_interactions():
     chart_left_col, chart_right_col = st.columns([1.62, 1.0], gap="medium")
 
     with chart_left_col:
-        with st.container(border=True):
+        with st.container(border=True, key="sf_chart_left"):
             daily_series_df = _extract_daily_sku_series(filtered_sku_tbl, display_horizon, active_results)
             past_sales_df = _past_sales_comparison(daily_series_df,
                 _prepared_prior_week(active_tx, active_horizon, scope), filtered_sku_tbl,
@@ -2366,7 +2538,7 @@ def _render_forecast_interactions():
                 )
 
     with chart_right_col:
-        with st.container(border=True):
+        with st.container(border=True, key="sf_chart_right"):
             st.html(
                 f"""
                 <div class="tesph-sf-chart-right-marker"></div>
@@ -2481,27 +2653,24 @@ def _render_forecast_interactions():
             ]
 
             package_icon = '<span class="tesph-sf-product-package-symbol"></span>'
-            tag_svg = icon_svg("tag", size=12, color="currentColor")
 
             page_size = 50
             page_count = (len(filtered_sku_tbl) + page_size - 1) // page_size
             if not 1 <= st.session_state.get("sf_page", 1) <= page_count:
                 st.session_state["sf_page"] = 1
             page = st.session_state.get("sf_page", 1)
-            if page_count > 1:
-                def move_page(delta):
-                    st.session_state["sf_page"] = st.session_state.get("sf_page", 1) + delta
+            def move_page(delta):
+                st.session_state["sf_page"] = st.session_state.get("sf_page", 1) + delta
 
-                render_product_pagination(
-                    page, page_count, len(filtered_sku_tbl), key="sf_pagination",
-                    previous_key="sf_prev_page", next_key="sf_next_page",
-                    number_key_prefix="sf_page_number_", move_page=move_page,
-                )
+            render_product_pagination(
+                page, page_count, len(filtered_sku_tbl), key="sf_pagination",
+                previous_key="sf_prev_page", next_key="sf_next_page",
+                number_key_prefix="sf_page_number_", move_page=move_page,
+            )
             start_row = (page - 1) * page_size
             for idx, row in filtered_sku_tbl.iloc[start_row:start_row + page_size].iterrows():
                 rank_num = idx + 1
                 prod_name = escape(display_product(row))
-                sku_code = escape(item_code_label(row.get("SKU"), verified=record_code_verified(row)))
                 cat_name = escape(str(row.get("Category", "Uncategorized")))
                 units_val = float(row["_DemandUnits"])
                 units_fmt = f"{units_val:,.0f}" if units_val >= 10 else f"{units_val:,.2f}"
@@ -2512,19 +2681,8 @@ def _render_forecast_interactions():
                 else:
                     sales_fmt = "Unavailable"
 
-                rel_val = row["_ReliabilityPct"]
-                if pd.notna(rel_val):
-                    r_float = float(rel_val)
-                    if r_float >= 80.0:
-                        rel_badge = f'<span class="tesph-sf-rel-pill tesph-sf-rel-high">{icon_svg("check", size=14, color="currentColor")} {r_float:.0f}%</span>'
-                    elif r_float >= 60.0:
-                        rel_badge = f'<span class="tesph-sf-rel-pill tesph-sf-rel-med">{icon_svg("info", size=14, color="currentColor")} {r_float:.0f}%</span>'
-                    else:
-                        rel_badge = f'<span class="tesph-sf-rel-pill tesph-sf-rel-low">{icon_svg("alert_triangle", size=14, color="currentColor")} {r_float:.0f}%</span>'
-                else:
-                    rel_badge = '<span class="tesph-sf-rel-pill tesph-sf-rel-na">N/A</span>'
-
-                sku_sub_html = f'<div class="tesph-sf-prod-sku tesph-item-code">{tag_svg}{sku_code}</div>' if sku_code and sku_code != prod_name else ""
+                rel_badge = _forecast_reliability_badge(row["_ReliabilityPct"])
+                sku_sub_html = _forecast_item_code_badge(row)
 
                 html_parts.append(
                     f"<tr>"
