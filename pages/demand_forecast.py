@@ -722,7 +722,7 @@ def _inject_forecast_styles() -> None:
             gap: 0.9rem;
             padding: 1.15rem 1.2rem;
             border-radius: 16px;
-            background: linear-gradient(145deg, #FEFEFD 0%, #FDF9F4 55%, #FEF3D4 %);
+            background: linear-gradient(145deg, #FEFEFD 0%, #FDF9F4 55%, #FEF3D4 100%);
             border: 1px solid #EFE4CE;
             box-shadow: 0 2px 8px rgba(22, 32, 51, 0.03);
             min-height: 126px;
@@ -1091,10 +1091,10 @@ div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) [d
 div[data-testid="stVerticalBlockBorderWrapper"]:has(.tesph-sf-options-marker) [data-baseweb="select"] span{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
 .tesph-sf-hero-icon::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%223%2017%209%2011%2013%2015%2021%207%22%2F%3E%3Cpolyline%20points%3D%2215%207%2021%207%2021%2013%22%2F%3E%3C%2Fsvg%3E")!important}
 .tesph-sf-options-icon::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d99612%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%225%22%20width%3D%2218%22%20height%3D%2216%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M7%203v4M17%203v4M3%2010h18%22%2F%3E%3C%2Fsvg%3E")!important}
-.tesph-sf-kpi-card:nth-child(1) .tesph-sf-kpi-icon-circle::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d48e0c%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%229%22%20cy%3D%2220%22%20r%3D%221%22%2F%3E%3Ccircle%20cx%3D%2219%22%20cy%3D%2220%22%20r%3D%221%22%2F%3E%3Cpath%20d%3D%22M2%203h2l3%2013h13l2-10H5%22%2F%3E%3C%2Fsvg%3E")!important}
+.tesph-sf-kpi-card:nth-child(1) .tesph-sf-kpi-icon-circle::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23ed6007%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%229%22%20cy%3D%2220%22%20r%3D%221%22%2F%3E%3Ccircle%20cx%3D%2219%22%20cy%3D%2220%22%20r%3D%221%22%2F%3E%3Cpath%20d%3D%22M2%203h2l3%2013h13l2-10H5%22%2F%3E%3C%2Fsvg%3E")!important}
 .tesph-sf-kpi-card:nth-child(2) .tesph-sf-kpi-icon-circle::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d48e0c%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%225%22%20width%3D%2218%22%20height%3D%2215%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M3%209h18M15%2013h6%22%2F%3E%3C%2Fsvg%3E")!important}
 .tesph-sf-kpi-card:nth-child(3) .tesph-sf-kpi-icon-circle::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d48e0c%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m12%202%209%205-9%205-9-5%209-5ZM3%207v10l9%205%209-5V7M12%2012v10%22%2F%3E%3C%2Fsvg%3E")!important}
-.tesph-sf-kpi-card:nth-child(4) .tesph-sf-kpi-icon-circle::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d48e0c%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%225%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221%22%2F%3E%3C%2Fsvg%3E")!important}
+.tesph-sf-kpi-card:nth-child(4) .tesph-sf-kpi-icon-circle::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%230878cc%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%225%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221%22%2F%3E%3C%2Fsvg%3E")!important}
 .tesph-sf-chart-left-marker + .tesph-sf-card-header-row .tesph-sf-card-title-icon::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d99612%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%2020V12h4v8M10%2020V8h4v12M16%2020V4h4v16%22%2F%3E%3C%2Fsvg%3E")!important}
 .tesph-sf-chart-right-marker + .tesph-sf-card-header-row .tesph-sf-card-title-icon::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d99612%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%202v10h10A10%2010%200%200%200%2012%202Z%22%2F%3E%3Cpath%20d%3D%22M10%204a9%209%200%201%200%2010%2010H10Z%22%2F%3E%3C%2Fsvg%3E")!important}
 .tesph-sf-table-marker + .tesph-sf-card-header-row .tesph-sf-card-title-icon::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d99612%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%206h12M9%2012h12M9%2018h12%22%2F%3E%3Ccircle%20cx%3D%224%22%20cy%3D%226%22%20r%3D%221%22%2F%3E%3Ccircle%20cx%3D%224%22%20cy%3D%2212%22%20r%3D%221%22%2F%3E%3Ccircle%20cx%3D%224%22%20cy%3D%2218%22%20r%3D%221%22%2F%3E%3C%2Fsvg%3E")!important}
@@ -1320,17 +1320,20 @@ section[data-testid="stMain"] .block-container:has(.tesph-sf-hero),
 }
 
 /* Reference-matched summary cards: only the four forecast KPIs. */
-.tesph-sf-kpi-grid {align-items:stretch;grid-auto-rows:1fr;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px!important;container-type:inline-size;}
-.tesph-sf-kpi-grid .tesph-sf-kpi-card {box-sizing:border-box;isolation:isolate;min-width:0;min-height:202px!important;height:100%;margin:0;gap:21px;padding:19px 21px 25px!important;background:linear-gradient(145deg,#fffdfb 0%,#fbf7ee 100%)!important;border:1px solid #f4ce8a!important;border-radius:19px!important;box-shadow:0 5px 13px rgba(153,97,17,.10)!important;align-items:flex-start;}
-.tesph-sf-kpi-grid .tesph-sf-kpi-card::after {content:"";position:absolute;inset:0!important;width:auto!important;height:auto!important;z-index:-1;pointer-events:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20345%20202%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22w%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23fff6e4%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23f9df9f%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M0%20202H345V158C305%20184%20256%20184%20202%20197C177%20202%20157%20202%200%20202Z%22%20fill%3D%22url%28%23w%29%22%20opacity%3D%22.75%22%2F%3E%3Cpath%20d%3D%22M165%20202C230%20196%20287%20190%20345%20175V202Z%22%20fill%3D%22%23ffe7b2%22%20opacity%3D%22.34%22%2F%3E%3C%2Fsvg%3E") right bottom / 100% 100% no-repeat!important;}
-.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle {box-sizing:border-box;flex:0 0 60px;width:60px!important;height:60px!important;min-width:60px!important;margin:0;border:0!important;border-radius:17px!important;background:linear-gradient(145deg,#fff9ec,#fce9be)!important;box-shadow:0 5px 13px rgba(194,135,29,.09)!important;}
-.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle::before {width:36px!important;height:36px!important;}
-.tesph-sf-kpi-grid .tesph-sf-kpi-body {min-width:0;align-self:flex-start;padding-top:9px;}
-.tesph-sf-kpi-grid .tesph-sf-kpi-label {font-size:16px!important;font-weight:800!important;color:#101b31!important;line-height:1.3;margin:0 0 20px;overflow-wrap:break-word;}
-.tesph-sf-kpi-grid .tesph-sf-kpi-value {font-size:30px!important;line-height:1.12;font-weight:800!important;letter-spacing:-.025em;color:#101b31!important;overflow-wrap:anywhere;}
+.tesph-sf-kpi-grid {align-items:stretch;grid-auto-rows:1fr;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px!important;container-type:inline-size;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-card {box-sizing:border-box;isolation:isolate;min-width:0;min-height:258px!important;height:100%;margin:0;gap:25px;padding:28px 32px!important;background:linear-gradient(145deg,#ffffff 0%,#fdfaf6 57%,#fff1db 100%)!important;border:1px solid #f5d4ac!important;border-radius:20px!important;box-shadow:none!important;align-items:flex-start;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-card::before,.tesph-sf-kpi-grid .tesph-sf-kpi-card::after {content:none!important;display:none!important;background:none!important;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle {box-sizing:border-box;flex:0 0 69px;width:69px!important;height:69px!important;min-width:69px!important;margin:0;border:0!important;border-radius:17px!important;background:#fdf2de!important;box-shadow:none!important;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-card:nth-child(1) .tesph-sf-kpi-icon-circle {background:#fce9e1!important;color:#ed6007!important;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-card:nth-child(4) .tesph-sf-kpi-icon-circle {background:#e1f1fc!important;color:#0878cc!important;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle::before {width:41px!important;height:41px!important;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-body {min-width:0;align-self:flex-start;padding-top:10px;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-label {font-size:21px!important;font-weight:800!important;color:#10152e!important;line-height:1.25;margin:0 0 22px;overflow-wrap:break-word;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-value {font-size:38px!important;line-height:1.12;font-weight:800!important;letter-spacing:-.025em;color:#10152e!important;overflow-wrap:anywhere;}
 .tesph-sf-kpi-grid .tesph-sf-kpi-value-product {overflow-wrap:anywhere;}
-.tesph-sf-kpi-grid .tesph-sf-kpi-sub {font-size:15px;line-height:1.48;margin-top:10px;color:#475569;overflow-wrap:anywhere;}
-.tesph-sf-kpi-grid .tesph-sf-kpi-sub :is(.tesph-sf-badge-good,.tesph-sf-badge-warn) {display:inline;font-weight:400;color:#475569;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-sub {font-size:19px;line-height:1.45;margin-top:14px;color:#34435b;overflow-wrap:anywhere;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-sub :is(.tesph-sf-badge-good,.tesph-sf-badge-warn) {display:inline;font-weight:400;color:#34435b;}
+@container (max-width:1550px) {.tesph-sf-kpi-grid .tesph-sf-kpi-card{gap:18px;padding:22px 20px!important;min-height:225px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle{flex-basis:56px;width:56px!important;height:56px!important;min-width:56px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle::before{width:34px!important;height:34px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-label{font-size:17px!important;margin-bottom:17px}.tesph-sf-kpi-grid .tesph-sf-kpi-value{font-size:30px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-sub{font-size:15px;}}
 @container (max-width:1300px) {.tesph-sf-kpi-grid .tesph-sf-kpi-card{gap:13px;padding:17px 15px 24px!important;min-height:190px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle{flex-basis:48px;width:48px!important;height:48px!important;min-width:48px!important;border-radius:14px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle::before{width:30px!important;height:30px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-label{font-size:14px!important;margin-bottom:14px}.tesph-sf-kpi-grid .tesph-sf-kpi-value{font-size:25px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-sub{font-size:13px;}}
 @container (max-width:970px) {.tesph-sf-kpi-grid .tesph-sf-kpi-card{gap:10px;padding:14px 12px 22px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle{flex-basis:40px;width:40px!important;height:40px!important;min-width:40px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle::before{width:26px!important;height:26px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-value{font-size:21px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-label{font-size:13px!important;}}
 @media(max-width:1100px){.tesph-sf-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
@@ -1711,8 +1714,8 @@ def _render_category_demand_empty_state() -> None:
     </style>
     <div class="tesph-sf-category-empty">
       <img class="tesph-sf-category-empty-art" src="{illustration_uri}" alt="" aria-hidden="true" width="160" height="96">
-      <h4 class="tesph-sf-category-empty-title">No category demand data to show</h4>
-      <p class="tesph-sf-category-empty-copy">Try changing your filters or selecting a different period.</p>
+      <h4 class="tesph-sf-category-empty-title">No expected demand to display</h4>
+      <p class="tesph-sf-category-empty-copy">Try changing your filters or selecting different dates.</p>
     </div>
     """)
 
@@ -2376,7 +2379,7 @@ def _render_forecast_interactions():
         units_sub_html = (
             '<span class="tesph-sf-badge-good">Saved predictions for selected dates</span>'
             if total_forecast_units > 0
-            else '<span class="tesph-sf-badge-warn">No projected units for the selected forecast dates</span>'
+            else '<span class="tesph-sf-badge-warn">No projected units for the selected forecast dates.</span>'
         )
     else:
         units_display = "Unavailable"
@@ -2388,7 +2391,7 @@ def _render_forecast_interactions():
         sales_sub_html = '<span class="tesph-sf-badge-good">Based on qualifying-sales revenue per unit</span>'
     else:
         sales_display = "Unavailable"
-        sales_sub_html = "<span>Historical unit price unavailable</span>"
+        sales_sub_html = "<span>Historical unit price unavailable.</span>"
 
     if forecast_available and total_forecast_units > 0:
         top_row = filtered_sku_tbl.iloc[0]
@@ -2407,7 +2410,7 @@ def _render_forecast_interactions():
     elif forecast_available:
         top_prod_html = (
             '<div class="tesph-sf-kpi-value">No projected demand</div>'
-            '<div class="tesph-sf-kpi-sub">0 units projected in this period</div>'
+            '<div class="tesph-sf-kpi-sub">0 units projected in this period.</div>'
         )
     else:
         top_prod_html = (
@@ -2416,7 +2419,7 @@ def _render_forecast_interactions():
         )
 
     reliability_display = "Unavailable"
-    reliability_sub_html = "<span>No validated reliability score available for the selected products</span>"
+    reliability_sub_html = "<span>No validated reliability score available for the selected products.</span>"
     rel_values = pd.to_numeric(filtered_sku_tbl.get("_ReliabilityPct", pd.Series(dtype=float)), errors="coerce").dropna()
     if not rel_values.empty:
         reliability_display = f"{rel_values.mean():.0f}%"
@@ -2431,7 +2434,7 @@ def _render_forecast_interactions():
           <div class="tesph-sf-kpi-grid">
             <div class="tesph-sf-kpi-card">
               <div class="tesph-sf-kpi-icon-circle" aria-hidden="true">
-                {icon_svg("shopping_cart", size=20, color="#D48E0C")}
+                {icon_svg("shopping_cart", size=20, color="#ED6007")}
               </div>
               <div class="tesph-sf-kpi-body">
                 <div class="tesph-sf-kpi-label">Expected Demand</div>
@@ -2463,7 +2466,7 @@ def _render_forecast_interactions():
 
             <div class="tesph-sf-kpi-card">
               <div class="tesph-sf-kpi-icon-circle" aria-hidden="true">
-                {icon_svg("target", size=20, color="#D48E0C")}
+                {icon_svg("target", size=20, color="#0878CC")}
               </div>
               <div class="tesph-sf-kpi-body">
                 <div class="tesph-sf-kpi-label">Forecast Reliability</div>
@@ -2492,7 +2495,7 @@ def _render_forecast_interactions():
                 _prepared_prior_week(active_tx, active_horizon, scope), filtered_sku_tbl,
                 active_results.get("sku_mapping")) if display_horizon == active_horizon else pd.DataFrame()
             past_sales_legend = (
-                '<span><span class="tesph-sf-legend-dot" style="background:#F4CB72;"></span>Past Sales (Previous 7 Days)</span>'
+                '<span><span class="tesph-sf-legend-dot" style="background:#F4CB72;"></span>Sales from the Previous 7 Days</span>'
                 if not past_sales_df.empty else ''
             )
             st.html(
@@ -2502,8 +2505,8 @@ def _render_forecast_interactions():
                   <div class="tesph-sf-card-title-group">
                     <span class="tesph-sf-card-title-icon">{icon_svg("bar_chart", size=27, color="#D99612")}</span>
                     <div>
-                      <h3 class="tesph-sf-card-title" title="{escape(guidance_details.strip(), quote=True)}">Historical Forecast Demand ({horizon_display})</h3>
-                      <p class="tesph-sf-card-sub">See the estimated number of units to be sold each day across the historical horizon.</p>
+                      <h3 class="tesph-sf-card-title" title="{escape(guidance_details.strip(), quote=True)}">Past Demand Forecast ({horizon_display})</h3>
+                      <p class="tesph-sf-card-sub">View the estimated daily demand for the selected past dates.</p>
                     </div>
                   </div>
                   <div class="tesph-sf-inline-legend">
@@ -2534,8 +2537,8 @@ def _render_forecast_interactions():
                   <div class="tesph-sf-card-title-group">
                     <span class="tesph-sf-card-title-icon">{icon_svg("pie_chart", size=27, color="#D99612")}</span>
                     <div>
-                      <h3 class="tesph-sf-card-title">Demand by Product Category</h3>
-                      <p class="tesph-sf-card-sub">Share of the expected demand for the selected period.</p>
+                      <h3 class="tesph-sf-card-title">Expected Demand by Category</h3>
+                      <p class="tesph-sf-card-sub">See which product categories are expected to sell the most units.</p>
                     </div>
                   </div>
                 </div>
@@ -2568,7 +2571,7 @@ def _render_forecast_interactions():
               <span class="tesph-sf-product-heading-icon" aria-hidden="true"></span>
               <div class="tesph-sf-product-heading-copy">
                 <h3>Product Forecast</h3>
-                <p>Projected demand and sales for the selected saved forecast dates.</p>
+                <p>Estimated demand and sales for each product during the selected dates.</p>
               </div>
             </div>
             """)
@@ -2599,7 +2602,7 @@ def _render_forecast_interactions():
             if not export_df.empty:
                 csv_bytes = public_export(export_df).to_csv(index=False).encode("utf-8-sig")
                 st.download_button(
-                    label="Export Report",
+                    label="Download Report",
                     icon=":material/download:",
                     data=csv_bytes,
                     file_name=f"tesph_sales_forecast_{datetime.now().strftime('%Y%m%d')}.csv",
@@ -2610,7 +2613,7 @@ def _render_forecast_interactions():
                 )
             else:
                 st.button(
-                    "Export Report",
+                    "Download Report",
                     icon=":material/download:",
                     disabled=True,
                     key="sf_export_btn",
@@ -2633,9 +2636,9 @@ def _render_forecast_interactions():
                 '<th class="center">Rank</th>',
                 "<th>Product</th>",
                 "<th>Category</th>",
-                '<th class="num">Expected Demand (Units)</th>',
-                '<th class="num">Expected Sales</th>',
-                '<th class="center">Reliability</th>',
+                '<th class="num">Expected Units Sold</th>',
+                '<th class="num">Expected Sales (₱)</th>',
+                '<th class="center">Forecast Reliability</th>',
                 "</tr></thead>",
                 "<tbody>",
             ]
@@ -2692,7 +2695,7 @@ def _render_forecast_interactions():
 
 
     if filtered_sku_tbl["_DemandUnits"].eq(0).all():
-        st.caption("No sales are predicted for the selected period (no-demand result for this forecast window). This does not mean these products will never sell again.")
+        st.caption("No sales are expected for the selected dates. These products may still sell in the future.")
 
 
 _render_forecast_interactions()
