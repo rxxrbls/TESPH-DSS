@@ -1511,6 +1511,105 @@ def _render_daily_demand_chart(
     return True
 
 
+def _render_category_demand_empty_state() -> None:
+    """Render only the category-demand empty state using a self-contained SVG."""
+    from base64 import b64encode
+
+    # Reusable vector artwork, embedded to avoid a missing runtime asset on Cloud.
+    illustration_svg = r'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 96" width="160" height="96">
+  <defs>
+    <linearGradient id="bars" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F4D7A3"/>
+      <stop offset="1" stop-color="#F5E1BC"/>
+    </linearGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#EFCB91" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#F3D9AE" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="stroke" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E4A938"/>
+      <stop offset="1" stop-color="#E8B85D"/>
+    </linearGradient>
+  </defs>
+  <path d="M1 86 Q30 66 79 69 Q130 69 159 86 L159 92 H1Z" fill="url(#ground)"/>
+  <g fill="url(#bars)">
+    <rect x="27" y="40" width="15" height="29" rx="4"/>
+    <rect x="50" y="22" width="15" height="49" rx="4"/>
+    <path d="M77 3 H84 Q88 3 88 7 V34 L73 39 V7 Q73 3 77 3Z"/>
+  </g>
+  <g stroke="url(#stroke)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M71 46 99 37 127 46 127 79 99 89 71 79Z" fill="#FFFCF7"/>
+    <path d="M71 46 99 37 127 46 99 55Z" fill="#FFF8E8"/>
+    <path d="M89 40.2 114 48.2 106 51 81 42.9Z" fill="#F5D79A" stroke="none"/>
+    <path d="M93 39 117 46.7" fill="none" stroke-width="1.5" opacity=".65"/>
+    <path d="M71 46 99 55 127 46" fill="none"/>
+    <path d="M93 53.1 93 62 99 64 99 55Z" fill="#F6DDA8" stroke-width="2.2"/>
+  </g>
+  <g fill="none" stroke="#E5A42D" stroke-width="2.7" stroke-linecap="round">
+    <path d="M126 16 V23"/>
+    <path d="M138 20 133 26"/>
+    <path d="M136 32 H143"/>
+  </g>
+</svg>'''
+    illustration_uri = "data:image/svg+xml;base64," + b64encode(
+        illustration_svg.encode("utf-8")
+    ).decode("ascii")
+
+    st.html(f"""
+    <style>
+      .tesph-sf-category-empty {{
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        min-height: 209px;
+        padding: 24px 12px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        background: #FBF8F5;
+        border: 1px solid #E9DFD2;
+        border-radius: 11px;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      }}
+      .tesph-sf-category-empty > .tesph-sf-category-empty-art {{
+        display: block;
+        flex-shrink: 0;
+        width: 160px;
+        max-width: 100%;
+        height: auto;
+        aspect-ratio: 160 / 96;
+        margin: 0 0 10px;
+        object-fit: contain;
+      }}
+      .tesph-sf-category-empty > .tesph-sf-category-empty-title {{
+        margin: 0 !important;
+        padding: 0 !important;
+        color: #162033 !important;
+        font-size: 18px !important;
+        line-height: 1.35 !important;
+        font-weight: 750 !important;
+        overflow-wrap: anywhere;
+      }}
+      .tesph-sf-category-empty > .tesph-sf-category-empty-copy {{
+        margin: 6px 0 0 !important;
+        padding: 0 !important;
+        color: #64748B !important;
+        font-size: 14px !important;
+        font-weight: 400 !important;
+        line-height: 1.45 !important;
+        overflow-wrap: anywhere;
+      }}
+    </style>
+    <div class="tesph-sf-category-empty">
+      <img class="tesph-sf-category-empty-art" src="{illustration_uri}" alt="" aria-hidden="true" width="160" height="96">
+      <h4 class="tesph-sf-category-empty-title">No category demand data to show</h4>
+      <p class="tesph-sf-category-empty-copy">Try changing your filters or selecting a different period.</p>
+    </div>
+    """)
+
+
 def _render_category_donut(
     cat_breakdown: pd.DataFrame,
     total_units: float,
@@ -2293,7 +2392,7 @@ def _render_forecast_interactions():
                 cat_grp["SharePct"] = (cat_grp["Units"] / total_forecast_units) * 100.0
                 _render_category_donut(cat_grp, total_forecast_units)
             else:
-                st.info("No positive demand distribution available for the selected filters.")
+                _render_category_demand_empty_state()
 
     # ==============================================================================
     # SECTION E — PRODUCT FORECAST TABLE & EXPORT REPORT
@@ -2462,4 +2561,3 @@ if os.getenv("TESPH_LOCAL_REVIEW_MODE") == "synthetic":
             and st.session_state.get("active_dataset_id") == f"synthetic-{local_scenario_id}"):
         scenario_holdout = Path(__file__).resolve().parents[1] / ".artifacts" / "ta_stock_scenarios" / local_scenario_id
         render_local_scenario_holdout(scenario_holdout / "synthetic_holdout.csv")
-
