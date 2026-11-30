@@ -1539,24 +1539,38 @@ def _inject_reference_design() -> None:
         .st-key-ir_filter_panel{padding:14px!important}
     }
 
-    /* Inventory Risk filter actions: remove text/icon shadows only. */
-    :is(.st-key-ir_apply, .st-key-ir_reset) button,
-    :is(.st-key-ir_apply, .st-key-ir_reset) button * {
+    /* Inventory Risk Filter Results: target the actual shared form buttons.
+       Preserve the button surfaces, geometry and outer box shadows. */
+    .st-key-display_panel_ir [data-testid="stFormSubmitButton"] > button,
+    .st-key-display_panel_ir [data-testid="stFormSubmitButton"] > button:is(:hover,:active,:focus,:focus-visible),
+    .st-key-display_panel_ir [data-testid="stFormSubmitButton"] > button *,
+    .st-key-display_panel_ir [data-testid="stFormSubmitButton"] > button:is(:hover,:active,:focus,:focus-visible) * {
+        color: #FFFFFF !important;
+        -webkit-text-fill-color: #FFFFFF !important;
+        -webkit-text-stroke-width: 0 !important;
         text-shadow: none !important;
         filter: none !important;
         -webkit-filter: none !important;
     }
-    :is(.st-key-ir_apply, .st-key-ir_reset) button *,
-    :is(.st-key-ir_apply, .st-key-ir_reset) button::before,
-    :is(.st-key-ir_apply, .st-key-ir_reset) button::after,
-    :is(.st-key-ir_apply, .st-key-ir_reset) button *::before,
-    :is(.st-key-ir_apply, .st-key-ir_reset) button *::after {
-        text-shadow: none !important;
-        filter: none !important;
-        -webkit-filter: none !important;
+    .st-key-display_panel_ir [data-testid="stFormSubmitButton"] > button *,
+    .st-key-display_panel_ir [data-testid="stFormSubmitButton"] > button *::before,
+    .st-key-display_panel_ir [data-testid="stFormSubmitButton"] > button *::after {
         box-shadow: none !important;
+        text-shadow: none !important;
+        filter: none !important;
+        -webkit-filter: none !important;
+        color: #FFFFFF !important;
+        -webkit-text-fill-color: #FFFFFF !important;
+        -webkit-text-stroke-width: 0 !important;
     }
-
+    .st-key-display_panel_ir [data-testid="stFormSubmitButton"] > button svg[stroke]:not([stroke="none"]),
+    .st-key-display_panel_ir [data-testid="stFormSubmitButton"] > button svg [stroke]:not([stroke="none"]) {
+        stroke: #FFFFFF !important;
+    }
+    .st-key-display_panel_ir [data-testid="stFormSubmitButton"] > button svg[fill]:not([fill="none"]),
+    .st-key-display_panel_ir [data-testid="stFormSubmitButton"] > button svg [fill]:not([fill="none"]) {
+        fill: #FFFFFF !important;
+    }
     </style>
     """, unsafe_allow_html=True)
 
