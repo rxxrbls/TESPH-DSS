@@ -92,15 +92,10 @@ def _pf_item_badge(record: pd.Series) -> str:
     return '<span class="pf-rank-code">' + _pf_badge_icon("tag", 13) + html.escape(label) + '</span>'
 
 
-def _pf_page_numbers(current: int, total: int) -> list[int | None]:
-    """Compact bounded page window, with the first and last page reachable."""
-    if total <= 6:
-        return list(range(1, total + 1))
-    if current <= 4:
-        return [1, 2, 3, 4, None, total]
-    if current >= total - 2:
-        return [1, None, total - 3, total - 2, total - 1, total]
-    return [1, None, current - 1, current, current + 1, None, total]
+def _pf_page_numbers(current: int, total: int) -> list[int]:
+    """Three adjacent page numbers; arrows reach every remaining page."""
+    first = max(1, min(current - 1, total - 2))
+    return list(range(first, min(first + 3, total + 1)))
 
 
 def _pf_set_page(page: int, total: int) -> None:
@@ -111,22 +106,16 @@ def _pf_set_page(page: int, total: int) -> None:
 def _pf_rank_navigation(current: int, total: int, count: int) -> None:
     numbers = _pf_page_numbers(current, total)
     with st.container(key="pf_rank_pagination"):
-        nav = st.columns([1.6, 3.1, *([.72] * len(numbers)), 1.35], gap="small", vertical_alignment="center")
+        nav = st.columns(len(numbers) + 2, gap="small", vertical_alignment="center")
         with nav[0]:
-            st.button("Previous", icon=":material/chevron_left:", key="pf_prev", type="primary",
+            st.button("‹", key="pf_prev", help="Previous page", type="secondary",
                       disabled=current <= 1, width="stretch", on_click=_pf_set_page, args=(current - 1, total))
-        with nav[1]:
-            st.html('<div class="pf-rank-page-meta"><span class="pf-rank-box">' + _pf_badge_icon("box", 19)
-                        + f'</span><span><strong>Page {current} of {total}</strong><span class="pf-rank-page-count"> · {count:,} products</span></span></div>')
-        for col, page_num in zip(nav[2:-1], numbers):
+        for col, page_num in zip(nav[1:-1], numbers):
             with col:
-                if page_num is None:
-                    st.markdown('<div class="pf-rank-ellipsis" aria-hidden="true">…</div>', unsafe_allow_html=True)
-                else:
-                    st.button(str(page_num), key=f"pf_num_{page_num}", type="primary" if page_num == current else "secondary",
-                              width="stretch", on_click=_pf_set_page, args=(page_num, total))
+                st.button(str(page_num), key=f"pf_num_{page_num}", type="primary" if page_num == current else "secondary",
+                          help=f"Go to page {page_num} of {total}", width="stretch", on_click=_pf_set_page, args=(page_num, total))
         with nav[-1]:
-            st.button("Next", icon=":material/chevron_right:", key="pf_next", type="primary",
+            st.button("›", key="pf_next", help="Next page", type="secondary",
                       disabled=current >= total, width="stretch", on_click=_pf_set_page, args=(current + 1, total))
 
 
@@ -448,28 +437,30 @@ def _inject_priority_styles() -> None:
 .stApp .st-key-pf_ranking_panel .pf-badge-medium{background:#fff0ce!important;color:#a86b08!important}
 .stApp .st-key-pf_ranking_panel .pf-badge-low{background:#e0f5e5!important;color:#188044!important}
 .stApp .st-key-pf_ranking_panel .pf-badge-other{background:#edf0f3!important;color:#64748b!important}
-.stApp .st-key-pf_rank_footer{width:100%!important;margin-top:3px!important}
-.stApp .st-key-pf_rank_footer [data-testid="stCaptionContainer"] p{font-size:11px!important;color:#526079!important}
-.stApp .st-key-pf_ranking_export button{background:linear-gradient(180deg,#f0b844 0%,#dc9a1c 46%,#bf7908 100%)!important;border:1px solid #c98a17!important;border-radius:12px!important;min-height:43px!important;padding:8px 15px!important;box-shadow:0 4px 10px rgba(172,113,28,.18)!important;color:#fff!important;font-weight:750!important}
-.stApp .st-key-pf_ranking_export button:hover{background:linear-gradient(180deg,#f0b844 0%,#dc9a1c 46%,#bf7908 100%)!important}
-.stApp .st-key-pf_ranking_export button *{color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:none!important;filter:none!important;-webkit-text-stroke:0!important}
-.stApp .st-key-pf_rank_pagination{box-sizing:border-box;border:1px solid #eadbcd;border-radius:14px;background:#faf7f3;padding:10px 11px!important;overflow-x:auto!important;min-width:0!important}
-.stApp .st-key-pf_rank_pagination [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;align-items:center!important;gap:6px!important;min-width:620px!important}
-.stApp .st-key-pf_rank_pagination [data-testid="stColumn"]{min-width:0!important;flex-shrink:0!important}
-.stApp .st-key-pf_rank_pagination [data-testid="stColumn"]:first-child{min-width:87px!important}
-.stApp .st-key-pf_rank_pagination [data-testid="stColumn"]:nth-child(2){min-width:145px!important}
-.stApp .st-key-pf_rank_pagination [data-testid="stColumn"]:last-child{min-width:65px!important}
-.stApp .st-key-pf_rank_pagination button{min-height:35px!important;padding:5px 6px!important;border:1px solid #e8d9c9!important;border-radius:10px!important;background:#fffdfb!important;color:#14213a!important;box-shadow:none!important;font-size:11px!important;white-space:nowrap!important}
-.stApp .st-key-pf_rank_pagination button *{color:inherit!important;text-shadow:none!important;filter:none!important;-webkit-text-stroke:0!important;font-size:inherit!important}
-.stApp .st-key-pf_rank_pagination button[kind="primary"]:not(:disabled){background:#e59a00!important;color:#fff!important;border-color:#dc9200!important}
-.stApp .st-key-pf_rank_pagination button[kind="primary"]:not(:disabled) *{color:#fff!important;-webkit-text-fill-color:#fff!important}
-.stApp .st-key-pf_rank_pagination button:disabled{background:#eee6db!important;color:#7b7065!important;border-color:#e2d5c5!important;opacity:1!important}
-.stApp .st-key-pf_rank_pagination button:disabled *{color:#7b7065!important;-webkit-text-fill-color:#7b7065!important}
-.stApp .st-key-pf_rank_pagination .st-key-pf_next button > div:first-child{order:2}
-.stApp .st-key-pf_rank_pagination .pf-rank-page-meta{display:flex;align-items:center;gap:7px;font-size:11px;color:#152139;line-height:1.4;white-space:normal}
-.stApp .st-key-pf_rank_pagination .pf-rank-page-meta strong{font-weight:800}
-.stApp .st-key-pf_rank_pagination .pf-rank-page-count{font-weight:400;color:#34445b}
-.stApp .st-key-pf_rank_pagination .pf-rank-ellipsis{text-align:center;color:#34445b;font-weight:600}
+/* Compact ranking footer: download and page controls on the same baseline. */
+.stApp .st-key-pf_rank_footer{width:100%!important;margin-top:8px!important;min-width:0!important}
+.stApp .st-key-pf_rank_footer > [data-testid="stVerticalBlock"]{gap:6px!important}
+.stApp .st-key-pf_rank_footer [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-pf_rank_pagination){display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center!important;gap:12px!important;width:100%!important}
+.stApp .st-key-pf_rank_footer [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-pf_rank_pagination) > [data-testid="stColumn"]{width:auto!important;min-width:0!important;max-width:none!important;flex:none!important;align-self:center!important}
+.stApp .st-key-pf_rank_footer [data-testid="stCaptionContainer"] p{font-size:11px!important;color:#526079!important;margin:0!important}
+.stApp .st-key-pf_ranking_panel .st-key-pf_rank_footer .st-key-pf_ranking_export [data-testid="stDownloadButton"] button{background:linear-gradient(180deg,#f0b844 0%,#dc9a1c 46%,#bf7908 100%)!important;border:1px solid #d39727!important;border-radius:9px!important;height:38px!important;min-height:38px!important;padding:6px 13px!important;box-shadow:0 2px 5px rgba(172,113,28,.15)!important;color:#fff!important;font-size:12px!important;font-weight:750!important;white-space:nowrap!important}
+.stApp .st-key-pf_ranking_panel .st-key-pf_rank_footer .st-key-pf_ranking_export [data-testid="stDownloadButton"] button:is(:hover,:active,:focus-visible){background:linear-gradient(180deg,#f0b844 0%,#dc9a1c 46%,#bf7908 100%)!important}
+.stApp .st-key-pf_ranking_panel .st-key-pf_rank_footer .st-key-pf_ranking_export button *{color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:none!important;filter:none!important;-webkit-text-stroke:0!important;font-weight:750!important}
+.stApp .st-key-pf_rank_footer .st-key-pf_rank_pagination{box-sizing:border-box;border:0!important;border-radius:0!important;background:transparent!important;padding:0!important;margin:0!important;min-width:0!important;width:auto!important;overflow:visible!important}
+.stApp .st-key-pf_rank_footer .st-key-pf_rank_pagination [data-testid="stHorizontalBlock"]{display:grid!important;grid-auto-flow:column;grid-auto-columns:36px;justify-content:end!important;align-items:center!important;gap:6px!important;min-width:0!important;width:max-content!important;margin-left:auto!important}
+.stApp .st-key-pf_rank_footer .st-key-pf_rank_pagination [data-testid="stColumn"]{width:36px!important;min-width:36px!important;max-width:36px!important;flex:none!important;padding:0!important;margin:0!important}
+.stApp .st-key-pf_rank_footer .st-key-pf_rank_pagination button{width:36px!important;height:36px!important;min-height:36px!important;padding:0!important;border:1px solid #e6dfd8!important;border-radius:9px!important;background:#fffdfb!important;color:#24334b!important;box-shadow:0 1px 2px #48301108!important;font-size:12px!important;font-weight:650!important}
+.stApp .st-key-pf_rank_footer .st-key-pf_rank_pagination button *{color:inherit!important;-webkit-text-fill-color:currentColor!important;text-shadow:none!important;filter:none!important;-webkit-text-stroke:0!important;font-size:inherit!important}
+.stApp .st-key-pf_rank_footer .st-key-pf_rank_pagination button[kind="primary"]:not(:disabled){background:linear-gradient(180deg,#efa92c,#c98208)!important;color:#fff!important;border-color:#de991c!important}
+.stApp .st-key-pf_rank_footer .st-key-pf_rank_pagination button[kind="primary"]:not(:disabled) *{color:#fff!important;-webkit-text-fill-color:#fff!important}
+.stApp .st-key-pf_rank_footer .st-key-pf_rank_pagination button:disabled{background:#efe9e2!important;color:#7c8797!important;border-color:#e6ddd3!important;opacity:1!important}
+.stApp .st-key-pf_rank_footer .st-key-pf_rank_pagination button:disabled *{color:#7c8797!important;-webkit-text-fill-color:#7c8797!important}
+.stApp .st-key-pf_rank_footer .st-key-pf_rank_pagination :is(.st-key-pf_prev,.st-key-pf_next) button{font-size:24px!important;font-weight:500!important;line-height:1!important}
+/* Only stack on genuinely narrow ranking panels, not on desktop. */
+@container (max-width:440px){
+ .stApp .st-key-pf_rank_footer [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-pf_rank_pagination){grid-template-columns:1fr!important;justify-items:start!important;gap:8px!important}
+ .stApp .st-key-pf_rank_footer .st-key-pf_rank_pagination [data-testid="stHorizontalBlock"]{margin-left:0!important;justify-content:start!important}
+}
 /* Only the two native shared form submit controls; preserve button surface shadows. */
 .stApp .st-key-display_panel_pf [data-testid="stFormSubmitButton"] button,
 .stApp .st-key-display_panel_pf [data-testid="stFormSubmitButton"] button:is(:hover,:active,:focus,:focus-visible),
@@ -979,20 +970,23 @@ def _render_priority_interactions():
                 rows_html.append('<tr><td colspan="4" class="pf-no-results">No products match the selected filters.</td></tr>')
             st.html('<div class="pf-table-wrap"><table class="pf-table"><thead><tr><th>Rank</th><th>Product</th><th>Overall Rating <span title="Approved weighted priority score">ⓘ</span></th><th>Priority</th></tr></thead><tbody>' + ''.join(rows_html) + '</tbody></table></div>')
             with st.container(key="pf_rank_footer"):
-                if not ranked.empty:
-                    export = mca.loc[mca["SKU"].astype(str).isin(ranked["SKU"].astype(str))].copy()
-                    if isinstance(audit, pd.DataFrame) and {"SKU", "MCA Period Start", "MCA Period End"}.issubset(audit):
-                        export = export.merge(audit[["SKU", "MCA Period Start", "MCA Period End"]], on="SKU", how="left", validate="one_to_one")
-                    export = export.assign(**mca_date_context)
-                    st.download_button(
-                        "Download MCA Rankings", public_export(export).to_csv(index=False), "mca_rankings.csv", "text/csv",
-                        key="pf_ranking_export", type="primary", icon=":material/download:", on_click="ignore", width="content",
-                    )
+                download_col, nav_col = st.columns((1.2, 1), gap="small", vertical_alignment="center")
+                with download_col:
+                    if not ranked.empty:
+                        export = mca.loc[mca["SKU"].astype(str).isin(ranked["SKU"].astype(str))].copy()
+                        if isinstance(audit, pd.DataFrame) and {"SKU", "MCA Period Start", "MCA Period End"}.issubset(audit):
+                            export = export.merge(audit[["SKU", "MCA Period Start", "MCA Period End"]], on="SKU", how="left", validate="one_to_one")
+                        export = export.assign(**mca_date_context)
+                        st.download_button(
+                            "Download Product Rankings", public_export(export).to_csv(index=False), "mca_rankings.csv", "text/csv",
+                            key="pf_ranking_export", type="primary", icon=":material/download:", on_click="ignore", width="content",
+                        )
+                with nav_col:
+                    _pf_rank_navigation(current_page, page_count, len(ranked))
                 if len(ranked):
                     st.caption(f"Showing {(current_page-1)*per_page+1}–{min(current_page*per_page,len(ranked))} of {len(ranked)} products")
                 else:
                     st.caption("Showing 0 products")
-            _pf_rank_navigation(current_page, page_count, len(ranked))
     with right:
         with st.container(key="pf_reason_panel"):
             st.markdown(f'''<div class="pf-section-heading"><span class="pf-heading-icon">{_pf_icon("target", 36)}</span><div><h3>Why Is This Product a Priority?</h3><p>Select a product to see the main reasons for its ranking.</p></div></div>''', unsafe_allow_html=True)
