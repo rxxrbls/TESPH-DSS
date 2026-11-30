@@ -359,6 +359,20 @@ st.markdown(
     .st-key-db_trend_panel,.st-key-db_mix_panel,.st-key-db_products_panel,.st-key-db_recommendations_panel{overflow:hidden;padding:13px 15px 15px!important}
     .st-key-db_trend_panel [data-testid="stPlotlyChart"],.st-key-db_mix_panel [data-testid="stPlotlyChart"],.st-key-db_products_panel [data-testid="stPlotlyChart"]{width:100%!important}
     .st-key-db_trend_panel [data-testid="stVerticalBlock"],.st-key-db_mix_panel [data-testid="stVerticalBlock"],.st-key-db_products_panel [data-testid="stVerticalBlock"],.st-key-db_recommendations_panel [data-testid="stVerticalBlock"]{gap:8px!important}
+    /* Only the two native shared form submit controls; preserve button surface shadows. */
+    .stApp .st-key-display_panel_dashboard [data-testid="stFormSubmitButton"] button,
+    .stApp .st-key-display_panel_dashboard [data-testid="stFormSubmitButton"] button:is(:hover,:active,:focus,:focus-visible),
+    .stApp .st-key-display_panel_dashboard [data-testid="stFormSubmitButton"] button *,
+    .stApp .st-key-display_panel_dashboard [data-testid="stFormSubmitButton"] button:is(:hover,:active,:focus,:focus-visible) *{color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;text-shadow:none!important;filter:none!important;-webkit-filter:none!important;-webkit-text-stroke:0!important}
+    .stApp .st-key-display_panel_dashboard [data-testid="stFormSubmitButton"] button *,
+    .stApp .st-key-display_panel_dashboard [data-testid="stFormSubmitButton"] button *::before,
+    .stApp .st-key-display_panel_dashboard [data-testid="stFormSubmitButton"] button *::after{box-shadow:none!important;text-shadow:none!important;filter:none!important;-webkit-filter:none!important}
+    .stApp .st-key-display_panel_dashboard [data-testid="stFormSubmitButton"] button::before,
+    .stApp .st-key-display_panel_dashboard [data-testid="stFormSubmitButton"] button::after{text-shadow:none!important;filter:none!important;-webkit-filter:none!important}
+    .stApp .st-key-display_panel_dashboard [data-testid="stFormSubmitButton"] button svg [stroke]:not([stroke="none"]),
+    .stApp .st-key-display_panel_dashboard [data-testid="stFormSubmitButton"] button svg[stroke]:not([stroke="none"]){stroke:#FFFFFF!important}
+    .stApp .st-key-display_panel_dashboard [data-testid="stFormSubmitButton"] button svg [fill]:not([fill="none"]),
+    .stApp .st-key-display_panel_dashboard [data-testid="stFormSubmitButton"] button svg[fill]:not([fill="none"]){fill:#FFFFFF!important}
     </style>
     """,
     unsafe_allow_html=True,
