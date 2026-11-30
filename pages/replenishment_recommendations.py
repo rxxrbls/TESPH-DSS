@@ -21,7 +21,6 @@ from utils.components import (
     kpi_card,
     page_eyebrow,
     render_page_shell,
-    render_product_pagination,
 )
 from utils.icons import icon_svg
 from utils.state import (
@@ -516,6 +515,7 @@ def _rr_svg(name: str, size: int = 26) -> str:
         "alert": '<path d="m10.3 3.86-8.5 14.5A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.64l-8.5-14.5a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/>',
         "box": '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>',
         "eye": '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+        "tag": '<path d="M3 3h8l10 10-8 8L3 11V3Z"/><circle cx="7.5" cy="7.5" r="1"/>',
         "check": '<circle cx="12" cy="12" r="10"/><path d="m7 12 3.5 3.5L17 9"/>',
         "info": '<circle cx="12" cy="12" r="10"/><path d="M12 11v6m0-10h.01"/>',
         "list": '<path d="M9 6h13M9 12h13M9 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
@@ -654,8 +654,17 @@ def _rr_table(frame: pd.DataFrame, page: int, page_size: int = 5) -> None:
             label = _rr_group(record)
             kind = _rr_status_class(label)
             with cols[0]:
-                product += "<br><small>" + html.escape(item_code_label(record.get("SKU"))) + "</small>"
-                st.markdown('<div class="rr-native-product">' + product + '</div>', unsafe_allow_html=True)
+                code = item_code_label(record.get("SKU"), verified=record_code_verified(record))
+                code = {"Item code unavailable": "Item Code N/A",
+                        "Item code not verified": "Item Code Not Verified"}.get(code, code)
+                st.markdown(
+                    '<div class="rr-native-product"><span class="rr-product-box">'
+                    + _rr_svg("box", 26) + '</span><div class="rr-product-copy">'
+                    + '<span class="rr-product-name">' + product + '</span>'
+                    + '<span class="rr-item-code">' + _rr_svg("tag", 16)
+                    + '<span>' + html.escape(code) + '</span></span></div></div>',
+                    unsafe_allow_html=True,
+                )
             with cols[1]:
                 st.markdown('<div class="rr-native-number">' + html.escape(str(stock)) + '</div>', unsafe_allow_html=True)
             with cols[2]:
@@ -666,6 +675,40 @@ def _rr_table(frame: pd.DataFrame, page: int, page_size: int = 5) -> None:
             with cols[4]:
                 if st.button("View Details", key=f"rr_details_{page}_{index}", width="stretch"):
                     _rr_show_product_details(record.to_dict())
+
+
+def _rr_page_numbers(page: int, pages: int) -> list[int | None]:
+    """Compact numbered navigation; ellipses represent skipped pages."""
+    if pages <= 6:
+        return list(range(1, pages + 1))
+    if page <= 3:
+        return [1, 2, 3, 4, None, pages]
+    if page >= pages - 2:
+        return [1, None, *range(pages - 3, pages + 1)]
+    return [1, None, page - 1, page, page + 1, None, pages]
+
+
+def _rr_render_pagination(page: int, pages: int, total: int, move_page) -> None:
+    """Use native Streamlit controls and the existing page-state callback."""
+    with st.container(key="rr_pagination", horizontal=True, wrap=True,
+                      horizontal_alignment="distribute", vertical_alignment="center", gap="small"):
+        st.button("Previous", icon=":material/chevron_left:", key="rr_prev",
+                  disabled=page <= 1, on_click=move_page, args=(-1,), width="content")
+        st.html('<div class="rr-page-summary"><span class="rr-page-box">' + _rr_svg("box", 21)
+                + '</span><strong aria-current="page">Page ' + str(page) + ' of ' + str(pages)
+                + '</strong><span aria-hidden="true">·</span><span>' + f'{total:,} products'
+                + '</span></div>', width="content")
+        with st.container(key="rr_pagination_numbers", horizontal=True, wrap=True,
+                          horizontal_alignment="center", vertical_alignment="center", gap="xsmall"):
+            for number in _rr_page_numbers(page, pages):
+                if number is None:
+                    st.html('<span class="rr-page-ellipsis" aria-label="Skipped pages">…</span>', width="content")
+                else:
+                    st.button(str(number), key=f"rr_page_num_{number}",
+                              type="primary" if number == page else "secondary",
+                              on_click=move_page, args=(number - page,), width="content")
+        st.button("Next", icon=":material/chevron_right:", icon_position="right", key="rr_next",
+                  disabled=page >= pages, on_click=move_page, args=(1,), width="content")
 
 
 def _rr_styles() -> None:
@@ -897,6 +940,98 @@ div[data-testid="stDialog"]:has(.rr-detail-intro) .rr-detail-evidence{grid-templ
 .rr-small-note{font-size:11px;color:#657083;line-height:1.4;margin:2px 0 0}
 @media(max-width:900px){.rr-kpi{padding:12px;gap:8px}.rr-kpi-icon{width:40px;height:40px;flex-basis:40px}.rr-kpi-copy strong{font-size:12px}.rr-kpi-copy b{font-size:24px}.rr-guide-row{grid-template-columns:minmax(130px,58%) 1fr}}
 @media(max-width:760px){.rr-hero{min-height:0;gap:12px}.rr-hero-icon{width:56px;height:56px;flex-basis:56px}.rr-hero h1{font-size:1.65rem!important}.rr-hero p{font-size:.86rem!important}.rr-review{padding:12px}}
+
+/* Final reference refinements — Product Recommendations only. */
+.stApp .st-key-rr_panels .st-key-rr_product_panel{
+    container-type:inline-size;
+    padding:clamp(14px,2vw,24px)!important;
+    border:1px solid #ece3db!important;border-radius:18px!important;
+    background:#fff!important;box-shadow:0 4px 16px rgba(78,51,22,.035)!important;
+    --rr-table-columns:minmax(0,2.6fr) minmax(0,1fr) minmax(0,1.4fr) minmax(0,1.6fr) minmax(0,1.4fr);
+}
+.stApp .st-key-rr_product_panel .rr-section{gap:clamp(10px,2.5cqi,30px)!important;padding:4px 3px clamp(16px,2.5cqi,30px)!important;}
+.stApp .st-key-rr_product_panel .rr-section-icon{width:clamp(30px,4.4cqi,52px)!important;flex:0 0 clamp(30px,4.4cqi,52px)!important;color:#e29500!important;}
+.stApp .st-key-rr_product_panel .rr-section-icon svg{width:100%;height:auto;stroke-width:2.1;}
+.stApp .st-key-rr_product_panel .rr-section h3{font-size:clamp(18px,2.8cqi,34px)!important;font-weight:800!important;color:#101a30!important;letter-spacing:-.025em;line-height:1.2!important;}
+.stApp .st-key-rr_product_panel .rr-section p{font-size:clamp(12px,1.7cqi,21px)!important;line-height:1.4!important;color:#26344a!important;}
+.stApp .st-key-rr_product_panel .st-key-rr_recommendation_table{overflow-x:auto!important;}
+.stApp .st-key-rr_product_panel .st-key-rr_recommendation_table :is(.rr-native-head,[class*="st-key-rr_product_row_"]){min-width:650px;}
+.stApp .st-key-rr_product_panel .rr-native-head,
+.stApp .st-key-rr_product_panel [class*="st-key-rr_product_row_"] [data-testid="stHorizontalBlock"]{
+    grid-template-columns:var(--rr-table-columns)!important;gap:8px!important;align-items:center!important;
+}
+.stApp .st-key-rr_product_panel .rr-native-head{padding:clamp(12px,1.4cqi,20px) 12px!important;min-height:clamp(52px,6.4cqi,82px);border-radius:14px 14px 0 0!important;background:linear-gradient(100deg,#fcf6eb,#fcf2e6)!important;color:#101a30!important;font-size:clamp(12px,1.45cqi,19px)!important;font-weight:800!important;}
+.stApp .st-key-rr_product_panel [class*="st-key-rr_product_row_"]{padding:clamp(11px,1.3cqi,17px) 12px!important;min-height:clamp(70px,8.4cqi,110px);border-bottom:1px solid #eae7e3!important;display:flex!important;flex-direction:column!important;justify-content:center!important;}
+.stApp .st-key-rr_product_panel [class*="st-key-rr_product_row_"] > [data-testid="stVerticalBlock"]{width:100%;gap:0!important;}
+.stApp .st-key-rr_product_panel .rr-native-product{display:flex;align-items:center;gap:clamp(8px,1.3cqi,17px);min-width:0;font-size:clamp(12px,1.6cqi,20px)!important;line-height:1.32;color:#101a30;}
+.stApp .st-key-rr_product_panel .rr-product-box,.stApp .st-key-rr_product_panel .rr-page-box{display:grid;place-items:center;flex-shrink:0;border:1px solid #f0d4ad;border-radius:12px;background:#fcf4e6;color:#dc9000;}
+.stApp .st-key-rr_product_panel .rr-product-box{width:clamp(32px,4.1cqi,54px);height:clamp(34px,4.3cqi,56px);}
+.stApp .st-key-rr_product_panel .rr-product-box svg{width:64%;height:64%;}
+.stApp .st-key-rr_product_panel .rr-product-copy{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:5px;}
+.stApp .st-key-rr_product_panel .rr-product-name{font-size:inherit!important;font-weight:550!important;overflow-wrap:anywhere;}
+.stApp .st-key-rr_product_panel .rr-item-code{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:3px 9px;border-radius:999px;background:#e9e9e9;color:#34435a;font-size:clamp(10px,1.35cqi,17px);line-height:1.25;box-sizing:border-box;font-weight:500;}
+.stApp .st-key-rr_product_panel .rr-item-code svg{flex:none;width:1em;height:1em;color:#52647a;}
+.stApp .st-key-rr_product_panel .rr-item-code span{min-width:0;overflow-wrap:anywhere;}
+.stApp .st-key-rr_product_panel .rr-native-number{font-size:clamp(12px,1.65cqi,21px)!important;font-weight:500!important;color:#111b31!important;}
+.stApp .st-key-rr_product_panel .rr-pill{display:inline-flex;align-items:center;justify-content:center;gap:6px!important;padding:clamp(6px,.8cqi,11px) clamp(8px,1.2cqi,16px)!important;border-radius:999px!important;font-size:clamp(11px,1.45cqi,19px)!important;font-weight:750!important;line-height:1.25;max-width:100%;box-sizing:border-box;white-space:normal!important;text-align:center;}
+.stApp .st-key-rr_product_panel .rr-pill svg{width:1.25em!important;height:1.25em!important;flex:none;}
+.stApp .st-key-rr_product_panel .rr-pill-blue{background:#e3f0ff!important;color:#205fa8!important;}
+.stApp .st-key-rr_product_panel [class*="st-key-rr_details_"] button{background:#fffdfb!important;border:1px solid #d9c6ae!important;border-radius:999px!important;min-height:clamp(34px,4.1cqi,53px)!important;padding:5px 7px!important;color:#9e650b!important;font-size:clamp(12px,1.9cqi,24px)!important;font-weight:750!important;box-shadow:0 1px 3px #5a3b1110!important;}
+.stApp .st-key-rr_product_panel [class*="st-key-rr_details_"] button *{font-size:inherit!important;color:inherit!important;font-weight:inherit!important;}
+.stApp .st-key-rr_product_panel [class*="st-key-rr_details_"] button:hover{background:#fff5e4!important;border-color:#d9ab60!important;}
+/* Native pagination; wrap on narrow panels instead of shrinking or clipping. */
+.stApp .st-key-rr_product_panel .st-key-rr_pagination{box-sizing:border-box;min-width:0!important;margin-top:16px!important;padding:clamp(10px,1.6cqi,21px)!important;border:1px solid #ecdfd3!important;border-radius:16px!important;background:#fbf8f4!important;gap:8px!important;}
+.stApp .st-key-rr_pagination .rr-page-summary{display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;color:#34435c;font-size:clamp(11px,1.65cqi,21px);line-height:1.25;}
+.stApp .st-key-rr_pagination .rr-page-summary strong{color:#101a30;font-weight:800;}
+.stApp .st-key-rr_pagination .rr-page-box{width:clamp(27px,3.6cqi,46px);height:clamp(28px,3.7cqi,47px);border-radius:9px;}
+.stApp .st-key-rr_pagination .rr-page-box svg{width:65%;height:65%;}
+.stApp .st-key-rr_pagination .rr-page-ellipsis{display:flex;align-items:center;justify-content:center;min-width:16px;color:#26344a;}
+.stApp .st-key-rr_pagination button{min-height:clamp(34px,4.3cqi,55px)!important;border-radius:10px!important;font-size:clamp(12px,1.65cqi,21px)!important;font-weight:550!important;padding:5px 11px!important;white-space:nowrap!important;box-shadow:none!important;}
+.stApp .st-key-rr_pagination button *{font-size:inherit!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;text-shadow:none!important;filter:none!important;}
+.stApp .st-key-rr_pagination button{ text-shadow:none!important;filter:none!important; }
+.stApp .st-key-rr_pagination [class*="st-key-rr_page_num_"] button{min-width:clamp(32px,4cqi,52px)!important;padding:4px 8px!important;background:#fffdfa!important;border:1px solid #e9d9c8!important;color:#162033!important;}
+.stApp .st-key-rr_pagination :is(.st-key-rr_prev,.st-key-rr_next) button:not(:disabled),
+.stApp .st-key-rr_pagination [class*="st-key-rr_page_num_"] button:is([kind="primary"],[data-testid="stBaseButton-primary"]){background:linear-gradient(150deg,#da9100,#eca413)!important;border:1px solid #dc9200!important;color:#fff!important;}
+.stApp .st-key-rr_pagination :is(.st-key-rr_prev,.st-key-rr_next) button:not(:disabled):hover,
+.stApp .st-key-rr_pagination [class*="st-key-rr_page_num_"] button:is([kind="primary"],[data-testid="stBaseButton-primary"]):hover{background:#c78300!important;border-color:#c78300!important;}
+.stApp .st-key-rr_pagination [class*="st-key-rr_page_num_"] button:is([kind="secondary"],[data-testid="stBaseButton-secondary"]):hover{background:#fff2dc!important;}
+.stApp .st-key-rr_pagination :is(.st-key-rr_prev,.st-key-rr_next) button:disabled{background:#ece5da!important;border:1px solid #dfd0bd!important;color:#71665a!important;opacity:1!important;cursor:not-allowed;}
+.stApp .st-key-rr_pagination button:focus-visible{outline:2px solid #ad740c!important;outline-offset:2px;}
+@container (max-width:660px){.stApp .st-key-rr_pagination{justify-content:center!important;}.stApp .st-key-rr_pagination .rr-page-summary{white-space:normal;flex-wrap:wrap;}}
+/* Export surface: sampled from the supplied gold gradient reference. */
+.stApp .st-key-rr_header_export [data-testid="stDownloadButton"] button,
+.stApp .st-key-rr_header_export [data-testid="stDownloadButton"] button:is(:hover,:active,:focus,:focus-visible){
+    background:linear-gradient(180deg,#f0b844 0%,#dc9a1c 46%,#bf7908 100%)!important;
+    border:1px solid #c98a17!important;border-radius:13px!important;
+    color:#fff!important;-webkit-text-fill-color:#fff!important;
+    font-weight:750!important;min-height:44px!important;padding:10px 17px!important;
+    box-shadow:0 5px 13px rgba(172,113,28,.17)!important;text-shadow:none!important;filter:none!important;
+}
+.stApp .st-key-rr_header_export [data-testid="stDownloadButton"] button *{color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:none!important;filter:none!important;box-shadow:none!important;}
+/* Actual shared form controls: same shadow correction as Sales Forecast. */
+/* Keep the form button surfaces/dimensions; remove shadows from white content only. */
+.stApp .st-key-display_panel_rr [data-testid="stFormSubmitButton"] > button,
+.stApp .st-key-display_panel_rr [data-testid="stFormSubmitButton"] > button:is(:hover,:active,:focus,:focus-visible),
+.stApp .st-key-display_panel_rr [data-testid="stFormSubmitButton"] > button *,
+.stApp .st-key-display_panel_rr [data-testid="stFormSubmitButton"] > button:is(:hover,:active,:focus,:focus-visible) * {
+    color:#fff!important; -webkit-text-fill-color:#fff!important;
+    text-shadow:none!important; filter:none!important;
+}
+.stApp .st-key-display_panel_rr [data-testid="stFormSubmitButton"] > button *,
+.stApp .st-key-display_panel_rr [data-testid="stFormSubmitButton"] > button *::before,
+.stApp .st-key-display_panel_rr [data-testid="stFormSubmitButton"] > button *::after {box-shadow:none!important; text-shadow:none!important; filter:none!important;}
+.stApp .st-key-display_panel_rr [data-testid="stFormSubmitButton"] > button :is(svg,[data-testid="stIconMaterial"]) {color:#fff!important; text-shadow:none!important; filter:none!important;}
+.stApp .st-key-display_panel_rr [data-testid="stFormSubmitButton"] > button :is(svg,[data-testid="stIconMaterial"]) [stroke]:not([stroke="none"]),
+.stApp .st-key-display_panel_rr [data-testid="stFormSubmitButton"] > button svg[stroke]:not([stroke="none"]) {stroke:#fff!important;}
+.stApp .st-key-display_panel_rr [data-testid="stFormSubmitButton"] > button svg [fill]:not([fill="none"]),
+.stApp .st-key-display_panel_rr [data-testid="stFormSubmitButton"] > button svg[fill]:not([fill="none"]) {fill:#fff!important;}
+
+.stApp .st-key-display_panel_rr [data-testid="stFormSubmitButton"] > button,
+.stApp .st-key-display_panel_rr [data-testid="stFormSubmitButton"] > button *,
+.stApp .st-key-display_panel_rr [data-testid="stFormSubmitButton"] > button::before,
+.stApp .st-key-display_panel_rr [data-testid="stFormSubmitButton"] > button::after{
+    -webkit-filter:none!important;-webkit-text-stroke:0!important;text-shadow:none!important;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -1007,7 +1142,7 @@ def _render_restock_interactions():
         export, provisional, _, misaligned = _prepare_purchase_plan(recommendations, filtered)
         export_slot.download_button("Export Historical Comparison" if misaligned else "Export Restock Plan", data=public_export(export).to_csv(index=False).encode("utf-8-sig"),
                            file_name="historical_restock_comparison.csv" if misaligned else ("purchase_plan_preliminary.csv" if provisional else "purchase_plan_for_review.csv"),
-                           mime="text/csv", type="primary", icon=":material/download:",
+                           mime="text/csv", type="primary", icon=":material/download:", key="rr_export",
                            help="Review recorded stock and forecast dates before ordering.", on_click="ignore")
 
     with st.container(key="rr_panels"):
@@ -1019,7 +1154,7 @@ def _render_restock_interactions():
                             '<p>A list of products with their stock status and restock suggestion.</p></div></div>', unsafe_allow_html=True)
                 page_size = 5
                 pages = max(1, (len(filtered) + page_size - 1) // page_size)
-                page = min(int(st.session_state.get("rr_page", 1)), pages)
+                page = max(1, min(int(st.session_state.get("rr_page", 1)), pages))
                 st.session_state["rr_page"] = page
                 with st.container(key="rr_recommendation_table"):
                     _rr_table(filtered, page, page_size)
@@ -1027,11 +1162,7 @@ def _render_restock_interactions():
                 def move_page(delta):
                     st.session_state["rr_page"] = page + delta
 
-                render_product_pagination(
-                    page, pages, len(filtered), key="rr_pagination",
-                    previous_key="rr_prev", next_key="rr_next",
-                    number_key_prefix="rr_page_num_", move_page=move_page, compact=True,
-                )
+                _rr_render_pagination(page, pages, len(filtered), move_page)
         with right:
             with st.container(key="rr_how_panel"):
                 st.markdown('<div class="rr-section"><span class="rr-section-icon">' + _rr_svg("book", 29) + '</span>'
