@@ -694,8 +694,8 @@ def _rr_render_pagination(page: int, pages: int, total: int, move_page) -> None:
                       horizontal_alignment="distribute", vertical_alignment="center", gap="small"):
         st.button("Previous", icon=":material/chevron_left:", key="rr_prev",
                   disabled=page <= 1, on_click=move_page, args=(-1,), width="content")
-        st.html('<div class="rr-page-summary"><span class="rr-page-box">' + _rr_svg("box", 21)
-                + '</span><strong aria-current="page">Page ' + str(page) + ' of ' + str(pages)
+        st.html('<div class="rr-page-summary"><span class="rr-page-box" aria-hidden="true"></span>'
+                + '<strong aria-current="page">Page ' + str(page) + ' of ' + str(pages)
                 + '</strong><span aria-hidden="true">·</span><span>' + f'{total:,} products'
                 + '</span></div>', width="content")
         with st.container(key="rr_pagination_numbers", horizontal=True, wrap=True,
@@ -984,7 +984,7 @@ div[data-testid="stDialog"]:has(.rr-detail-intro) .rr-detail-evidence{grid-templ
 .stApp .st-key-rr_pagination .rr-page-summary{display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;color:#34435c;font-size:clamp(11px,1.65cqi,21px);line-height:1.25;}
 .stApp .st-key-rr_pagination .rr-page-summary strong{color:#101a30;font-weight:800;}
 .stApp .st-key-rr_pagination .rr-page-box{width:clamp(27px,3.6cqi,46px);height:clamp(28px,3.7cqi,47px);border-radius:9px;}
-.stApp .st-key-rr_pagination .rr-page-box svg{width:65%;height:65%;}
+.stApp .st-key-rr_product_panel .st-key-rr_pagination .rr-page-box{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23dc9000%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M21%208a2%202%200%200%200-1-1.73l-7-4a2%202%200%200%200-2%200l-7%204A2%202%200%200%200%203%208v8a2%202%200%200%200%201%201.73l7%204a2%202%200%200%200%202%200l7-4A2%202%200%200%200%2021%2016Z%22%2F%3E%3Cpath%20d%3D%22m3.3%207%208.7%205%208.7-5M12%2022V12%22%2F%3E%3C%2Fsvg%3E")!important;background-repeat:no-repeat!important;background-position:center!important;background-size:65% 65%!important;}
 .stApp .st-key-rr_pagination .rr-page-ellipsis{display:flex;align-items:center;justify-content:center;min-width:16px;color:#26344a;}
 .stApp .st-key-rr_pagination button{min-height:clamp(34px,4.3cqi,55px)!important;border-radius:10px!important;font-size:clamp(12px,1.65cqi,21px)!important;font-weight:550!important;padding:5px 11px!important;white-space:nowrap!important;box-shadow:none!important;}
 .stApp .st-key-rr_pagination button *{font-size:inherit!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;text-shadow:none!important;filter:none!important;}
