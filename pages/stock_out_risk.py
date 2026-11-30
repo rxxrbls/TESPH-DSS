@@ -1539,6 +1539,24 @@ def _inject_reference_design() -> None:
         .st-key-ir_filter_panel{padding:14px!important}
     }
 
+    /* Inventory Risk filter actions: remove text/icon shadows only. */
+    :is(.st-key-ir_apply, .st-key-ir_reset) button,
+    :is(.st-key-ir_apply, .st-key-ir_reset) button * {
+        text-shadow: none !important;
+        filter: none !important;
+        -webkit-filter: none !important;
+    }
+    :is(.st-key-ir_apply, .st-key-ir_reset) button *,
+    :is(.st-key-ir_apply, .st-key-ir_reset) button::before,
+    :is(.st-key-ir_apply, .st-key-ir_reset) button::after,
+    :is(.st-key-ir_apply, .st-key-ir_reset) button *::before,
+    :is(.st-key-ir_apply, .st-key-ir_reset) button *::after {
+        text-shadow: none !important;
+        filter: none !important;
+        -webkit-filter: none !important;
+        box-shadow: none !important;
+    }
+
     </style>
     """, unsafe_allow_html=True)
 
