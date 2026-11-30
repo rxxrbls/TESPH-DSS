@@ -26,7 +26,6 @@ from utils.components import (
     page_hero_header,
     page_eyebrow,
     render_page_shell,
-    render_product_pagination,
 )
 from utils.forecast_display import format_metric, render_forecast_accuracy
 from utils.historical_forecast_view import render_historical_forecast_evaluation, render_local_scenario_holdout
@@ -1320,49 +1319,22 @@ section[data-testid="stMain"] .block-container:has(.tesph-sf-hero),
     }
 }
 
-/* Sales Forecast requested UI refinements. Page-local selectors only. */
-.tesph-sf-kpi-grid {
-    align-items:stretch; grid-auto-rows:1fr;
-    grid-template-columns:repeat(4,minmax(0,1fr));
-}
-.tesph-sf-kpi-grid .tesph-sf-kpi-card {
-    box-sizing:border-box; isolation:isolate; min-width:0;
-    min-height:152px!important; height:100%; margin:0;
-    gap:12px; padding:18px 15px 17px!important;
-    background:#fff!important; border:1px solid #eadfce!important;
-    border-radius:16px!important;
-    box-shadow:0 3px 12px rgba(91,63,22,.055)!important;
-}
-.tesph-sf-kpi-grid .tesph-sf-kpi-card::after {
-    content:""; position:absolute; inset:0!important; width:auto!important;
-    height:auto!important; z-index:-1; pointer-events:none;
-    background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20300%20140%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22w%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23fff6df%22%20stop-opacity%3D%22.35%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23f4d28c%22%20stop-opacity%3D%22.76%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M300%200V140H0C90%20127%20109%20103%20150%2086C208%2062%20256%2062%20300%200Z%22%20fill%3D%22url%28%23w%29%22%2F%3E%3Cpath%20d%3D%22M300%2042V140H76C138%20134%20169%20105%20214%2090C255%2076%20278%2064%20300%2042Z%22%20fill%3D%22%23f9dfa6%22%20fill-opacity%3D%22.45%22%2F%3E%3Cpath%20d%3D%22M300%2074V140H157C211%20128%20249%20109%20300%2074Z%22%20fill%3D%22%23efc56b%22%20fill-opacity%3D%22.24%22%2F%3E%3C%2Fsvg%3E") right bottom / 100% 100% no-repeat!important;
-}
-.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle {
-    box-sizing:border-box; flex:0 0 43px; width:43px!important;
-    height:43px!important; min-width:43px!important; margin:0;
-    border:1px solid #f2e0b8!important;
-    background:linear-gradient(145deg,#fffaf0,#fff0ce)!important;
-}
-.tesph-sf-kpi-grid .tesph-sf-kpi-body {min-width:0; align-self:flex-start;}
-.tesph-sf-kpi-grid .tesph-sf-kpi-label {
-    font-size:.86rem!important; font-weight:700!important; color:#162033!important;
-    line-height:1.35; margin:0 0 .45rem; overflow-wrap:anywhere;
-}
-.tesph-sf-kpi-grid .tesph-sf-kpi-value {
-    font-size:clamp(1.12rem,1.55vw,1.48rem)!important;
-    line-height:1.25; font-weight:800!important; overflow-wrap:anywhere;
-}
+/* Reference-matched summary cards: only the four forecast KPIs. */
+.tesph-sf-kpi-grid {align-items:stretch;grid-auto-rows:1fr;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px!important;container-type:inline-size;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-card {box-sizing:border-box;isolation:isolate;min-width:0;min-height:202px!important;height:100%;margin:0;gap:21px;padding:19px 21px 25px!important;background:linear-gradient(145deg,#fffdfb 0%,#fbf7ee 100%)!important;border:1px solid #f4ce8a!important;border-radius:19px!important;box-shadow:0 5px 13px rgba(153,97,17,.10)!important;align-items:flex-start;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-card::after {content:"";position:absolute;inset:0!important;width:auto!important;height:auto!important;z-index:-1;pointer-events:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20345%20202%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22w%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23fff6e4%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23f9df9f%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M0%20202H345V158C305%20184%20256%20184%20202%20197C177%20202%20157%20202%200%20202Z%22%20fill%3D%22url%28%23w%29%22%20opacity%3D%22.75%22%2F%3E%3Cpath%20d%3D%22M165%20202C230%20196%20287%20190%20345%20175V202Z%22%20fill%3D%22%23ffe7b2%22%20opacity%3D%22.34%22%2F%3E%3C%2Fsvg%3E") right bottom / 100% 100% no-repeat!important;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle {box-sizing:border-box;flex:0 0 60px;width:60px!important;height:60px!important;min-width:60px!important;margin:0;border:0!important;border-radius:17px!important;background:linear-gradient(145deg,#fff9ec,#fce9be)!important;box-shadow:0 5px 13px rgba(194,135,29,.09)!important;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle::before {width:36px!important;height:36px!important;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-body {min-width:0;align-self:flex-start;padding-top:9px;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-label {font-size:16px!important;font-weight:800!important;color:#101b31!important;line-height:1.3;margin:0 0 20px;overflow-wrap:break-word;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-value {font-size:30px!important;line-height:1.12;font-weight:800!important;letter-spacing:-.025em;color:#101b31!important;overflow-wrap:anywhere;}
 .tesph-sf-kpi-grid .tesph-sf-kpi-value-product {overflow-wrap:anywhere;}
-.tesph-sf-kpi-grid .tesph-sf-kpi-sub {
-    font-size:.77rem; line-height:1.45; margin-top:.45rem;
-    color:#59677d; overflow-wrap:anywhere;
-}
-.tesph-sf-kpi-grid .tesph-sf-kpi-sub :is(.tesph-sf-badge-good,.tesph-sf-badge-warn) {
-    display:inline; font-weight:500; color:#59677d;
-}
+.tesph-sf-kpi-grid .tesph-sf-kpi-sub {font-size:15px;line-height:1.48;margin-top:10px;color:#475569;overflow-wrap:anywhere;}
+.tesph-sf-kpi-grid .tesph-sf-kpi-sub :is(.tesph-sf-badge-good,.tesph-sf-badge-warn) {display:inline;font-weight:400;color:#475569;}
+@container (max-width:1300px) {.tesph-sf-kpi-grid .tesph-sf-kpi-card{gap:13px;padding:17px 15px 24px!important;min-height:190px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle{flex-basis:48px;width:48px!important;height:48px!important;min-width:48px!important;border-radius:14px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle::before{width:30px!important;height:30px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-label{font-size:14px!important;margin-bottom:14px}.tesph-sf-kpi-grid .tesph-sf-kpi-value{font-size:25px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-sub{font-size:13px;}}
+@container (max-width:970px) {.tesph-sf-kpi-grid .tesph-sf-kpi-card{gap:10px;padding:14px 12px 22px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle{flex-basis:40px;width:40px!important;height:40px!important;min-width:40px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-icon-circle::before{width:26px!important;height:26px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-value{font-size:21px!important}.tesph-sf-kpi-grid .tesph-sf-kpi-label{font-size:13px!important;}}
 @media(max-width:1100px){.tesph-sf-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
-@media(max-width:640px){.tesph-sf-kpi-grid{grid-template-columns:1fr;}}
+@media(max-width:640px){.tesph-sf-kpi-grid{grid-template-columns:1fr;gap:12px!important;}.tesph-sf-kpi-grid .tesph-sf-kpi-card{min-height:150px!important;}}
 /* Stretch the two existing chart cards, never their Vega charts or nested legend columns. */
 [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(1) .st-key-sf_chart_left):has(> [data-testid="stColumn"]:nth-child(2) .st-key-sf_chart_right) {
     align-items:stretch!important;
@@ -1376,46 +1348,45 @@ section[data-testid="stMain"] .block-container:has(.tesph-sf-hero),
 :is(.st-key-sf_chart_left,.st-key-sf_chart_right) {
     flex:1 1 auto; min-width:0; box-sizing:border-box;
 }
-/* Keep the existing empty illustration and allow its panel to grow naturally. */
-.st-key-sf_chart_right .tesph-sf-category-empty {min-width:0;}
-/* Accessible forecast notes stay within their dedicated page-local wrapper. */
-.st-key-sf_restock_note [data-testid="stExpander"] {
-    border-color:#ead5ae; background:#fff; border-radius:10px;
-}
-/* Existing Streamlit pagination callbacks, restyled only for this page. */
-.st-key-sf_pagination {min-width:0;}
-.st-key-sf_pagination [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-sf_prev_page):has(> [data-testid="stColumn"] .st-key-sf_next_page) {
-    align-items:center!important; flex-wrap:wrap; gap:10px!important;
-}
-.st-key-sf_pagination [data-testid="stColumn"]:has(.st-key-sf_prev_page),
-.st-key-sf_pagination [data-testid="stColumn"]:has(.st-key-sf_next_page) {flex:0 1 auto!important; width:auto!important; min-width:0!important;}
-.st-key-sf_pagination [data-testid="stColumn"]:has(.st-key-sf_pagination_numbers) {flex:1 1 220px!important; min-width:0!important; width:auto!important;}
-.st-key-sf_pagination .st-key-sf_pagination_numbers {justify-content:center!important; align-items:center!important; flex-wrap:wrap!important;}
-.st-key-sf_pagination .st-key-sf_pagination_numbers [data-testid="stElementContainer"]:has(.tesph-product-page-summary) {flex:1 0 100%!important; width:100%!important; max-width:100%!important;}
-.st-key-sf_pagination .tesph-product-page-summary {display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:6px; text-align:center; color:#59677d; font-size:.78rem; margin:0 0 3px;}
-.st-key-sf_pagination .tesph-product-page-summary strong {color:#162033; font-weight:750;}
-.st-key-sf_pagination :is(.st-key-sf_prev_page,.st-key-sf_next_page) button,
-.st-key-sf_pagination [class*="st-key-sf_page_number_"] button {
-    min-height:35px!important; border-radius:8px!important; font-size:.8rem!important;
-    font-weight:700!important; padding:5px 10px!important; white-space:nowrap;
-    text-shadow:none!important; filter:none!important; box-shadow:none!important;
-}
-.st-key-sf_pagination [class*="st-key-sf_page_number_"] button {min-width:34px!important; padding:5px 8px!important; background:#fff!important; border:1px solid #e6ded1!important; color:#334155!important;}
-.st-key-sf_pagination :is(.st-key-sf_prev_page,.st-key-sf_next_page) button:not(:disabled),
-.st-key-sf_pagination [class*="st-key-sf_page_number_"] button:is([kind="primary"],[data-testid="stBaseButton-primary"]) {
-    background:#a76c08!important; border:1px solid #a76c08!important; color:#fff!important;
-}
-.st-key-sf_pagination :is(.st-key-sf_prev_page,.st-key-sf_next_page) button:not(:disabled):hover,
-.st-key-sf_pagination [class*="st-key-sf_page_number_"] button:is([kind="primary"],[data-testid="stBaseButton-primary"]):hover {background:#945e06!important; border-color:#945e06!important;}
-.st-key-sf_pagination [class*="st-key-sf_page_number_"] button:is([kind="secondary"],[data-testid="stBaseButton-secondary"]):hover {background:#fff7e6!important; border-color:#d7af68!important;}
-.st-key-sf_pagination :is(.st-key-sf_prev_page,.st-key-sf_next_page) button:disabled {background:#f0eeeb!important; border:1px solid #e4e0da!important; color:#817b72!important; opacity:1!important; cursor:not-allowed;}
-.st-key-sf_pagination :is(.st-key-sf_prev_page,.st-key-sf_next_page,[class*="st-key-sf_page_number_"]) button * {color:inherit!important; -webkit-text-fill-color:currentColor!important; text-shadow:none!important; filter:none!important;}
-.st-key-sf_pagination button:focus-visible {outline:2px solid #a76c08!important; outline-offset:2px;}
+/* Let the empty panel occupy the remaining height of the right chart card. */
+.st-key-sf_chart_right :is([data-testid="stVerticalBlock"],[data-testid="stLayoutWrapper"],[data-testid="stElementContainer"],[data-testid="stHtml"]):has(.tesph-sf-category-empty):not(:has(.tesph-sf-chart-right-marker)) {display:flex;flex-direction:column;flex:1 1 auto;min-width:0;}
+.st-key-sf_chart_right .tesph-sf-category-empty {flex:1 1 auto;min-width:0;}
+/* Product Forecast: compact reference-style gold navigation bar. */
+.st-key-sf_pagination {box-sizing:border-box;min-width:0;background:#fcf9f6!important;border:1px solid #eee2d4!important;border-radius:12px!important;padding:12px 15px!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;flex-wrap:wrap!important;}
+.st-key-sf_pagination :is(.st-key-sf_pagination_numbers,.st-key-sf_pagination_summary){align-items:center!important;gap:6px!important;flex-wrap:wrap!important;min-width:0;}
+.st-key-sf_pagination_numbers {justify-content:center!important;}
+.st-key-sf_pagination .tesph-product-page-summary {display:flex;align-items:center;justify-content:center;gap:9px;white-space:nowrap;color:#59677d;font-size:12px;line-height:1.2;padding:0 12px;border-left:1px solid #efdfcb;border-right:1px solid #efdfcb;}
+.st-key-sf_pagination .tesph-product-page-summary strong{color:#162033;font-weight:750;}
+.st-key-sf_pagination .tesph-sf-pagination-box{width:26px;height:26px;display:grid;place-items:center;border:1px solid #f4e6cd;border-radius:7px;background:#fff6e5;color:#d68d00;flex:none;}
+.st-key-sf_pagination .tesph-sf-pagination-box::before{content:"";width:16px;height:16px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d68d00%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m12%202%209%205-9%205-9-5%209-5ZM3%207v10l9%205%209-5V7M12%2012v10%22%2F%3E%3C%2Fsvg%3E");}
+.st-key-sf_pagination .tesph-sf-pagination-ellipsis{display:flex;align-items:center;justify-content:center;min-width:16px;height:28px;color:#64748b;font-size:14px;}
+.st-key-sf_pagination :is(.st-key-sf_prev_page,.st-key-sf_next_page,[class*="st-key-sf_page_number_"]) button {min-height:29px!important;height:29px!important;border-radius:7px!important;font-size:12px!important;font-weight:650!important;padding:3px 12px!important;white-space:nowrap;text-shadow:none!important;filter:none!important;box-shadow:none!important;}
+.st-key-sf_pagination [class*="st-key-sf_page_number_"] button{min-width:28px!important;padding:3px 7px!important;background:#fcfaf7!important;border:1px solid #eee3d4!important;color:#334155!important;}
+.st-key-sf_pagination :is(.st-key-sf_prev_page,.st-key-sf_next_page) button:not(:disabled),.st-key-sf_pagination [class*="st-key-sf_page_number_"] button:is([kind="primary"],[data-testid="stBaseButton-primary"]){background:#db9300!important;border:1px solid #db9300!important;color:#fff!important;}
+.st-key-sf_pagination :is(.st-key-sf_prev_page,.st-key-sf_next_page) button:not(:disabled):hover,.st-key-sf_pagination [class*="st-key-sf_page_number_"] button:is([kind="primary"],[data-testid="stBaseButton-primary"]):hover{background:#c78300!important;border-color:#c78300!important;}
+.st-key-sf_pagination [class*="st-key-sf_page_number_"] button:is([kind="secondary"],[data-testid="stBaseButton-secondary"]):hover{background:#fff5e3!important;border-color:#eac47e!important;}
+.st-key-sf_pagination :is(.st-key-sf_prev_page,.st-key-sf_next_page) button:disabled{background:#eae3d7!important;border:1px solid #eae3d7!important;color:#a39988!important;opacity:1!important;cursor:not-allowed;}
+.st-key-sf_pagination :is(.st-key-sf_prev_page,.st-key-sf_next_page,[class*="st-key-sf_page_number_"]) button *{color:inherit!important;-webkit-text-fill-color:currentColor!important;text-shadow:none!important;filter:none!important;}
+.st-key-sf_pagination button:focus-visible{outline:2px solid #a76c08!important;outline-offset:2px;}
+@media(max-width:700px){.st-key-sf_pagination{justify-content:center!important;}.st-key-sf_pagination .tesph-product-page-summary{border:0;padding:0;}}
+/* Table shell, header and export action follow the reference without changing columns. */
+.st-key-sf_product_table{background:#fcf9f6!important;position:relative;isolation:isolate;border:1px solid #eee2d4!important;border-radius:14px!important;}
+.st-key-sf_product_table [data-testid="stHorizontalBlock"]:has(.tesph-sf-product-heading):has(.st-key-sf_export_btn){background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20700%2065%22%20preserveAspectRatio%3D%22none%22%3E%3Cpath%20d%3D%22M370%200H700V0C520%2070%20400%2065%20220%2065C350%2052%20416%2031%20450%200Z%22%20fill%3D%22%23fff2d7%22%20opacity%3D%22.63%22%2F%3E%3Cpath%20d%3D%22M550%200H630C543%2046%20480%2055%20400%2062C466%2045%20515%2025%20550%200Z%22%20fill%3D%22%23f9dda4%22%20opacity%3D%22.53%22%2F%3E%3C%2Fsvg%3E") top right/100% 100% no-repeat;min-height:58px;align-items:center!important;}
+.st-key-sf_product_table .tesph-sf-product-heading{gap:12px!important;}
+.st-key-sf_product_table .tesph-sf-product-heading-icon{color:#db9300!important;}
+.st-key-sf_product_table .st-key-sf_export_btn button{background:#fffdf9!important;color:#b77908!important;border:1px solid #edd7b3!important;border-radius:8px!important;box-shadow:0 2px 5px rgba(153,97,17,.06)!important;text-shadow:none!important;}
+.st-key-sf_product_table .st-key-sf_export_btn button *{color:inherit!important;-webkit-text-fill-color:currentColor!important;text-shadow:none!important;filter:none!important;}
+.st-key-sf_product_table .tesph-sf-table-wrap{border:1px solid #eee1cd!important;border-radius:12px!important;background:#fdfaf7!important;}
+.st-key-sf_product_table table.tesph-sf-table{background:#fdfaf7!important;}
+.st-key-sf_product_table table.tesph-sf-table th{background:#fbf1df!important;color:#172237!important;font-weight:750!important;}
+.st-key-sf_product_table table.tesph-sf-table td{padding:12px!important;border-bottom:1px solid #f1e9de!important;}
+.st-key-sf_product_table .tesph-sf-prod-thumb{background:#fff5e4!important;border:1px solid #f1e3ca!important;border-radius:9px!important;}
+.st-key-sf_product_table .tesph-sf-product-package-symbol{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23d68d00%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m12%202%209%205-9%205-9-5%209-5ZM3%207v10l9%205%209-5V7M12%2012v10%22%2F%3E%3C%2Fsvg%3E")!important;}
 /* Display-only identifiers and reliability badges, independent of global icon CSS. */
 .tesph-sf-table .tesph-sf-item-code-badge {
     display:inline-flex; align-items:center; gap:4px; width:fit-content; max-width:100%;
-    margin-top:4px; padding:3px 7px; border:1px solid #e5e7eb; border-radius:999px;
-    background:#f1f3f5; color:#526079; font-size:.72rem; line-height:1.25;
+    margin-top:4px; padding:3px 8px; border:0; border-radius:999px;
+    background:#eaeaea; color:#526079; font-size:.72rem; line-height:1.25;
     font-weight:600; overflow-wrap:anywhere;
 }
 .tesph-sf-table .tesph-sf-item-code-badge > span {min-width:0; overflow-wrap:anywhere;}
@@ -1430,13 +1401,13 @@ section[data-testid="stMain"] .block-container:has(.tesph-sf-hero),
     border-radius:999px; font-size:.78rem; line-height:1.2; font-weight:700;
     white-space:nowrap; font-variant-numeric:tabular-nums;
 }
-.tesph-sf-table .tesph-sf-rel-high {background:#e0f5e7; color:#15803d;}
-.tesph-sf-table .tesph-sf-rel-med {background:#fff2cb; color:#926108;}
-.tesph-sf-table .tesph-sf-rel-low {background:#fde7e7; color:#b91c1c;}
+.tesph-sf-table .tesph-sf-rel-high {background:#dcf5df; color:#178526;}
+.tesph-sf-table .tesph-sf-rel-med {background:#fceec8; color:#a66b04;}
+.tesph-sf-table .tesph-sf-rel-low {background:#fbdcda; color:#c41b19;}
 .tesph-sf-table .tesph-sf-rel-na {background:#edf0f3; color:#64748b;}
 .tesph-sf-table .tesph-sf-item-code-badge::before { background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2364748B%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204h8l10%2010-7%207L3%2010V4Z%22%2F%3E%3Ccircle%20cx%3D%227.5%22%20cy%3D%228%22%20r%3D%221.1%22%2F%3E%3C%2Fsvg%3E"); }
 .tesph-sf-table .tesph-sf-rel-high::before { background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2315803D%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3Cpath%20d%3D%22m8%2012%202.5%202.5%205.5-6%22%2F%3E%3C%2Fsvg%3E"); }
-.tesph-sf-table .tesph-sf-rel-med::before { background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23A16B08%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3Cpath%20d%3D%22M12%207v5l3%202%22%2F%3E%3C%2Fsvg%3E"); }
+.tesph-sf-table .tesph-sf-rel-med::before {background-image:none;flex:0 0 7px;width:7px;height:7px;border-radius:50%;background:#cf9009;}
 .tesph-sf-table .tesph-sf-rel-low::before { background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23B91C1C%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3Cpath%20d%3D%22M12%207.5v5M12%2016h.01%22%2F%3E%3C%2Fsvg%3E"); }
 .tesph-sf-table .tesph-sf-rel-na::before { background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2364748B%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3Cpath%20d%3D%22M8%2012h8%22%2F%3E%3C%2Fsvg%3E"); }
 /* Keep the form button surfaces/dimensions; remove shadows from white content only. */
@@ -1697,8 +1668,8 @@ def _render_category_demand_empty_state() -> None:
         box-sizing: border-box;
         width: 100%;
         min-width: 0;
-        min-height: 209px;
-        padding: 24px 12px;
+        min-height: 320px;
+        padding: 34px 16px;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -1712,11 +1683,11 @@ def _render_category_demand_empty_state() -> None:
       .tesph-sf-category-empty > .tesph-sf-category-empty-art {{
         display: block;
         flex-shrink: 0;
-        width: 160px;
+        width: 196px;
         max-width: 100%;
         height: auto;
         aspect-ratio: 160 / 96;
-        margin: 0 0 10px;
+        margin: 0 0 17px;
         object-fit: contain;
       }}
       .tesph-sf-category-empty > .tesph-sf-category-empty-title {{
@@ -1744,6 +1715,35 @@ def _render_category_demand_empty_state() -> None:
       <p class="tesph-sf-category-empty-copy">Try changing your filters or selecting a different period.</p>
     </div>
     """)
+
+
+def _render_forecast_pagination(page: int, page_count: int, total: int, move_page) -> None:
+    """Compact reference-style navigation using native Streamlit callbacks."""
+    if page_count <= 5:
+        numbers = list(range(1, page_count + 1))
+    elif page <= 3:
+        numbers = [1, 2, 3, 4, None, page_count]
+    elif page >= page_count - 2:
+        numbers = [1, None, *range(page_count - 3, page_count + 1)]
+    else:
+        numbers = [1, None, page - 1, page, page + 1, None, page_count]
+    with st.container(key="sf_pagination", horizontal=True,
+                      horizontal_alignment="distribute", vertical_alignment="center", gap="small"):
+        st.button("Previous", icon=":material/chevron_left:", key="sf_prev_page",
+                  disabled=page <= 1, on_click=move_page, args=(-1,), width="content")
+        st.html(f'<div class="tesph-product-page-summary"><span class="tesph-sf-pagination-box" aria-hidden="true"></span>'
+                f'<strong>Page {page} of {page_count}</strong><span aria-hidden="true">•</span><span>{total:,} products</span></div>')
+        with st.container(key="sf_pagination_numbers", horizontal=True,
+                          horizontal_alignment="center", vertical_alignment="center", gap=None):
+            for number in numbers:
+                if number is None:
+                    st.html('<span class="tesph-sf-pagination-ellipsis" aria-hidden="true">…</span>')
+                else:
+                    st.button(str(number), key=f"sf_page_number_{number}",
+                              type="primary" if number == page else "secondary",
+                              on_click=move_page, args=(number - page,), width="content")
+        st.button("Next ›", key="sf_next_page", disabled=page >= page_count,
+                  on_click=move_page, args=(1,), width="content")
 
 
 def _forecast_item_code_badge(row) -> str:
@@ -2239,18 +2239,6 @@ def _render_forecast_interactions():
         guidance_details += "Inventory decisions use the full seven-day forecast."
     guidance_details += " Reliability scores require validated positive test sales; unavailable reliability is not zero percent."
     before_restock(guidance)
-    historical_note = is_historical_mode or (
-        active_horizon is not None
-        and pd.Timestamp(active_horizon[1]).normalize() < pd.Timestamp.today().normalize()
-    )
-    note_label = (
-        "Historical estimate — not current purchasing advice · View forecast limitations"
-        if historical_note else "Forecast limitations and data reliability"
-    )
-    with st.container(key="sf_restock_note"):
-        with st.expander(note_label, expanded=False, icon=":material/info:"):
-            st.write(guidance_details.strip())
-
     period_bounds = (active_horizon[0].date(), active_horizon[1].date()) if active_horizon else None
     period_field = ("Forecast dates", "range", period_bounds, period_bounds) if period_bounds else ("Forecast dates", "select", "Unavailable", ("Unavailable",))
     base_period_bounds = (horizon[0].date(), horizon[1].date()) if horizon else None
@@ -2514,7 +2502,7 @@ def _render_forecast_interactions():
                   <div class="tesph-sf-card-title-group">
                     <span class="tesph-sf-card-title-icon">{icon_svg("bar_chart", size=27, color="#D99612")}</span>
                     <div>
-                      <h3 class="tesph-sf-card-title">Historical Forecast Demand ({horizon_display})</h3>
+                      <h3 class="tesph-sf-card-title" title="{escape(guidance_details.strip(), quote=True)}">Historical Forecast Demand ({horizon_display})</h3>
                       <p class="tesph-sf-card-sub">See the estimated number of units to be sold each day across the historical horizon.</p>
                     </div>
                   </div>
@@ -2569,7 +2557,7 @@ def _render_forecast_interactions():
     # ==============================================================================
     # SECTION E — PRODUCT FORECAST TABLE & EXPORT REPORT
     # ==============================================================================
-    with st.container(border=True):
+    with st.container(border=True, key="sf_product_table"):
         st.markdown('<div class="tesph-sf-table-marker"></div>', unsafe_allow_html=True)
 
         tbl_hdr_col, tbl_btn_col = st.columns([3, 1.25], gap="small", vertical_alignment="center")
@@ -2642,7 +2630,7 @@ def _render_forecast_interactions():
                 '<div class="tesph-sf-table-wrap" role="region" aria-label="Product forecast results" tabindex="0">',
                 '<table class="tesph-sf-table">',
                 "<thead><tr>",
-                '<th class="center">#</th>',
+                '<th class="center">Rank</th>',
                 "<th>Product</th>",
                 "<th>Category</th>",
                 '<th class="num">Expected Demand (Units)</th>',
@@ -2662,11 +2650,7 @@ def _render_forecast_interactions():
             def move_page(delta):
                 st.session_state["sf_page"] = st.session_state.get("sf_page", 1) + delta
 
-            render_product_pagination(
-                page, page_count, len(filtered_sku_tbl), key="sf_pagination",
-                previous_key="sf_prev_page", next_key="sf_next_page",
-                number_key_prefix="sf_page_number_", move_page=move_page,
-            )
+            _render_forecast_pagination(page, page_count, len(filtered_sku_tbl), move_page)
             start_row = (page - 1) * page_size
             for idx, row in filtered_sku_tbl.iloc[start_row:start_row + page_size].iterrows():
                 rank_num = idx + 1
