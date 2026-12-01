@@ -1670,6 +1670,17 @@ def _inject_reference_design() -> None:
     .ir-applied-period{border:1px solid #d4e3f6;border-radius:8px;background:#e8f1fb;color:#16477e;padding:8px 12px;font-size:12px;line-height:1.45;}
     .ir-applied-period strong{color:#12447c;}
     @media(max-width:760px){.ir-filter-description{border:0;padding:0;margin:0;flex-basis:100%}.st-key-ir_assessment_layout,.st-key-ir_combined_filters{padding:12px!important}}
+     .st-key-ir_panels .st-key-ir_legend_panel {
+        height: auto !important;
+        padding-bottom: 35px !important;
+    }
+
+    .st-key-ir_legend_panel .ir-legend-row:last-child {
+        margin-bottom: 20px !important;
+    }
+
+    </style>
+    """, unsafe_allow_html=True)
     </style>
     """, unsafe_allow_html=True)
 
@@ -1793,17 +1804,6 @@ with st.spinner("Preparing inventory risk assessment..."):
     ensure_derived_outputs_for_active_dataset(include_analytics=False, include_prescriptive=True)
 render_page_shell("Inventory Risk", "Business Insights · Predictive")
 
-/* Extra bottom spacing for the risk legend panel */
-.st-key-ir_panels .st-key-ir_legend_panel {
-    height: auto !important;
-    min-height: 0 !important;
-    padding-bottom: 35px !important;
-    box-sizing: border-box !important;
-}
-
-.st-key-ir_legend_panel .ir-legend-row:last-child {
-    margin-bottom: 20px !important;
-}
 _inject_reference_design()
 
 forecast_results = get_forecast_results()
