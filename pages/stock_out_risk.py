@@ -1212,6 +1212,10 @@ def _inject_reference_design() -> None:
             overflow: hidden;
             background: #ffffff;
         }
+
+        .st-key-ir_legend_panel {
+    padding-bottom: 28px !important;
+}
         .ir-table-scroll {
             max-height: 200px;
             overflow-y: auto;
