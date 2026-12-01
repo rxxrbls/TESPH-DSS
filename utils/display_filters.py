@@ -143,8 +143,15 @@ def coverage_title(title, description, categories=()):
     )
 
 
-def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=None):
-    """Render form fields and return their last submitted values."""
+def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=None,
+                 field_labels=None, option_labels=None, compact=False):
+    """Render a form and return its last submitted values.
+
+    Optional presentation labels never replace the underlying filter values or
+    their identity. Compact styling is opt-in, so other pages keep their layout.
+    """
+    field_labels = field_labels or {}
+    option_labels = option_labels or {}
     state_key = f"{page}_display_filters"
     identity = (st.session_state.get("authenticated_username"),
                 st.session_state.get("active_dataset_id"),
@@ -281,6 +288,7 @@ def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=
             if kind != "range":
                 st.session_state.setdefault(key, applied[index])
             with column:
+                label = field_labels.get(index, label)
                 if kind == "range":
                     value = st.date_input(label, value=tuple(applied[index]), min_value=options[0],
                                           max_value=options[1], key=key)
@@ -306,11 +314,18 @@ def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=
                             key=key,
                         )
                 elif kind == "search":
-                    value = st.text_input(label, key=key, placeholder="Search product, item code or reference")
+                    value = st.text_input(label, key=key, placeholder=(
+                        "Name, item code or reference" if compact else "Search product, item code or reference"
+                    ))
                 elif kind == "multi":
                     value = st.multiselect(label, options, key=key, placeholder=ALL_CATEGORIES)
                 else:
-                    value = st.selectbox(label, options, key=key, disabled=len(options) == 1)
+                    if index in option_labels:
+                        labels = option_labels[index]
+                        value = st.selectbox(label, options, key=key, disabled=len(options) == 1,
+                                             format_func=lambda value, labels=labels: labels.get(value, str(value)))
+                    else:
+                        value = st.selectbox(label, options, key=key, disabled=len(options) == 1)
                 draft.append(value)
         with columns[-2]:
             submitted = st.form_submit_button("Apply Filters", type="primary",
@@ -358,7 +373,8 @@ def sales_filters(page, transactions, *, search=False, sales_status=False, rende
     return selected, period[1]
 
 
-def exact_product_filter(page, frame, *, key_column="SKU", name_column="Product", sku_column="SKU"):
+def exact_product_filter(page, frame, *, key_column="SKU", name_column="Product", sku_column="SKU",
+                         compact=False):
     """Choose a stable identifier from the already scoped, filtered output."""
     choices = product_choices(frame, key_column, name_column, sku_column)
     key = f"{page}_exact_product"
@@ -370,7 +386,7 @@ def exact_product_filter(page, frame, *, key_column="SKU", name_column="Product"
             st.session_state["sp_review_page"] = 1
     st.html("""<style>[class*='st-key-select_product_']{border:1px solid #e8bd72;border-radius:13px;background:#fff;padding:12px 15px}[class*='st-key-select_product_'] [data-testid='stHorizontalBlock']{align-items:center}.tesph-select-heading{display:flex;gap:12px;align-items:center;color:#17243b}.tesph-select-heading svg{flex:none;color:#b87806;background:#fff0cf;border-radius:10px;padding:8px;box-sizing:content-box}.tesph-select-heading div{border-left:1px solid #ead5ae;padding-left:12px}.tesph-select-heading strong{display:block}.tesph-select-heading small{font-size:.8rem}</style>""")
     with st.container(key=f"select_product_{page}"):
-        label_col, input_col = st.columns((1, 2), vertical_alignment="center")
+        label_col, input_col = st.columns((1, 2.2) if compact else (1, 2), vertical_alignment="center")
         with label_col:
             if page in ("sales", "sf", "ir", "rr", "pf"):
                 icon = '<span class="tesph-select-cube" aria-hidden="true"></span>'
@@ -378,7 +394,10 @@ def exact_product_filter(page, frame, *, key_column="SKU", name_column="Product"
                 icon = '<svg aria-hidden="true" width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 2 9 5-9 5-9-5 9-5ZM3 7v10l9 5 9-5V7M12 12v10"/></svg>'
             st.html(
                 '<div class="tesph-select-heading">' + icon
-                + '<div><strong>Select Product</strong><small>Select the product, item code or reference to include.</small></div></div>'
+                + '<div><strong>Select Product</strong><small>'
+                + ('Choose one product or keep all matching products.' if compact else
+                   'Select the product, item code or reference to include.')
+                + '</small></div></div>' 
             )
         with input_col:
             selected = st.selectbox("Select Product", ["", *choices], key=key, label_visibility="collapsed",
