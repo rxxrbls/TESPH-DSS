@@ -420,3 +420,103 @@ def supports_date(selection, available, label):
         st.info(f"Saved results are available only for the {label.lower()} of {available:%B %d, %Y}.")
     return False
 
+
+
+# Compact presentation for Restock Recommendations and Product Priorities only.
+# Inventory Risk and other pages retain their existing styles and widget identities.
+def compact_filter_heading(title, description, icon="filter"):
+    from urllib.parse import quote
+    paths = {
+        "calendar": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+        "filter": '<path d="M4 4h16l-6 8v7l-4-2v-5Z"/>',
+    }
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+           'stroke="#b87806" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'
+           + paths[icon] + '</svg>')
+    st.html('<div class="tesph-compact-filter-heading"><span class="tesph-compact-filter-symbol">'
+            '<img src="data:image/svg+xml,' + quote(svg, safe="") + '" width="23" height="23" alt="" aria-hidden="true">'
+            '</span><strong>' + escape(title) + '</strong><span class="tesph-compact-filter-description">'
+            + escape(description) + '</span></div>')
+
+
+def compact_assessment_dates(context):
+    """Show applied dates, not the unsubmitted date picker value."""
+    def date_text(key):
+        value = saved_date(context.get(key))
+        return value.strftime("%b %d, %Y") if value is not None else "Not available"
+    historical = not context.get("Operational Date Candidate") or context.get("Historical Comparison Only", False)
+    label = "Historical comparison only" if historical else "Selected assessment"
+    st.html('<div class="tesph-compact-applied-period"><strong>' + escape(label)
+            + '</strong> &nbsp;·&nbsp; Expected sales: ' + escape(date_text("Forecast Start") + ' – ' + date_text("Forecast End"))
+            + ' &nbsp;·&nbsp; Stock recorded: ' + escape(date_text("Stock Snapshot Date")) + '</div>')
+
+
+def compact_filter_styles(page):
+    """Scoped CSS for the two new compact layouts; no global filter restyling."""
+    if page not in ("rr", "pf"):
+        raise ValueError("Unsupported compact filter page")
+    css = """
+    .stApp :is(.st-key-PAGE_assessment_layout,.st-key-PAGE_combined_filters){
+        box-sizing:border-box!important;min-width:0!important;background:#fff!important;
+        border:1px solid #ead8bf!important;border-radius:15px!important;
+        padding:13px 18px 14px!important;box-shadow:0 3px 10px #6c46100b!important;
+    }
+    .stApp .st-key-PAGE_assessment_layout .st-key-display_panel_ha,
+    .stApp .st-key-PAGE_combined_filters .st-key-display_panel_PAGE{
+        border:0!important;padding:0!important;background:transparent!important;box-shadow:none!important;
+    }
+    .stApp :is(.st-key-PAGE_assessment_layout,.st-key-PAGE_combined_filters) [data-testid="stForm"]{
+        padding:0!important;border:0!important;background:transparent!important;
+    }
+    .stApp :is(.st-key-PAGE_assessment_layout,.st-key-PAGE_combined_filters) [data-testid="stHorizontalBlock"]{
+        gap:10px!important;align-items:flex-end!important;flex-wrap:wrap!important;
+    }
+    .stApp :is(.st-key-PAGE_assessment_layout,.st-key-PAGE_combined_filters) [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]{
+        flex:1 1 min(100%,8rem)!important;min-width:0!important;width:auto!important;
+    }
+    .stApp .st-key-PAGE_assessment_layout [data-testid="stColumn"]:has([data-testid="stSelectbox"]),
+    .stApp .st-key-PAGE_assessment_layout [data-testid="stColumn"]:has([data-testid="stDateInput"]){
+        flex:1.35 1 min(100%,12rem)!important;
+    }
+    .stApp .st-key-PAGE_combined_filters [data-testid="stColumn"]:has([data-testid="stTextInput"]){
+        flex:1.55 1 min(100%,12rem)!important;
+    }
+    .stApp :is(.st-key-PAGE_assessment_layout,.st-key-PAGE_combined_filters) [data-testid="stColumn"]:has(button[kind="primaryFormSubmit"]){flex:.85 1 min(100%,8rem)!important;}
+    .stApp :is(.st-key-PAGE_assessment_layout,.st-key-PAGE_combined_filters) [data-testid="stColumn"]:has(button[kind="secondaryFormSubmit"]){flex:.55 1 min(100%,5rem)!important;}
+    .stApp :is(.st-key-PAGE_assessment_layout,.st-key-PAGE_combined_filters) .tesph-compact-filter-heading{
+        display:flex;align-items:center;gap:11px;flex-wrap:wrap;color:#14213b;margin:0 0 3px;line-height:1.3;
+    }
+    .tesph-compact-filter-heading strong{font-size:18px;font-weight:800;}
+    .tesph-compact-filter-symbol{display:grid;place-items:center;width:35px;height:35px;flex:none;border-radius:9px;background:#fff1d6;color:#b87806;}
+    .tesph-compact-filter-symbol img{display:block!important;visibility:visible!important;opacity:1!important;width:23px!important;height:23px!important;object-fit:contain;filter:none!important;}
+    .tesph-compact-filter-description{border-left:1px solid #ead8bf;padding-left:14px;margin-left:3px;color:#45536b;font-size:12px;}
+    .stApp :is(.st-key-PAGE_assessment_layout,.st-key-PAGE_combined_filters) [data-testid="stWidgetLabel"] p{font-size:12px!important;font-weight:700!important;color:#16223a!important;}
+    .stApp :is(.st-key-PAGE_assessment_layout,.st-key-PAGE_combined_filters) [data-baseweb="select"] > div,
+    .stApp :is(.st-key-PAGE_assessment_layout,.st-key-PAGE_combined_filters) [data-baseweb="input"]{
+        box-sizing:border-box!important;min-height:40px!important;border-radius:9px!important;border:1px solid #e5e7eb!important;
+        background:#f0f2f4!important;box-shadow:none!important;font-size:13px!important;
+    }
+    .stApp .st-key-PAGE_combined_filters [data-testid="stTextInput"] [data-baseweb="input"]{background:#fff!important;}
+    .stApp :is(.st-key-PAGE_assessment_layout,.st-key-PAGE_combined_filters) [data-baseweb="input"] input{background:transparent!important;}
+    .stApp :is(.st-key-PAGE_assessment_layout .st-key-display_panel_ha,.st-key-PAGE_combined_filters .st-key-display_panel_PAGE) [data-testid="stFormSubmitButton"] > button,
+    .stApp :is(.st-key-PAGE_assessment_layout .st-key-display_panel_ha,.st-key-PAGE_combined_filters .st-key-display_panel_PAGE) [data-testid="stFormSubmitButton"] > button:is(:hover,:active,:focus,:focus-visible){
+        min-height:40px!important;border-radius:9px!important;background:#d99500!important;border:1px solid #d99500!important;
+        font-size:12px!important;font-weight:700!important;color:#fff!important;-webkit-text-fill-color:#fff!important;
+        white-space:normal!important;padding-inline:8px!important;box-shadow:none!important;text-shadow:none!important;
+    }
+    .stApp :is(.st-key-PAGE_assessment_layout .st-key-display_panel_ha,.st-key-PAGE_combined_filters .st-key-display_panel_PAGE) [data-testid="stFormSubmitButton"] > button *,
+    .stApp :is(.st-key-PAGE_assessment_layout .st-key-display_panel_ha,.st-key-PAGE_combined_filters .st-key-display_panel_PAGE) [data-testid="stFormSubmitButton"] > button:is(:hover,:active,:focus,:focus-visible) *{
+        color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:none!important;filter:none!important;
+    }
+    .stApp :is(.st-key-PAGE_assessment_layout .st-key-display_panel_ha,.st-key-PAGE_combined_filters .st-key-display_panel_PAGE) [data-testid="stFormSubmitButton"] button :is(svg[stroke]:not([stroke="none"]),svg [stroke]:not([stroke="none"])){stroke:#fff!important;}
+    .stApp :is(.st-key-PAGE_assessment_layout .st-key-display_panel_ha,.st-key-PAGE_combined_filters .st-key-display_panel_PAGE) [data-testid="stFormSubmitButton"] button :is(svg[fill]:not([fill="none"]),svg [fill]:not([fill="none"])){fill:#fff!important;}
+    .stApp .st-key-PAGE_combined_filters .st-key-select_product_PAGE{border:0!important;border-top:1px solid #ead8bf!important;border-radius:0!important;padding:10px 0 0!important;background:transparent!important;box-shadow:none!important;}
+    .stApp .st-key-PAGE_combined_filters .st-key-select_product_PAGE [data-testid="stHorizontalBlock"]{align-items:center!important;}
+    .stApp .st-key-PAGE_combined_filters .st-key-select_product_PAGE [data-testid="stColumn"]:first-child{flex:1 1 min(100%,14rem)!important;}
+    .stApp .st-key-PAGE_combined_filters .st-key-select_product_PAGE [data-testid="stColumn"]:last-child{flex:2.2 1 min(100%,15rem)!important;}
+    .stApp .st-key-PAGE_combined_filters .tesph-select-heading small{font-size:12px!important;}
+    .tesph-compact-applied-period{border:1px solid #d4e3f6;border-radius:8px;background:#e8f1fb;color:#16477e;padding:8px 12px;font-size:12px;line-height:1.45;}
+    .tesph-compact-applied-period strong{color:#12447c;}
+    @media(max-width:760px){.tesph-compact-filter-description{border:0;padding:0;margin:0;flex-basis:100%;}.stApp :is(.st-key-PAGE_assessment_layout,.st-key-PAGE_combined_filters){padding:12px!important;}}
+    """
+    st.html('<style>' + css.replace('PAGE', page) + '</style>')
