@@ -1214,7 +1214,7 @@ def _inject_reference_design() -> None:
         }
 
         .st-key-ir_legend_panel {
-    padding-bottom: 28px !important;
+    padding-bottom: 31px !important;
 }
         .ir-table-scroll {
             max-height: 200px;
