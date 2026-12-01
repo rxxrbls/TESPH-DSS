@@ -4,7 +4,7 @@ import logging
 import pandas as pd
 import streamlit as st
 from utils import state
-from utils.display_filters import filter_panel, approved_categories
+from utils.display_filters import filter_panel, approved_categories, compact_filter_heading
 from utils.historical_assessment_seed import get_prepared_assessment, compatible_periods, input_signature, SavedPeriodUnavailable
 from utils.historical_forecast_cache import supported_historical_cutoff_bounds
 from utils.forecast_execution import forecast_data_revision
@@ -41,8 +41,9 @@ def _active_result(key, load):
     return result
 
 
-def render_assessment_controls(official_forecasts, *, inventory_risk=False):
+def render_assessment_controls(official_forecasts, *, inventory_risk=False, compact_page=None):
     """Return None for latest; stop on failed historical requests (never stale fallback)."""
+    compact_ui = inventory_risk or compact_page in ("rr", "pf")
     tx=state.get_prepared_transactions()
     if not isinstance(tx,pd.DataFrame) or tx.empty:
         st.session_state.pop('_ha_active_result',None)
@@ -73,7 +74,7 @@ def render_assessment_controls(official_forecasts, *, inventory_risk=False):
     options,stock_label=snapshot_options(owner,dataset,metadata)
     saved_dates=tuple(d for d in compatible_periods(**inputs) if minimum<=d<=maximum)
     quick={SAVED_PREFIX+d.isoformat():d for d in saved_dates}
-    if not inventory_risk:
+    if not compact_ui:
         st.caption('Choose a saved period for quick retrieval, or Custom Assessment for another supported date. Changes take effect only after Apply Filters. Saved periods use the active recorded stock snapshot.')
         if not quick:
             st.info('No compatible precomputed periods for the current data and runtime. Use Custom Assessment or regenerate saved periods in a separate baseline copy.')
@@ -87,9 +88,9 @@ def render_assessment_controls(official_forecasts, *, inventory_risk=False):
         st.session_state['_ha_authority_scope']=scope
     st.html('''<style>.st-key-display_panel_ha [data-testid="stFormSubmitButton"] button,.st-key-display_panel_ha [data-testid="stFormSubmitButton"] button *{color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:none!important;filter:none!important}.st-key-display_panel_ha [data-testid="stFormSubmitButton"] button{background:linear-gradient(180deg,#eeb23c,#bf7b08)!important;border-color:#d69b2a!important}</style>''')
     # Keep the same internal option keys, scope and form identity on all pages.
-    # Only Inventory Risk gets the compact wording and visual header.
+    # Compact wording is opt-in; keep the same assessment values and authority checks.
     ui_options = {}
-    if inventory_risk:
+    if compact_ui:
         mode_labels = {LATEST: 'Latest Sales Records', CUSTOM: 'Choose a Date (may take longer)'}
         mode_labels.update({label: f'Saved: {date:%b %d, %Y}' for label, date in quick.items()})
         stock_labels = {}
@@ -100,10 +101,16 @@ def render_assessment_controls(official_forecasts, *, inventory_risk=False):
                 stock_labels[label] = label.replace(' (active saved snapshot)', ' (latest record)')
             else:
                 stock_labels[label] = label.replace('saved comparison', 'older record')
-        def assessment_header():
-            st.html('<div class="ir-filter-heading"><span class="ir-filter-symbol">'
-                    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>'
-                    '</span><strong>Assessment Period</strong><span class="ir-filter-description">Choose the sales and stock records to compare.</span></div>')
+        if inventory_risk:
+            def assessment_header():
+                st.html('<div class="ir-filter-heading"><span class="ir-filter-symbol">'
+                        '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>'
+                        '</span><strong>Assessment Period</strong><span class="ir-filter-description">Choose the sales and stock records to compare.</span></div>')
+        else:
+            def assessment_header():
+                description = ("Choose the sales and stock records for restock suggestions." if compact_page == "rr"
+                               else "Choose the sales and stock records used for product rankings.")
+                compact_filter_heading("Assessment Period", description, "calendar")
         ui_options = dict(field_labels={1: 'Sales end date (custom only)', 2: 'Stock record date'},
                           option_labels={0: mode_labels, 2: stock_labels}, compact=True)
     else:
@@ -123,11 +130,11 @@ def render_assessment_controls(official_forecasts, *, inventory_risk=False):
     cutoff=quick.get(mode) if saved_only else custom_cutoff
     if saved_only and chosen_stock!=stock_label:
         st.session_state.pop('_ha_active_result',None)
-        st.warning('Saved periods use the active stock snapshot. Choose Custom Assessment to compare a different snapshot or demand only.'); st.stop()
+        st.warning('Saved dates use the latest stock record. Select Choose a Date to use another stock record or expected sales only.' if compact_page in ('rr','pf') else 'Saved periods use the active stock snapshot. Choose Custom Assessment to compare a different snapshot or demand only.'); st.stop()
     if cutoff is None and minimum==maximum: cutoff=minimum
     if cutoff is None or not minimum<=cutoff<=maximum:
-        st.warning('Select a supported cutoff date and apply the filters.'); st.stop()
-    if not inventory_risk:
+        st.warning('Choose a sales end date within the available range, then apply filters.' if compact_page in ('rr','pf') else 'Select a supported cutoff date and apply the filters.'); st.stop()
+    if not compact_ui:
         st.caption(f'Forecast period: {cutoff+timedelta(days=1):%b %d, %Y} – {cutoff+timedelta(days=7):%b %d, %Y}.')
     attempt=(scope,mode,cutoff,chosen_stock,st.session_state.get('_ha_apply_sequence',0))
     if st.session_state.get('_ha_failed_attempt')==attempt:
@@ -162,7 +169,7 @@ def render_assessment_controls(official_forecasts, *, inventory_risk=False):
         if isinstance(exc,SavedPeriodUnavailable): st.warning(str(exc))
         else: st.error('The selected historical assessment could not be prepared. Apply Filters to retry or reset. No previous results are being shown.')
         st.stop()
-    if not inventory_risk:
+    if not compact_ui:
         context=result['context']
         st.warning(context['Date Alignment']+'. Review only — not a current purchase plan. '+context['Stock Sellability Status']+'.')
         st.caption(f"Sales cutoff: {context['Forecast Origin']} · Stock: {context['Stock Snapshot Date']} · Sales velocity: {context['Velocity Window Start']} to {context['Velocity Window End']} · Return evidence: {context['Return Coverage Start']} to {context['Return Coverage End']}.")
