@@ -1571,6 +1571,81 @@ def _inject_reference_design() -> None:
     .st-key-display_panel_ir [data-testid="stFormSubmitButton"] > button svg [fill]:not([fill="none"]) {
         fill: #FFFFFF !important;
     }
+
+    /* Inventory Risk — reference-matched compact, functional filter cards. */
+    .st-key-ir_assessment_layout, .st-key-ir_combined_filters {
+        background:#fff!important;border:1px solid #ead8bf!important;border-radius:14px!important;
+        padding:13px 18px!important;box-shadow:0 3px 10px #6c46100b!important;
+        min-width:0!important;box-sizing:border-box!important;
+    }
+    .st-key-ir_assessment_layout .st-key-display_panel_ha,
+    .st-key-ir_combined_filters .st-key-display_panel_ir {
+        border:0!important;padding:0!important;background:transparent!important;box-shadow:none!important;
+    }
+    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stForm"] {
+        padding:0!important;border:0!important;background:transparent!important;
+    }
+    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stHorizontalBlock"] {
+        gap:10px!important;align-items:flex-end!important;flex-wrap:wrap!important;
+    }
+    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+        flex:1 1 min(100%,8rem)!important;min-width:0!important;width:auto!important;
+    }
+    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stColumn"]:has([data-testid="stTextInput"]) {
+        flex:1.45 1 min(100%,12rem)!important;
+    }
+    .st-key-ir_assessment_layout [data-testid="stColumn"]:has([data-testid="stSelectbox"]),
+    .st-key-ir_assessment_layout [data-testid="stColumn"]:has([data-testid="stDateInput"]) {
+        flex:1.35 1 min(100%,12rem)!important;
+    }
+    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stColumn"]:has(button[kind="primaryFormSubmit"]) {
+        flex:.8 1 min(100%,8rem)!important;
+    }
+    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stColumn"]:has(button[kind="secondaryFormSubmit"]) {
+        flex:.55 1 min(100%,5rem)!important;
+    }
+    .ir-filter-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:#14213b;margin:0 0 3px;line-height:1.3}
+    .ir-filter-heading strong{font-size:18px;font-weight:800}
+    .ir-filter-symbol{display:grid;place-items:center;background:#fff1d6;border-radius:9px;color:#b77705;width:34px;height:34px;flex:none}
+    .ir-filter-description{border-left:1px solid #ead8bf;padding-left:14px;margin-left:3px;color:#45536b;font-size:12px}
+    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stWidgetLabel"] p{font-size:12px!important;font-weight:700!important;color:#16223a!important}
+    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-baseweb="select"] > div,
+    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-baseweb="input"] {
+        min-height:40px!important;border-radius:9px!important;border:1px solid #e5e7eb!important;
+        background:#f0f2f4!important;box-shadow:none!important;font-size:13px!important;
+    }
+    .st-key-ir_combined_filters [data-testid="stTextInput"] [data-baseweb="input"] {background:#fff!important;}
+    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-baseweb="input"] input{background:transparent!important;}
+    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stFormSubmitButton"] button{
+        min-height:40px!important;border-radius:9px!important;font-size:12px!important;font-weight:700!important;
+        white-space:normal!important;padding-inline:8px!important;box-shadow:none!important;
+    }
+    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stFormSubmitButton"] button[kind="primaryFormSubmit"] {
+        background:#d99500!important;border:1px solid #d99500!important;color:#fff!important;
+    }
+    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stFormSubmitButton"] button[kind="primaryFormSubmit"] * {
+        color:#fff!important;-webkit-text-fill-color:#fff!important;
+    }
+    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stFormSubmitButton"] button[kind="secondaryFormSubmit"],
+    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stFormSubmitButton"] button[kind="secondaryFormSubmit"]:is(:hover,:focus,:active) {
+        background:#fffaf1!important;border:1px solid #e7c58f!important;color:#935c05!important;
+        -webkit-text-fill-color:#935c05!important;
+    }
+    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stFormSubmitButton"] button[kind="secondaryFormSubmit"] *,
+    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stFormSubmitButton"] button[kind="secondaryFormSubmit"]:is(:hover,:focus,:active) * {
+        color:#935c05!important;-webkit-text-fill-color:#935c05!important;
+    }
+    .st-key-ir_combined_filters .st-key-select_product_ir {
+        border:0!important;border-top:1px solid #ead8bf!important;border-radius:0!important;
+        padding:10px 0 0!important;background:transparent!important;box-shadow:none!important;
+    }
+    .st-key-ir_combined_filters .st-key-select_product_ir [data-testid="stHorizontalBlock"]{align-items:center!important;}
+    .st-key-ir_combined_filters .st-key-select_product_ir [data-testid="stColumn"]:first-child{flex:1 1 min(100%,14rem)!important}
+    .st-key-ir_combined_filters .st-key-select_product_ir [data-testid="stColumn"]:last-child{flex:2.2 1 min(100%,15rem)!important}
+    .st-key-ir_combined_filters .tesph-select-heading small{font-size:12px!important;}
+    .ir-applied-period{border:1px solid #d4e3f6;border-radius:8px;background:#e8f1fb;color:#16477e;padding:8px 12px;font-size:12px;line-height:1.45;}
+    .ir-applied-period strong{color:#12447c;}
+    @media(max-width:760px){.ir-filter-description{border:0;padding:0;margin:0;flex-basis:100%}.st-key-ir_assessment_layout,.st-key-ir_combined_filters{padding:12px!important}}
     </style>
     """, unsafe_allow_html=True)
 
@@ -1710,7 +1785,12 @@ if get_data_status() is not DataStatus.DATA_READY:
 
 from utils.historical_assessment_ui import render_assessment_controls, check_assessment_authority
 from utils.product_reference import identity_label
-_historical = render_assessment_controls(forecast_results)
+# Reserve the guidance card above the assessment controls. Fill it only from
+# the applied assessment context, never from unsubmitted widget values.
+_ir_guidance_slot = st.empty()
+with st.container(key="ir_assessment_layout"):
+    _historical = render_assessment_controls(forecast_results, inventory_risk=True)
+    _ir_period_slot = st.empty()
 if _historical is not None:
     categories = sorted(_historical["tables"]["risk_results"]["Category"].dropna().astype(str).unique())
 risk_output = _historical["tables"]["risk_results"] if _historical is not None else get_risk_results()
@@ -1768,6 +1848,31 @@ risk_context = _historical["context"] if _historical is not None else context_fo
 if _historical is not None:
     risk_input_dates = risk_context
 assessment_date = saved_date(risk_input_dates["Stock Snapshot Date"])
+
+# Historical results remain review-only even when their dates happen to align.
+# Keep the safety message visible without the former multi-paragraph notices.
+with _ir_guidance_slot.container():
+    if not risk_context.get("Operational Date Candidate"):
+        before_restock("Past sales and stock records are for review only, not a current purchase plan. "
+                       "Update sales and confirm actual sellable stock before ordering.")
+    else:
+        before_restock("Review your actual stock and expected sales before deciding what to restock. "
+                       + decision_guidance(risk_context))
+
+# Compact applied-date summary; never show the unsubmitted custom date as active.
+def _ir_date_text(value):
+    parsed = saved_date(value)
+    return parsed.strftime("%b %d, %Y") if parsed is not None else "Not available"
+
+with _ir_period_slot.container():
+    _ir_start = _ir_date_text(risk_context.get("Forecast Start"))
+    _ir_end = _ir_date_text(risk_context.get("Forecast End"))
+    _ir_stock = _ir_date_text(risk_context.get("Stock Snapshot Date"))
+    _ir_context_label = ("Historical comparison only" if not risk_context.get("Operational Date Candidate")
+                         else "Selected assessment")
+    st.html('<div class="ir-applied-period"><strong>' + html.escape(_ir_context_label)
+            + '</strong> &nbsp;·&nbsp; Expected sales: ' + html.escape(_ir_start + ' – ' + _ir_end)
+            + ' &nbsp;·&nbsp; Stock recorded: ' + html.escape(_ir_stock) + '</div>')
 scoped_base = display_rows(base, category_field, categories)
 distinct_base = scoped_base.drop_duplicates(subset=["SKU"]) if "SKU" in scoped_base.columns else scoped_base
 all_risks = "All Risk Levels"
@@ -1780,39 +1885,50 @@ def _render_risk_interactions() -> None:
     if not is_authenticated():
         st.rerun(scope="app")
     check_assessment_authority(_historical)
-    before_restock(
-        "This comparison uses past sales and recorded stock. Check your actual stock levels before making inventory decisions. "
-        + decision_guidance(risk_context)
-    )
     if _historical is not None:
         period = risk_context["Forecast Start"] + " – " + risk_context["Forecast End"]
         snap_options, default_snap_label = {period: (assessment_date, None)}, period
     else:
         snap_options, default_snap_label = validated_snapshot_options(assessment_date)
-    st.caption("Available stock snapshot dates reflect validated stock records, including the bundled historical snapshot.")
-    selected_date_label, active_category, active_search, active_risk, demand_status = filter_panel("ir", [
-        ("Forecast period" if _historical is not None else "Stock snapshot date", "select", default_snap_label, tuple(snap_options.keys()) or ("Unavailable",)),
-        ("Category", "select", ALL_CATEGORIES, (ALL_CATEGORIES, *categories)),
-        ("Product / Item Code search", "search", "", ()),
-        ("Risk level", "select", all_risks, (all_risks, *risk_options)),
-        ("Demand status", "select", "All Products", ("All Products", "Products with Expected Demand", "Products with No Expected Demand", "Products with Insufficient Data")),
-    ], scope=(_historical["key"] if _historical is not None else "latest",))
-    selected_date = snap_options.get(selected_date_label, (None, None))[0]
-    if not categories or not category_field:
-        st.info("The approved category scope is unavailable for these inventory results.")
-        return
-    if _historical is None and not supports_date(selected_date, assessment_date, "stock snapshot date"):
-        return
-    filtered = display_rows(scoped_base, category_field, categories, active_category, active_search)
-    if active_risk != all_risks:
-        filtered = filtered.loc[filtered["Stock-Out Risk"].eq(active_risk)]
-    if demand_status == "Products with Expected Demand":
-        filtered = filtered.loc[filtered["Forecast Demand"].gt(0)]
-    elif demand_status == "Products with No Expected Demand":
-        filtered = filtered.loc[filtered["Forecast Demand"].eq(0) & filtered["Current Stock"].notna()]
-    elif demand_status == "Products with Insufficient Data":
-        filtered = filtered.loc[filtered["Current Stock"].isna() | filtered["Forecast Demand"].isna()]
-    filtered = exact_product_filter("ir", filtered)
+    def _ir_filter_header():
+        st.html('<div class="ir-filter-heading"><span class="ir-filter-symbol">'
+                '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4h16l-6 8v7l-4-2v-5Z"/></svg>'
+                '</span><strong>Filter Results</strong><span class="ir-filter-description">Narrow down products by category, risk or expected sales.</span></div>')
+    with st.container(key="ir_combined_filters"):
+        selected_date_label, active_category, active_search, active_risk, demand_status = filter_panel("ir", [
+            ("Forecast period" if _historical is not None else "Stock snapshot date", "select", default_snap_label, tuple(snap_options.keys()) or ("Unavailable",)),
+            ("Category", "select", ALL_CATEGORIES, (ALL_CATEGORIES, *categories)),
+            ("Product / Item Code search", "search", "", ()),
+            ("Risk level", "select", all_risks, (all_risks, *risk_options)),
+            ("Demand status", "select", "All Products", ("All Products", "Products with Expected Demand", "Products with No Expected Demand", "Products with Insufficient Data")),
+        ], scope=(_historical["key"] if _historical is not None else "latest",),
+           render_header=_ir_filter_header, compact=True,
+           field_labels={0: "Forecast period" if _historical is not None else "Stock record date",
+                         2: "Find a product", 4: "Expected sales"},
+           option_labels={0: {label: label.replace(" (active saved snapshot)", " (latest record)")
+                              for label in snap_options},
+                          3: {"Critical": "At High Risk – Urgent", "High": "At High Risk",
+                              "Medium": "Keep an Eye On", "Low": "Well Stocked",
+                              "Insufficient Stock Data": "Stock Information Missing"},
+                          4: {"Products with Expected Demand": "With Expected Sales",
+                              "Products with No Expected Demand": "No Expected Sales",
+                              "Products with Insufficient Data": "Missing Information"}})
+        selected_date = snap_options.get(selected_date_label, (None, None))[0]
+        if not categories or not category_field:
+            st.info("The approved category scope is unavailable for these inventory results.")
+            return
+        if _historical is None and not supports_date(selected_date, assessment_date, "stock snapshot date"):
+            return
+        filtered = display_rows(scoped_base, category_field, categories, active_category, active_search)
+        if active_risk != all_risks:
+            filtered = filtered.loc[filtered["Stock-Out Risk"].eq(active_risk)]
+        if demand_status == "Products with Expected Demand":
+            filtered = filtered.loc[filtered["Forecast Demand"].gt(0)]
+        elif demand_status == "Products with No Expected Demand":
+            filtered = filtered.loc[filtered["Forecast Demand"].eq(0) & filtered["Current Stock"].notna()]
+        elif demand_status == "Products with Insufficient Data":
+            filtered = filtered.loc[filtered["Current Stock"].isna() | filtered["Forecast Demand"].isna()]
+        filtered = exact_product_filter("ir", filtered, compact=True)
     filtered_unique = filtered.drop_duplicates(subset=["SKU"])
 
     if filtered_unique.empty:
@@ -1836,9 +1952,6 @@ def _render_risk_interactions() -> None:
     with kpis[3]:
         _ir_kpi("No Forecast Demand", no_demand_count, "No predicted sales; check stock separately", "ir-gray", _ir_icon("box", 29))
 
-    if missing_count:
-        st.info(f"{missing_count:,} product(s) have insufficient stock information to assess their risk.")
-
     with st.container(key="ir_panels"):
         left, right = st.columns((1.65, 1), gap="medium", vertical_alignment="top")
         with left:
@@ -1850,11 +1963,13 @@ def _render_risk_interactions() -> None:
                     '<div><h3>Product Risk Overview</h3>'
                     '<p>Check stock, expected sales, and risk for each product.</p></div>'
                     '</div>'
-                    f'<span class="ir-product-count">Showing {len(filtered_unique):,} of {len(distinct_base):,} products. Scroll to see more.</span>'
+                    f'<span class="ir-product-count">Showing {len(filtered_unique):,} of {len(distinct_base):,} products.'
+                    + (f' · {missing_count:,} with missing stock information' if missing_count else '')
+                    + '</span>' 
                     '</div>', unsafe_allow_html=True,
                 )
                 friendly = {
-                    "Critical": "At High Risk · Critical", "High": "At High Risk",
+                    "Critical": "At High Risk – Urgent", "High": "At High Risk",
                     "Medium": "Keep an Eye On", "Low": "Well Stocked",
                     "No Forecast Demand": "No Forecast Demand",
                     "Insufficient Stock Data": "Stock Data Unavailable",
