@@ -41,7 +41,7 @@ def _active_result(key, load):
     return result
 
 
-def render_assessment_controls(official_forecasts):
+def render_assessment_controls(official_forecasts, *, inventory_risk=False):
     """Return None for latest; stop on failed historical requests (never stale fallback)."""
     tx=state.get_prepared_transactions()
     if not isinstance(tx,pd.DataFrame) or tx.empty:
@@ -73,9 +73,10 @@ def render_assessment_controls(official_forecasts):
     options,stock_label=snapshot_options(owner,dataset,metadata)
     saved_dates=tuple(d for d in compatible_periods(**inputs) if minimum<=d<=maximum)
     quick={SAVED_PREFIX+d.isoformat():d for d in saved_dates}
-    st.caption('Choose a saved period for quick retrieval, or Custom Assessment for another supported date. Changes take effect only after Apply Filters. Saved periods use the active recorded stock snapshot.')
-    if not quick:
-        st.info('No compatible precomputed periods for the current data and runtime. Use Custom Assessment or regenerate saved periods in a separate baseline copy.')
+    if not inventory_risk:
+        st.caption('Choose a saved period for quick retrieval, or Custom Assessment for another supported date. Changes take effect only after Apply Filters. Saved periods use the active recorded stock snapshot.')
+        if not quick:
+            st.info('No compatible precomputed periods for the current data and runtime. Use Custom Assessment or regenerate saved periods in a separate baseline copy.')
     scope=(owner,dataset,revision,categories,dependency,(metadata or {}).get('snapshot_id'),tuple(quick))
     old_scope=st.session_state.get('_ha_authority_scope')
     if old_scope!=scope:
@@ -85,11 +86,34 @@ def render_assessment_controls(official_forecasts):
             st.info('Assessment inputs changed. Select and apply a compatible period again.')
         st.session_state['_ha_authority_scope']=scope
     st.html('''<style>.st-key-display_panel_ha [data-testid="stFormSubmitButton"] button,.st-key-display_panel_ha [data-testid="stFormSubmitButton"] button *{color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:none!important;filter:none!important}.st-key-display_panel_ha [data-testid="stFormSubmitButton"] button{background:linear-gradient(180deg,#eeb23c,#bf7b08)!important;border-color:#d69b2a!important}</style>''')
+    # Keep the same internal option keys, scope and form identity on all pages.
+    # Only Inventory Risk gets the compact wording and visual header.
+    ui_options = {}
+    if inventory_risk:
+        mode_labels = {LATEST: 'Latest Sales Records', CUSTOM: 'Choose a Date (may take longer)'}
+        mode_labels.update({label: f'Saved: {date:%b %d, %Y}' for label, date in quick.items()})
+        stock_labels = {}
+        for label in options:
+            if label == DEMAND_ONLY:
+                stock_labels[label] = 'Expected sales only (no stock)'
+            elif label == stock_label:
+                stock_labels[label] = label.replace(' (active saved snapshot)', ' (latest record)')
+            else:
+                stock_labels[label] = label.replace('saved comparison', 'older record')
+        def assessment_header():
+            st.html('<div class="ir-filter-heading"><span class="ir-filter-symbol">'
+                    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>'
+                    '</span><strong>Assessment Period</strong><span class="ir-filter-description">Choose the sales and stock records to compare.</span></div>')
+        ui_options = dict(field_labels={1: 'Sales end date (custom only)', 2: 'Stock record date'},
+                          option_labels={0: mode_labels, 2: stock_labels}, compact=True)
+    else:
+        def assessment_header():
+            st.markdown('**Assessment period**')
     mode,custom_cutoff,chosen_stock=filter_panel('ha',[
         ('Assessment period','select',LATEST,(LATEST,*quick,CUSTOM)),
         ('Custom cutoff (custom only)','date',maximum,(minimum,maximum) if minimum!=maximum else (minimum,)),
         ('Stock snapshot date','select',stock_label,tuple(options)),
-    ],scope=scope,render_header=lambda:st.markdown('**Assessment period**'))
+    ],scope=scope,render_header=assessment_header,**ui_options)
     if mode==LATEST:
         st.session_state.pop('_ha_active_result',None)
         st.session_state.pop('_ha_failed_attempt',None)
@@ -103,7 +127,8 @@ def render_assessment_controls(official_forecasts):
     if cutoff is None and minimum==maximum: cutoff=minimum
     if cutoff is None or not minimum<=cutoff<=maximum:
         st.warning('Select a supported cutoff date and apply the filters.'); st.stop()
-    st.caption(f'Forecast period: {cutoff+timedelta(days=1):%b %d, %Y} – {cutoff+timedelta(days=7):%b %d, %Y}.')
+    if not inventory_risk:
+        st.caption(f'Forecast period: {cutoff+timedelta(days=1):%b %d, %Y} – {cutoff+timedelta(days=7):%b %d, %Y}.')
     attempt=(scope,mode,cutoff,chosen_stock,st.session_state.get('_ha_apply_sequence',0))
     if st.session_state.get('_ha_failed_attempt')==attempt:
         st.warning('The selected assessment was unavailable. Apply Filters to retry, choose another period, or reset.'); st.stop()
@@ -137,15 +162,16 @@ def render_assessment_controls(official_forecasts):
         if isinstance(exc,SavedPeriodUnavailable): st.warning(str(exc))
         else: st.error('The selected historical assessment could not be prepared. Apply Filters to retry or reset. No previous results are being shown.')
         st.stop()
-    context=result['context']
-    st.warning(context['Date Alignment']+'. Review only — not a current purchase plan. '+context['Stock Sellability Status']+'.')
-    st.caption(f"Sales cutoff: {context['Forecast Origin']} · Stock: {context['Stock Snapshot Date']} · Sales velocity: {context['Velocity Window Start']} to {context['Velocity Window End']} · Return evidence: {context['Return Coverage Start']} to {context['Return Coverage End']}.")
-    st.caption(context['Category Scope']+'. '+context['Return Evidence Interpretation'])
-    risk=result['tables']['risk_results']
-    official=official_forecasts.get('forecast_output') if isinstance(official_forecasts,dict) else None
-    count=official['SKU'].nunique() if isinstance(official,pd.DataFrame) and 'SKU' in official else None
-    latest=f'{count:,}' if count is not None else 'the eligible'
-    st.caption(f"Historical: {len(risk):,} sales-derived products, including {int(risk['Current Stock'].isna().sum()):,} without verified stock. Latest: {latest} stock-linked forecast products. Different eligibility does not imply additional stock or zero stock.")
+    if not inventory_risk:
+        context=result['context']
+        st.warning(context['Date Alignment']+'. Review only — not a current purchase plan. '+context['Stock Sellability Status']+'.')
+        st.caption(f"Sales cutoff: {context['Forecast Origin']} · Stock: {context['Stock Snapshot Date']} · Sales velocity: {context['Velocity Window Start']} to {context['Velocity Window End']} · Return evidence: {context['Return Coverage Start']} to {context['Return Coverage End']}.")
+        st.caption(context['Category Scope']+'. '+context['Return Evidence Interpretation'])
+        risk=result['tables']['risk_results']
+        official=official_forecasts.get('forecast_output') if isinstance(official_forecasts,dict) else None
+        count=official['SKU'].nunique() if isinstance(official,pd.DataFrame) and 'SKU' in official else None
+        latest=f'{count:,}' if count is not None else 'the eligible'
+        st.caption(f"Historical: {len(risk):,} sales-derived products, including {int(risk['Current Stock'].isna().sum()):,} without verified stock. Latest: {latest} stock-linked forecast products. Different eligibility does not imply additional stock or zero stock.")
     return result
 
 def check_assessment_authority(historical):
