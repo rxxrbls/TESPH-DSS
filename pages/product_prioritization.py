@@ -142,6 +142,83 @@ def _pf_render_reason_empty() -> None:
             '<p>Use Select Product above to see its rating, priority level, and reasons.</p></div></div>')
 
 
+def _pf_detail_icon(name: str, size: int = 28, color: str = "#DF9200") -> str:
+    """Explicit-color SVG images for the two priority panels."""
+    paths = {
+        "box": '<path d="M12 2 22 8v9l-10 5-10-5V8Z M2 8l10 6 10-6 M12 14v8 M7 5l10 6"/>',
+        "tag": '<path d="M3 3h8l10 10-8 8L3 11Z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
+        "bag": '<rect x="4" y="8" width="16" height="13" rx="2"/><path d="M8 11V6a4 4 0 0 1 8 0v5"/>',
+    }
+    if name in paths:
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+               f'stroke="{color}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'
+               + paths[name] + '</svg>')
+    else:
+        svg = _pf_icon(name, size).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ', 1).replace('stroke="currentColor"', f'stroke="{color}"')
+    return f'<img class="pf-detail-icon" src="data:image/svg+xml,{quote(svg, safe="")}" width="{size}" height="{size}" alt="" aria-hidden="true">'
+
+
+def _pf_identifier_value(value) -> str:
+    """Use the recorded identifier exactly; do not invent missing IDs."""
+    return "Unavailable" if pd.isna(value) or not str(value).strip() else str(value)
+
+
+def _pf_selected_product_html(selected, approved_ranked) -> str:
+    identity = identity_label(selected)
+    label, separator, value = identity.partition(":")
+    if not separator:
+        label, value = "Product identifier", identity
+    identifiers = (
+        ("tag", label.strip(), value.strip(), "Verified item code or system product reference"),
+        ("bag", "Shopee Product ID", _pf_identifier_value(selected.get("Stock snapshot Shopee Product ID")), "From recorded stock"),
+        ("layers", "Shopee Variation ID", _pf_identifier_value(selected.get("Stock snapshot Shopee Variation ID")), "From recorded stock"),
+    )
+    id_cards = ''.join(
+        '<div class="pf-id-card" title="' + html.escape(provenance, quote=True) + '">'
+        '<span class="pf-id-icon">' + _pf_detail_icon(icon, 24) + '</span>'
+        '<div class="pf-id-copy"><small>' + html.escape(label) + '</small><strong>'
+        + html.escape(value or "Unavailable") + '</strong></div></div>'
+        for icon, label, value, provenance in identifiers
+    )
+    selected_score = pd.to_numeric(pd.Series([selected.get("SKU Priority Score")]), errors="coerce").iloc[0]
+    selected_score_text = f"{selected_score:.3f}" if pd.notna(selected_score) else "Unavailable"
+    selected_level = str(selected.get("Priority Level", "Unavailable"))
+    selected_class = selected_level.lower() if selected_level.lower() in ("high", "medium", "low") else "other"
+    reason = priority_reason(selected, approved_ranked)
+    return (
+        '<div class="pf-selected-content">'
+        '<div class="pf-selected-name"><span class="pf-selected-name-icon">' + _pf_detail_icon("box", 34)
+        + '</span><strong>' + html.escape(display_product(selected)) + '</strong></div>'
+        '<div class="pf-id-grid">' + id_cards + '</div>'
+        '<div class="pf-rating-card"><span class="pf-rating-icon">' + _pf_detail_icon("trophy", 44)
+        + '</span><div class="pf-rating-copy"><small>Overall Priority Rating '
+        '<span class="pf-rating-info" title="Weighted priority score, not a customer rating">'
+        + _pf_detail_icon("info", 15, "#53617A") + '</span></small><strong>' + selected_score_text
+        + '</strong></div><div class="pf-rating-status"><span class="pf-badge pf-badge-'
+        + selected_class + '">' + html.escape(selected_level) + ' Priority</span></div></div>'
+        '<div><div class="pf-selected-reason-title">' + _pf_detail_icon("chart", 27)
+        + 'Key Reason</div><div class="pf-selected-reason-box">' + html.escape(reason) + '</div></div></div>'
+    )
+
+
+def _pf_scoring_factors_html() -> str:
+    factors = (
+        ("cart", "How Quickly It Sells", "Sales Velocity"),
+        ("chart", "Expected Product Demand", "Forecasted Demand"),
+        ("returns", "Product Return Rate", "Recorded Returns"),
+    )
+    return (
+        '<div class="pf-section-heading"><span class="pf-heading-icon">' + _pf_detail_icon("scale", 33)
+        + '</span><div><h3>How Are Priorities Decided?</h3>'
+        '<p>Three business factors contribute equally (one third each). Priority indicates which products deserve attention, not restocking urgency.</p></div></div>'
+        '<div class="pf-factors">' + ''.join(
+            '<div class="pf-factor"><span>' + _pf_detail_icon(icon, 30) + '</span><strong>'
+            + html.escape(title) + '</strong><small>(' + html.escape(subtitle) + ')</small></div>'
+            for icon, title, subtitle in factors
+        ) + '</div>'
+    )
+
+
 def _inject_priority_styles() -> None:
     st.markdown(
         """
@@ -499,6 +576,54 @@ def _inject_priority_styles() -> None:
 .stApp .st-key-pf_reason_panel .pf-reason-empty-ref{margin-top:8px!important;min-height:120px!important;}
 .stApp .st-key-pf_reason_panel{margin-bottom:0!important;}
 @media(max-width:900px){.pf-kpi{gap:9px!important;padding:10px!important;}.pf-kpi-icon{width:48px!important;height:52px!important;flex-basis:48px!important;}.pf-kpi-icon svg{width:32px!important;height:32px!important;}.pf-kpi-copy b{font-size:28px!important;}}
+
+/* Selected-product and scoring-factor cards — page-local reference styling. */
+.stApp .st-key-pf_reason_panel,.stApp .st-key-pf_factors_panel{
+    container-type:inline-size;box-sizing:border-box;min-width:0!important;
+    border:1px solid #ead8bf!important;border-radius:17px!important;
+    padding:16px 16px 20px!important;
+    background:#fff!important;box-shadow:0 3px 12px #50301a08!important;
+}
+.stApp .st-key-pf_reason_panel{background:radial-gradient(ellipse at 100% 0%,#fff5e4 0%,transparent 36%),#fff!important;margin-bottom:0!important;}
+.stApp .st-key-pf_factors_panel{margin-top:4px!important;}
+.stApp :is(.st-key-pf_reason_panel,.st-key-pf_factors_panel) .pf-section-heading{gap:12px!important;align-items:center!important;margin:0 0 12px!important;}
+.stApp :is(.st-key-pf_reason_panel,.st-key-pf_factors_panel) .pf-section-heading h3{font-size:clamp(16px,3.5cqi,24px)!important;line-height:1.2!important;}
+.stApp :is(.st-key-pf_reason_panel,.st-key-pf_factors_panel) .pf-section-heading p{font-size:clamp(11px,2.35cqi,15px)!important;line-height:1.4!important;}
+.pf-detail-icon{display:block!important;flex-shrink:0;object-fit:contain;filter:none!important;opacity:1!important;max-width:100%;}
+.pf-selected-content{display:flex;flex-direction:column;gap:clamp(12px,3.5cqi,25px);color:#111b34;min-width:0;}
+.pf-selected-name{display:flex;align-items:center;gap:12px;min-width:0;background:linear-gradient(110deg,#fffaf1,#f8f2e9);border-radius:12px;padding:6px 10px 6px 6px;}
+.pf-selected-name strong{font-size:clamp(13px,3cqi,20px);line-height:1.32;font-weight:800;overflow-wrap:anywhere;}
+.pf-selected-name-icon,.pf-id-icon,.pf-rating-icon{display:grid;place-items:center;flex-shrink:0;background:linear-gradient(145deg,#fffaf1,#ffedc7);color:#df9200;}
+.pf-selected-name-icon{width:clamp(34px,8cqi,52px);aspect-ratio:1;border-radius:11px;box-shadow:0 2px 4px #ae7b1620;}
+.pf-selected-name-icon img{width:70%;height:70%;}
+.pf-id-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch;}
+.pf-id-card{position:relative;display:flex;align-items:center;gap:7px;min-width:0;border-radius:999px;padding:5px 8px 5px 4px;background:linear-gradient(115deg,#faf9f7,#f1f2f5);}
+.pf-id-card + .pf-id-card::before{content:"";position:absolute;left:-7px;top:15%;height:70%;border-left:1px solid #edd9bd;}
+.pf-id-icon{width:clamp(25px,6cqi,43px);aspect-ratio:1;border-radius:50%;background:linear-gradient(145deg,#fff,#fff3df);box-shadow:0 1px 3px #6c4b1210;}
+.pf-id-icon img{width:65%;height:65%;}
+.pf-id-copy{display:flex;flex-direction:column;gap:3px;min-width:0;}
+.pf-id-copy small{font-size:clamp(9px,2.15cqi,13px);line-height:1.2;color:#34435b;}
+.pf-id-copy strong{font-size:clamp(10px,2.45cqi,16px);font-weight:800;line-height:1.25;overflow-wrap:anywhere;}
+.pf-rating-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:clamp(8px,2.4cqi,20px);padding:clamp(10px,2.7cqi,20px);border:1px solid #efd9b8;border-radius:13px;background:linear-gradient(115deg,#fffdf8,#fbf6ed);}
+.pf-rating-icon{width:clamp(44px,12cqi,82px);aspect-ratio:1;border-radius:13px;background:linear-gradient(145deg,#fff2d7,#ffeac0);}
+.pf-rating-icon img{width:61%;height:61%;}
+.pf-rating-copy{display:flex;flex-direction:column;gap:5px;min-width:0;}
+.pf-rating-copy small{font-size:clamp(11px,2.5cqi,16px);font-weight:800;color:#111b34;line-height:1.3;}
+.pf-rating-info{display:inline-flex;vertical-align:middle;margin-left:3px;}
+.pf-rating-info img{width:15px;height:15px;}
+.pf-rating-copy strong{font-size:clamp(25px,6cqi,42px);font-weight:850;line-height:1.15;font-variant-numeric:tabular-nums;color:#0c1835;overflow-wrap:anywhere;}
+.pf-rating-status{border-left:1px solid #edd7b5;padding:9px 0 9px clamp(8px,2cqi,16px);display:flex;justify-content:center;align-items:center;min-width:0;}
+.pf-rating-status .pf-badge{min-width:0!important;max-width:100%;box-sizing:border-box;padding:9px 13px!important;font-size:clamp(10px,2.35cqi,15px)!important;white-space:normal!important;text-align:center;font-weight:800!important;}
+.pf-selected-reason-title{display:flex;align-items:center;gap:10px;font-size:clamp(14px,3cqi,20px);font-weight:800;color:#111b34;margin:0 0 9px;}
+.pf-selected-reason-box{background:linear-gradient(115deg,#fff5e2,#fcf4e6);border-radius:12px;padding:clamp(12px,3cqi,22px);font-size:clamp(12px,2.55cqi,16px);line-height:1.55;color:#18243c;overflow-wrap:anywhere;}
+.stApp .st-key-pf_factors_panel .pf-factors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px!important;}
+.stApp .st-key-pf_factors_panel .pf-factor{box-sizing:border-box;min-height:114px!important;padding:12px 5px!important;gap:6px!important;justify-content:center!important;border:1px solid #efdfc3!important;border-radius:11px!important;background:linear-gradient(145deg,#fff,#fffbf3)!important;}
+.stApp .st-key-pf_factors_panel .pf-factor>span{height:30px!important;margin:0 0 3px!important;}
+.stApp .st-key-pf_factors_panel .pf-factor strong{min-height:0!important;font-size:clamp(10px,2.2cqi,13px)!important;line-height:1.3!important;overflow-wrap:anywhere;}
+.stApp .st-key-pf_factors_panel .pf-factor small{font-size:clamp(9px,1.9cqi,12px)!important;line-height:1.25!important;color:#526079!important;}
+@container (max-width:420px){.pf-id-grid{gap:6px;}.pf-id-card{flex-direction:column;align-items:center;text-align:center;border-radius:12px;padding:7px 4px;}.pf-id-card + .pf-id-card::before{left:-4px;}.pf-id-copy{align-items:center;width:100%;}.pf-id-copy strong{font-size:10px;}.pf-rating-card{grid-template-columns:auto minmax(0,1fr) auto;gap:8px;}.pf-rating-status .pf-badge{padding:6px 7px!important;}}
+@container (max-width:280px){.pf-id-grid,.stApp .st-key-pf_factors_panel .pf-factors{grid-template-columns:1fr;}.pf-id-card{flex-direction:row;text-align:left;}.pf-id-copy{align-items:flex-start;}.pf-id-card + .pf-id-card::before{display:none;}.pf-rating-card{grid-template-columns:auto minmax(0,1fr);}.pf-rating-status{grid-column:1/-1;border-left:0;border-top:1px solid #edd7b5;padding:8px 0 0;}}
+
 </style>
         """,
         unsafe_allow_html=True,
@@ -1034,7 +1159,7 @@ def _render_priority_interactions():
                     st.caption("Showing 0 products")
     with right:
         with st.container(key="pf_reason_panel"):
-            st.markdown(f'''<div class="pf-section-heading"><span class="pf-heading-icon">{_pf_icon("target", 36)}</span><div><h3>Why Is This Product a Priority?</h3><p>Select a product to see the main reasons for its ranking.</p></div></div>''', unsafe_allow_html=True)
+            st.markdown(f'''<div class="pf-section-heading"><span class="pf-heading-icon">{_pf_detail_icon("target", 36)}</span><div><h3>Why Is This Product a Priority?</h3><p>Select a product to see the main reasons for its ranking.</p></div></div>''', unsafe_allow_html=True)
             # The main exact product filter is the sole selection control.
             selected = ranked.iloc[0] if len(ranked) == 1 else None
             if ranked.empty:
@@ -1042,22 +1167,9 @@ def _render_priority_interactions():
             elif selected is None:
                 _pf_render_reason_empty()
             else:
-                st.markdown("**" + html.escape(display_product(selected)) + "**")
-                st.caption(identity_label(selected))
-                for field in ("Stock snapshot Shopee Product ID", "Stock snapshot Shopee Variation ID"):
-                    if pd.notna(selected.get(field)) and str(selected.get(field)).strip():
-                        st.caption(field + ": " + str(selected[field]))
-                selected_score = pd.to_numeric(pd.Series([selected.get("SKU Priority Score")]), errors="coerce").iloc[0]
-                selected_score_text = f"{selected_score:.3f}" if pd.notna(selected_score) else "Unavailable"
-                selected_level = str(selected.get("Priority Level", "Unavailable"))
-                selected_class = selected_level.lower() if selected_level.lower() in ("high", "medium", "low") else "other"
-                st.markdown(f'<div class="pf-overall"><div class="pf-overall-icon">{_pf_icon("trophy", 37)}</div><div><small>Overall Priority Rating</small><strong>{selected_score_text}</strong></div><span class="pf-badge pf-badge-{selected_class}">{html.escape(selected_level)} Priority</span></div>', unsafe_allow_html=True)
-                reason = priority_reason(selected, approved_ranked)
-                st.markdown(f'<div class="pf-reason-title"><span>{_pf_icon("chart", 24)}</span> Key Reason</div><div class="pf-reason-box">' + html.escape(reason) + '</div>', unsafe_allow_html=True)
-    with st.expander("How Are Priorities Decided?"):
+                st.html(_pf_selected_product_html(selected, approved_ranked))
         with st.container(key="pf_factors_panel"):
-            st.markdown(f'''<div class="pf-section-heading"><span class="pf-heading-icon">{_pf_icon("scale", 36)}</span><div><h3>Three equally weighted factors</h3><p>Each factor contributes one third of the rating. Priority shows which products deserve attention, not which must be restocked immediately.</p></div></div>''', unsafe_allow_html=True)
-            st.markdown(f'''<div class="pf-factors"><div class="pf-factor"><span>{_pf_icon("cart", 34)}</span><strong>How Quickly It Sells</strong></div><div class="pf-factor"><span>{_pf_icon("chart", 34)}</span><strong>Expected Demand</strong></div><div class="pf-factor"><span>{_pf_icon("returns", 34)}</span><strong>Product Return Rate</strong></div></div>''', unsafe_allow_html=True)
+            st.html(_pf_scoring_factors_html())
 
 
 
