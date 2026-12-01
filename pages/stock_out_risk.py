@@ -2032,7 +2032,7 @@ def _render_risk_interactions() -> None:
                 _ir_legend(_ir_icon("check", 21) + " Well Stocked", "Current stock is enough for expected sales.", "ir-tag-green")
                 _ir_legend(_ir_icon("box", 21) + " No Forecast Demand", "The model predicts zero units for the dated period. This does not prove that future sales will be zero.", "ir-tag-gray")
                 # Real in-panel spacing: independent of the older percentage-height CSS.
-                st.html('<div aria-hidden="true" style="display:block;height:24px;min-height:24px;flex-shrink:0;"></div>')
+                st.html('<div aria-hidden="true" style="display:block;height:20px;min-height:20px;flex-shrink:0;"></div>')
 
 
 _render_risk_interactions()
