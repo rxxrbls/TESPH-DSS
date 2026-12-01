@@ -624,6 +624,28 @@ def _inject_priority_styles() -> None:
 @container (max-width:420px){.pf-id-grid{gap:6px;}.pf-id-card{flex-direction:column;align-items:center;text-align:center;border-radius:12px;padding:7px 4px;}.pf-id-card + .pf-id-card::before{left:-4px;}.pf-id-copy{align-items:center;width:100%;}.pf-id-copy strong{font-size:10px;}.pf-rating-card{grid-template-columns:auto minmax(0,1fr) auto;gap:8px;}.pf-rating-status .pf-badge{padding:6px 7px!important;}}
 @container (max-width:280px){.pf-id-grid,.stApp .st-key-pf_factors_panel .pf-factors{grid-template-columns:1fr;}.pf-id-card{flex-direction:row;text-align:left;}.pf-id-copy{align-items:flex-start;}.pf-id-card + .pf-id-card::before{display:none;}.pf-rating-card{grid-template-columns:auto minmax(0,1fr);}.pf-rating-status{grid-column:1/-1;border-left:0;border-top:1px solid #edd7b5;padding:8px 0 0;}}
 
+/* Right-side priority panels — lighter typography, consistent with the page. */
+.stApp :is(.st-key-pf_reason_panel,.st-key-pf_factors_panel) .pf-section-heading h3{
+    font-weight:700!important;font-size:clamp(16px,3.2cqi,20px)!important;letter-spacing:normal!important;
+}
+.stApp :is(.st-key-pf_reason_panel,.st-key-pf_factors_panel) .pf-section-heading p{
+    font-weight:400!important;font-size:clamp(11px,2.2cqi,13px)!important;
+}
+.stApp .st-key-pf_reason_panel .pf-selected-name strong{
+    font-weight:600!important;font-size:clamp(13px,2.65cqi,17px)!important;letter-spacing:normal!important;
+}
+.stApp .st-key-pf_reason_panel .pf-id-copy small{font-weight:400!important;}
+.stApp .st-key-pf_reason_panel .pf-id-copy strong{font-weight:600!important;letter-spacing:normal!important;}
+.stApp .st-key-pf_reason_panel .pf-rating-copy small{font-weight:600!important;font-size:clamp(11px,2.3cqi,14px)!important;}
+.stApp .st-key-pf_reason_panel .pf-rating-copy strong{font-weight:700!important;font-size:clamp(25px,5.4cqi,36px)!important;letter-spacing:normal!important;}
+.stApp .st-key-pf_reason_panel .pf-rating-status .pf-badge{font-weight:600!important;}
+.stApp .st-key-pf_reason_panel .pf-selected-reason-title{font-weight:600!important;font-size:clamp(14px,2.7cqi,18px)!important;}
+.stApp .st-key-pf_reason_panel .pf-selected-reason-box{font-weight:400!important;}
+.stApp .st-key-pf_reason_panel .pf-reason-empty-copy strong{font-weight:600!important;}
+.stApp .st-key-pf_reason_panel .pf-reason-empty-copy p{font-weight:400!important;}
+.stApp .st-key-pf_factors_panel .pf-factor strong{font-weight:600!important;}
+.stApp .st-key-pf_factors_panel .pf-factor small{font-weight:400!important;}
+
 </style>
         """,
         unsafe_allow_html=True,
