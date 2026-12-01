@@ -1,0 +1,261 @@
+[
+  {
+    "cutoff": "2025-12-31",
+    "context": {
+      "Assessment Mode": "Historical Assessment",
+      "Forecast Origin": "2025-12-31",
+      "Forecast Start": "2026-01-01",
+      "Forecast End": "2026-01-07",
+      "Stock Snapshot Date": "2026-09-09",
+      "Assessment As Of": "2026-09-09",
+      "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ",
+      "Date Evidence Consistent": true,
+      "Operational Date Candidate": false,
+      "Historical Comparison Only": true,
+      "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only",
+      "Velocity Window Start": "2025-10-01",
+      "Velocity Window End": "2025-12-31",
+      "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.",
+      "Return Coverage End": "2025-12-31",
+      "Return Coverage Start": "2020-05-22",
+      "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"
+    },
+    "eligible": 915,
+    "units": 0.20328676086691364,
+    "positive_demand": 2,
+    "risk": {
+      "No Forecast Demand": 477,
+      "Insufficient Stock Data": 436,
+      "Critical": 2
+    },
+    "ranked": 453,
+    "excluded": 462,
+    "priority": {
+      "Medium": 226,
+      "High": 114,
+      "Low": 113
+    },
+    "positive_qty": 2,
+    "qty": 4.0,
+    "missing_stock": 436,
+    "cold_s": 68.74930536400007,
+    "warm_s": 0.1652195120000215,
+    "peak_mib": 808.01953125
+  },
+  {
+    "cutoff": "2026-01-31",
+    "context": {
+      "Assessment Mode": "Historical Assessment",
+      "Forecast Origin": "2026-01-31",
+      "Forecast Start": "2026-02-01",
+      "Forecast End": "2026-02-07",
+      "Stock Snapshot Date": "2026-09-09",
+      "Assessment As Of": "2026-09-09",
+      "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ",
+      "Date Evidence Consistent": true,
+      "Operational Date Candidate": false,
+      "Historical Comparison Only": true,
+      "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only",
+      "Velocity Window Start": "2025-11-01",
+      "Velocity Window End": "2026-01-31",
+      "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.",
+      "Return Coverage End": "2026-01-31",
+      "Return Coverage Start": "2020-05-22",
+      "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"
+    },
+    "eligible": 915,
+    "units": 0.4796375219576363,
+    "positive_demand": 2,
+    "risk": {
+      "No Forecast Demand": 477,
+      "Insufficient Stock Data": 436,
+      "Critical": 1,
+      "Low": 1
+    },
+    "ranked": 453,
+    "excluded": 462,
+    "priority": {
+      "Medium": 226,
+      "High": 114,
+      "Low": 113
+    },
+    "positive_qty": 1,
+    "qty": 2.0,
+    "missing_stock": 436,
+    "cold_s": 52.44536355399998,
+    "warm_s": 0.17008226699999796,
+    "peak_mib": 902.48828125
+  },
+  {
+    "cutoff": "2026-02-28",
+    "context": {
+      "Assessment Mode": "Historical Assessment",
+      "Forecast Origin": "2026-02-28",
+      "Forecast Start": "2026-03-01",
+      "Forecast End": "2026-03-07",
+      "Stock Snapshot Date": "2026-09-09",
+      "Assessment As Of": "2026-09-09",
+      "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ",
+      "Date Evidence Consistent": true,
+      "Operational Date Candidate": false,
+      "Historical Comparison Only": true,
+      "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only",
+      "Velocity Window Start": "2025-12-01",
+      "Velocity Window End": "2026-02-28",
+      "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.",
+      "Return Coverage End": "2026-02-28",
+      "Return Coverage Start": "2020-05-22",
+      "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"
+    },
+    "eligible": 915,
+    "units": 4.393748062983708,
+    "positive_demand": 7,
+    "risk": {
+      "No Forecast Demand": 472,
+      "Insufficient Stock Data": 436,
+      "Low": 4,
+      "Critical": 3
+    },
+    "ranked": 453,
+    "excluded": 462,
+    "priority": {
+      "Medium": 226,
+      "High": 114,
+      "Low": 113
+    },
+    "positive_qty": 3,
+    "qty": 6.0,
+    "missing_stock": 436,
+    "cold_s": 53.406249924999884,
+    "warm_s": 0.20661820299983447,
+    "peak_mib": 915.26953125
+  },
+  {
+    "cutoff": "2026-03-31",
+    "context": {
+      "Assessment Mode": "Historical Assessment",
+      "Forecast Origin": "2026-03-31",
+      "Forecast Start": "2026-04-01",
+      "Forecast End": "2026-04-07",
+      "Stock Snapshot Date": "2026-09-09",
+      "Assessment As Of": "2026-09-09",
+      "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ",
+      "Date Evidence Consistent": true,
+      "Operational Date Candidate": false,
+      "Historical Comparison Only": true,
+      "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only",
+      "Velocity Window Start": "2026-01-01",
+      "Velocity Window End": "2026-03-31",
+      "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.",
+      "Return Coverage End": "2026-03-31",
+      "Return Coverage Start": "2020-05-22",
+      "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"
+    },
+    "eligible": 915,
+    "units": 0.0,
+    "positive_demand": 0,
+    "risk": {
+      "No Forecast Demand": 479,
+      "Insufficient Stock Data": 436
+    },
+    "ranked": 453,
+    "excluded": 462,
+    "priority": {
+      "Medium": 226,
+      "High": 114,
+      "Low": 113
+    },
+    "positive_qty": 0,
+    "qty": 0.0,
+    "missing_stock": 436,
+    "cold_s": 50.89232341100001,
+    "warm_s": 0.1798299209999641,
+    "peak_mib": 924.5703125
+  },
+  {
+    "cutoff": "2026-04-24",
+    "context": {
+      "Assessment Mode": "Historical Assessment",
+      "Forecast Origin": "2026-04-24",
+      "Forecast Start": "2026-04-25",
+      "Forecast End": "2026-05-01",
+      "Stock Snapshot Date": "2026-09-09",
+      "Assessment As Of": "2026-09-09",
+      "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ",
+      "Date Evidence Consistent": true,
+      "Operational Date Candidate": false,
+      "Historical Comparison Only": true,
+      "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only",
+      "Velocity Window Start": "2026-01-01",
+      "Velocity Window End": "2026-03-31",
+      "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.",
+      "Return Coverage End": "2026-04-24",
+      "Return Coverage Start": "2020-05-22",
+      "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"
+    },
+    "eligible": 916,
+    "units": 0.0,
+    "positive_demand": 0,
+    "risk": {
+      "No Forecast Demand": 480,
+      "Insufficient Stock Data": 436
+    },
+    "ranked": 454,
+    "excluded": 462,
+    "priority": {
+      "Medium": 227,
+      "High": 114,
+      "Low": 113
+    },
+    "positive_qty": 0,
+    "qty": 0.0,
+    "missing_stock": 436,
+    "cold_s": 51.692166140999916,
+    "warm_s": 0.17054614799985757,
+    "peak_mib": 943.2421875
+  },
+  {
+    "cutoff": "2022-08-03",
+    "context": {
+      "Assessment Mode": "Historical Assessment",
+      "Forecast Origin": "2022-08-03",
+      "Forecast Start": "2022-08-04",
+      "Forecast End": "2022-08-10",
+      "Stock Snapshot Date": "2026-09-09",
+      "Assessment As Of": "2026-09-09",
+      "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ",
+      "Date Evidence Consistent": true,
+      "Operational Date Candidate": false,
+      "Historical Comparison Only": true,
+      "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only",
+      "Velocity Window Start": "2022-05-01",
+      "Velocity Window End": "2022-07-31",
+      "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.",
+      "Return Coverage End": "2022-08-03",
+      "Return Coverage Start": "2020-05-22",
+      "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"
+    },
+    "eligible": 678,
+    "units": 646.1214027806265,
+    "positive_demand": 111,
+    "risk": {
+      "Insufficient Stock Data": 375,
+      "No Forecast Demand": 210,
+      "Critical": 61,
+      "Low": 32
+    },
+    "ranked": 286,
+    "excluded": 392,
+    "priority": {
+      "Medium": 143,
+      "High": 72,
+      "Low": 71
+    },
+    "positive_qty": 61,
+    "qty": 669.0,
+    "missing_stock": 375,
+    "cold_s": 29.794496079000055,
+    "warm_s": 0.16864950300009696,
+    "peak_mib": 943.2421875
+  }
+]

@@ -27,11 +27,11 @@ def search_rows(frame, query, selection=None):
         else None
     )
     matches = pd.Series(False, index=frame.index)
-    for column in ('Product', 'SKU', 'Variation', 'Variation Name', 'Item Code', 'Display Product', 'Seller SKU', 'Source Item Code'):
+    for column in ('Product', 'SKU', 'Variation', 'Variation Name', 'Item Code', 'Display Product', 'Seller SKU', 'Source Item Code', 'Product Reference'):
         if column in frame:
             values = frame[column].astype('string')
             if column in ('SKU', 'Item Code', 'Seller SKU', 'Source Item Code'):
-                if verified_mask is not None and column in ('SKU', 'Item Code'):
+                if verified_mask is not None:
                     values = pd.Series(
                         [_searchable_code(v, verified=bool(ok)) for v, ok in zip(values, verified_mask)],
                         index=frame.index,
@@ -73,6 +73,9 @@ def sales_filter_rows(transactions, period, categories=(), query='', sales_statu
                 if column == 'SKU Reference No.':
                     values = values.map(_searchable_code).astype('string')
                 matches |= values.str.contains(query.strip(), case=False, regex=False, na=False)
+        from utils.product_reference import references
+        if "product_key" in transactions and query.strip().upper().startswith("TESPH-"):
+            matches |= transactions["product_key"].astype("string").map(references(transactions["product_key"])).astype("string").str.contains(query.strip(),case=False,regex=False,na=False)
         mask &= matches
     selected = transactions.loc[mask].copy()
     if sales_status in ('With Sales', 'Zero Sales'):

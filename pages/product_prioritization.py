@@ -84,7 +84,7 @@ def _pf_badge_icon(name: str, size: int = 20) -> str:
 
 
 def _pf_item_badge(record: pd.Series) -> str:
-    label = item_code_label(record.get("SKU"), verified=record_code_verified(record))
+    label = identity_label(record)
     if label.casefold() == "item code unavailable":
         label = "Item Code N/A"
     elif label.casefold() == "item code not verified":
@@ -808,11 +808,26 @@ if forecast is None or forecast.empty:
         info_message(get_forecast_error_message())
 
 
-audit = get_mca_audit()
-mca_date_context = context_for_rows(input_dates(forecast_results), audit)
+from utils.historical_assessment_ui import render_assessment_controls, check_assessment_authority
+from utils.product_reference import identity_label
+_historical = render_assessment_controls(forecast_results)
+if _historical is not None:
+    categories = sorted(_historical["tables"]["risk_results"]["Category"].dropna().astype(str).unique())
+audit = _historical["tables"]["mca_audit"] if _historical is not None else get_mca_audit()
+mca_date_context = _historical["context"] if _historical is not None else context_for_rows(input_dates(forecast_results), audit)
 is_three = audit is not None and THREE_RATE in audit.columns if audit is not None else False
 
-mca = _frame(get_mca_results())
+mca = _historical["tables"]["mca_results"] if _historical is not None else _frame(get_mca_results())
+if _historical is not None:
+    excluded = audit.loc[~audit["MCA Eligible"].fillna(False)]
+    st.caption(f"{len(mca):,} ranked products; {len(excluded):,} excluded because required evidence is unavailable or invalid.")
+    if not excluded.empty:
+        with st.expander("Review products excluded from ranking"):
+            public_excluded = public_export(excluded)
+            st.dataframe(public_excluded[[c for c in ("Item Code", "Product", "Product Reference", "MCA Status", "Return Review Status") if c in public_excluded]], hide_index=True)
+    if mca.empty:
+        st.info("No products have complete historical MCA evidence for this period. Review the exclusion reasons or select another cutoff.")
+        st.stop()
 if mca.empty:
     error_message = get_prescriptive_error_message()
     txns = get_prepared_transactions()
@@ -849,11 +864,14 @@ if mca.empty:
 
 active_criteria, active_weights = _get_active_criteria_and_weights(mca, audit)
 
-risk = _frame(get_risk_results())
-recommendations = _frame(get_recommendation_results())
+risk = _historical["tables"]["risk_results"] if _historical is not None else _frame(get_risk_results())
+recommendations = _historical["tables"]["recommendation_results"] if _historical is not None else _frame(get_recommendation_results())
 lookup = _product_lookup(recommendations, risk)
 approved_ranked = _approved_with_products(mca, lookup)
-approved_ranked = attach_verified_variation(approved_ranked, get_prepared_transactions(), forecast_results.get("sku_mapping"))
+if _historical is None:
+    approved_ranked = attach_verified_variation(approved_ranked, get_prepared_transactions(), forecast_results.get("sku_mapping"))
+    from utils.product_reference import attach_stock_identifiers
+    approved_ranked = attach_stock_identifiers(approved_ranked, get_inventory_crosswalk(), forecast_results.get("sku_mapping"))
 
 saved_ranks = pd.to_numeric(approved_ranked.get("Priority Rank", pd.Series(index=approved_ranked.index, dtype=float)), errors="coerce")
 if saved_ranks.isna().any() or not np.isfinite(saved_ranks).all() or saved_ranks.lt(1).any() or saved_ranks.mod(1).ne(0).any():
@@ -892,6 +910,7 @@ def _render_priority_interactions():
     from utils.auth import is_authenticated
     if not is_authenticated():
         st.rerun(scope="app")
+    check_assessment_authority(_historical)
     before_restock(
         "These rankings highlight products based on past sales, expected demand, and recorded returns. Review current stock before restocking. "
         + decision_guidance(mca_date_context, priorities=True)
@@ -910,7 +929,7 @@ def _render_priority_interactions():
         ("Priority level", "select", "All Priorities", priority_options),
         ("Product / Item Code search", "search", "", ()),
         ("Category", "select", ALL_CATEGORIES, (ALL_CATEGORIES, *categories)),
-    ])
+    ], scope=(_historical["key"] if _historical is not None else "latest",))
     ranked = display_rows(approved_ranked, "Category", categories, category, search)
     if period != all_periods and not single_period:
         ranked = ranked.loc[ranked["SKU"].astype(str).map(period_by_sku).eq(period)]
@@ -973,12 +992,12 @@ def _render_priority_interactions():
                 download_col, nav_col = st.columns((1.2, 1), gap="small", vertical_alignment="center")
                 with download_col:
                     if not ranked.empty:
-                        export = mca.loc[mca["SKU"].astype(str).isin(ranked["SKU"].astype(str))].copy()
-                        if isinstance(audit, pd.DataFrame) and {"SKU", "MCA Period Start", "MCA Period End"}.issubset(audit):
+                        export = ranked.copy()
+                        if isinstance(audit, pd.DataFrame) and {"SKU", "MCA Period Start", "MCA Period End"}.issubset(audit) and "MCA Period Start" not in export:
                             export = export.merge(audit[["SKU", "MCA Period Start", "MCA Period End"]], on="SKU", how="left", validate="one_to_one")
                         export = export.assign(**mca_date_context)
                         st.download_button(
-                            "Download Product Rankings", public_export(export).to_csv(index=False), "mca_rankings.csv", "text/csv",
+                            "Download Product Rankings", public_export(export).to_csv(index=False), ("historical_product_rankings.csv" if _historical is not None else "mca_rankings.csv"), "text/csv",
                             key="pf_ranking_export", type="primary", icon=":material/download:", on_click="ignore", width="content",
                         )
                 with nav_col:
@@ -999,7 +1018,10 @@ def _render_priority_interactions():
                 _pf_render_reason_empty()
             else:
                 st.markdown("**" + html.escape(display_product(selected)) + "**")
-                st.caption(item_code_label(selected.get("SKU")))
+                st.caption(identity_label(selected))
+                for field in ("Stock snapshot Shopee Product ID", "Stock snapshot Shopee Variation ID"):
+                    if pd.notna(selected.get(field)) and str(selected.get(field)).strip():
+                        st.caption(field + ": " + str(selected[field]))
                 selected_score = pd.to_numeric(pd.Series([selected.get("SKU Priority Score")]), errors="coerce").iloc[0]
                 selected_score_text = f"{selected_score:.3f}" if pd.notna(selected_score) else "Unavailable"
                 selected_level = str(selected.get("Priority Level", "Unavailable"))

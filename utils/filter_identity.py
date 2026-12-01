@@ -15,7 +15,7 @@ def product_choices(frame, key_column, name_column, sku_column):
     if key_column not in frame:
         return {}
     variants = ('Variation', 'Variation Name', 'standardized_variation_name', 'Category', 'final_category')
-    fields = list(dict.fromkeys(c for c in (key_column, name_column, sku_column, *variants, "mapping_review_required", "match_status") if c in frame))
+    fields = list(dict.fromkeys(c for c in (key_column, name_column, sku_column, *variants, "mapping_review_required", "match_status", "Product Reference") if c in frame))
     cache_key = None
     if len(frame) >= 5000:
         digest = sha256(pd.util.hash_pandas_object(frame[fields], index=False).values.tobytes()).hexdigest()
@@ -33,7 +33,11 @@ def product_choices(frame, key_column, name_column, sku_column):
         name = row.get(name_column)
         name = str(name) if pd.notna(name) and str(name).strip() else 'Unnamed product'
         attributes = list(dict.fromkeys(str(row[c]).strip() for c in variants if c in row and pd.notna(row[c]) and str(row[c]).strip()))
-        label = ' / '.join([name, *attributes, item_code_label(row.get(sku_column), verified=record_code_verified(row))])
+        from utils.product_reference import product_reference
+        ref = row.get("Product Reference")
+        if pd.isna(ref) or not ref:
+            ref = product_reference(key) if key_column=="product_key" else ""
+        label = ' / '.join([name, *attributes, item_code_label(row.get(sku_column), verified=record_code_verified(row)), *(["Product Reference: "+str(ref)] if ref else [])])
         choices.setdefault(key, set()).add(label)
     ordered = {key: ' | '.join(sorted(labels)) for key, labels in sorted(choices.items(), key=lambda pair: (sorted(pair[1])[0].casefold(), pair[0]))}
     # Do not expose private hashes. When source attributes are identical, retain

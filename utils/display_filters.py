@@ -215,6 +215,9 @@ def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=
             set_widget(index, default)
         if page == "sales":
             st.session_state["sp_review_page"] = 1
+        elif page == "ha":
+            st.session_state.pop("_ha_active_result", None)
+            st.session_state.pop("_ha_failed_attempt", None)
         elif page == "sf":
             st.session_state.pop("sf_active_historical_cutoff", None)
             st.session_state.pop("sf_pending_filter_updates", None)
@@ -303,7 +306,7 @@ def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=
                             key=key,
                         )
                 elif kind == "search":
-                    value = st.text_input(label, key=key, placeholder="Search product or item code")
+                    value = st.text_input(label, key=key, placeholder="Search product, item code or reference")
                 elif kind == "multi":
                     value = st.multiselect(label, options, key=key, placeholder=ALL_CATEGORIES)
                 else:
@@ -326,6 +329,8 @@ def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=
             st.session_state[f"{page}_page"] = 1
             if page == "sales":
                 st.session_state["sp_review_page"] = 1
+            elif page == "ha":
+                st.session_state["_ha_apply_sequence"] = st.session_state.get("_ha_apply_sequence", 0) + 1
             elif page == "sf":
                 st.session_state["_sf_apply_sequence"] = st.session_state.get("_sf_apply_sequence", 0) + 1
             applied = draft
@@ -373,7 +378,7 @@ def exact_product_filter(page, frame, *, key_column="SKU", name_column="Product"
                 icon = '<svg aria-hidden="true" width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 2 9 5-9 5-9-5 9-5ZM3 7v10l9 5 9-5V7M12 12v10"/></svg>'
             st.html(
                 '<div class="tesph-select-heading">' + icon
-                + '<div><strong>Select Product</strong><small>Select the product or item code to include.</small></div></div>'
+                + '<div><strong>Select Product</strong><small>Select the product, item code or reference to include.</small></div></div>'
             )
         with input_col:
             selected = st.selectbox("Select Product", ["", *choices], key=key, label_visibility="collapsed",

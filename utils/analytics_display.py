@@ -6,6 +6,7 @@ from html import escape
 import pandas as pd
 import streamlit as st
 from utils.release_presentation import item_code_label, item_code, public_export, display_product
+from utils.product_reference import identity_label
 
 
 WARM_PALETTE = [
@@ -405,6 +406,7 @@ def render_product_performance(products: pd.DataFrame, *, height: int = 310, lim
                 {"field": "Product", "type": "nominal"},
                 {"field": "Variation", "type": "nominal"},
                 {"field": "Item Code", "type": "nominal"},
+                {"field": "Product Reference", "type": "nominal"},
                 {"field": "Category", "type": "nominal"},
                 {"field": "Gross Revenue", "type": "quantitative", "title": "Gross revenue (₱)", "format": ",.2f"},
                 {"field": "Net Inventory Demand", "type": "quantitative", "title": "Net demand", "format": ",.0f"},
@@ -524,7 +526,7 @@ def render_priority_recommendations(recommendations: pd.DataFrame, *, height: in
         else:
             badge_text = {"Immediate": "Urgent", "High": "Urgent", "Medium": "Medium", "Low": "Low"}.get(str(priority), str(priority))
         sku = row.get("SKU")
-        identity = f'<div class="priority-units">{escape(item_code_label(sku))}</div>'
+        identity = f'<div class="priority-units">{escape(identity_label(row))}</div>'
         badge = escape(("Historical · " if historical else "") + badge_text)
         rows.append(
             '<div class="priority-row">'

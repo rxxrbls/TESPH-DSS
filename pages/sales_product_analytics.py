@@ -7,6 +7,7 @@ from html import escape
 import pandas as pd
 import streamlit as st
 from utils.release_presentation import item_code_label
+from utils.product_reference import attach_references, identity_label
 from utils.display_filters import _sales_filter_metadata, coverage_title, sales_filters
 
 from analytics_pipeline import run_analytics_pipeline
@@ -105,7 +106,7 @@ def _sp_action_icon(kind: str) -> str:
 
 
 def _sp_review_data(review: pd.DataFrame) -> pd.DataFrame:
-    result = review.copy().reset_index(drop=True)
+    result = attach_references(review).reset_index(drop=True)
     if result.empty:
         return result
     result["_sp_product"] = result.get("Product", result.get("SKU", pd.Series(["Unnamed product"]*len(result)))).fillna("Unnamed product").astype(str)
@@ -195,7 +196,7 @@ def _sp_products_dialog_content(review: pd.DataFrame) -> None:
     filtered=review
     if search.strip() and not filtered.empty:
         mask=(filtered["_sp_product"].str.contains(search.strip(),case=False,regex=False,na=False) |
-              filtered["_sp_sku"].str.contains(search.strip(),case=False,regex=False,na=False))
+              filtered["_sp_sku"].str.contains(search.strip(),case=False,regex=False,na=False) | filtered.get("Product Reference",pd.Series("",index=filtered.index)).astype(str).str.contains(search.strip(),case=False,regex=False,na=False))
         filtered=filtered.loc[mask]
     if concern!="All Concerns":filtered=filtered.loc[filtered["_sp_concern"].eq(concern)]
     if selected_action!="All Actions":filtered=filtered.loc[filtered["_sp_action"].eq(selected_action)]
@@ -213,7 +214,7 @@ def _sp_products_dialog_content(review: pd.DataFrame) -> None:
         cols=st.columns([2.05,1.22,1.25,1.28],gap="small",vertical_alignment="center")
         with cols[0]:
             st.markdown('<div class="sp-review-product"><span class="sp-review-placeholder">' + _sp_icon("box",22) + '</span><div><strong>' + escape(str(row["_sp_product"])) + '</strong>' +
-                        ('<small>' + escape(item_code_label(row["_sp_sku"])) + '</small>' if str(row["_sp_sku"]).strip() else '') + '</div></div>',unsafe_allow_html=True)
+                        ('<small>' + escape(identity_label(row)) + '</small>') + '</div></div>',unsafe_allow_html=True)
         with cols[1]:
             status=str(row["_sp_concern"])
             color="red" if status in {"Low Sales","No Movement"} else "amber"

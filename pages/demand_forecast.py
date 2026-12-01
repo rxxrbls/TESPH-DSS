@@ -9,7 +9,7 @@ import re
 
 import pandas as pd
 import streamlit as st
-from utils.release_presentation import item_code_label, public_export, attach_verified_variation, display_product, record_code_verified
+from utils.release_presentation import item_code, item_code_label, public_export, attach_verified_variation, display_product, record_code_verified
 from utils.restock_guidance import before_restock
 
 from category_scope import scope_notice
@@ -1751,7 +1751,8 @@ def _render_forecast_pagination(page: int, page_count: int, total: int, move_pag
 
 def _forecast_item_code_badge(row) -> str:
     """Display the existing verified public code, never an internal identity."""
-    label = item_code_label(row.get("SKU"), verified=record_code_verified(row))
+    from utils.product_reference import identity_label
+    label = identity_label(row)
     label = {
         "Item code unavailable": "Item Code N/A",
         "Item code not verified": "Item Code Not Verified",
@@ -2109,9 +2110,35 @@ def _prepared_prior_week(tx_source, forecast_horizon, scope):
 def _request_historical(tx_source, cutoff, categories):
     from utils.historical_forecast_cache import get_historical_cutoff_forecast
     try:
+        revision = _forecast_data_revision(tx_source)
+        # A saved display forecast depends on sales, scope and methodology, not
+        # refund outcomes. The first seed load additionally verifies the full
+        # prescriptive input signature. Keep only the existing one active view.
+        from utils.historical_forecast_cache import _HISTORICAL_IMPLEMENTATION
+        from utils.recommendation_store import forecast_version
+        owner = st.session_state.get("authenticated_username")
+        dataset = st.session_state.get("active_dataset_id")
+        key = ("assessment-seed", owner, dataset, revision, cutoff, tuple(sorted(categories)),
+               st.session_state.get("inventory_snapshot_id"), forecast_version(), _HISTORICAL_IMPLEMENTATION)
+        active = st.session_state.get("_sf_active_forecast_view")
+        if active is not None and active[0] == key:
+            return active[1]
+        try:
+            from utils.historical_assessment_ui import runtime_seed_inputs
+            from utils.historical_assessment_seed import get_precomputed_forecast, SEED_DIR
+            if (SEED_DIR / (cutoff.isoformat() + ".json.gz")).is_file():
+                inputs = runtime_seed_inputs(tx_source, categories, revision=revision)
+                seed = get_precomputed_forecast(cutoff, owner=owner, **inputs) if inputs else None
+                if seed is not None:
+                    st.session_state["_sf_active_forecast_view"] = (key, seed)
+                    return seed
+        except Exception:
+            # A missing/corrupt seed or unavailable refund store must not block
+            # the independent sales-only historical forecasting path.
+            logging.getLogger(__name__).warning("Historical display seed unavailable; checking regular cache", exc_info=True)
         return get_historical_cutoff_forecast(tx_source, cutoff,
             dataset_id=st.session_state.get("active_dataset_id"), official_categories=categories,
-            display_only=True, dataset_revision=_forecast_data_revision(tx_source))
+            display_only=True, dataset_revision=revision)
     except Exception:
         logging.getLogger(__name__).exception("Historical forecast request failed")
         return {"status": "failed", "reason": "The historical forecast could not be prepared. Try again or reset the filters.", "results": {}}
@@ -2585,7 +2612,10 @@ def _render_forecast_interactions():
                 export_rows.append(
                     {
                         "Rank": idx + 1,
-                        "SKU": row.get("SKU", ""),
+                        "SKU": item_code(row.get("SKU"), verified=record_code_verified(row)),
+                        "Product Reference": row.get("Product Reference", ""),
+                        "mapping_review_required": row.get("mapping_review_required", False),
+                        "match_status": row.get("match_status", ""),
                         "Product": row.get("Product", "Unnamed product"),
                         "Variation": row.get("Variation", ""),
                         "Category": row.get("Category", "Uncategorized"),

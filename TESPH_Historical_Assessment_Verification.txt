@@ -1,0 +1,263 @@
+=== tesph_integrity.log ===
+OK: final_outputs/prepared_transactions.csv
+OK: prepared_return_refund_backend.csv
+OK: raw_data/current_stock/shopee_current_stock_raw_2026-09-09.xlsx
+OK: audit_reports/34_mapping_exceptions.csv
+OK: final_outputs/dim_date.csv
+OK: final_outputs/dim_order.csv
+OK: final_outputs/dim_payment.csv
+OK: final_outputs/dim_product.csv
+OK: final_outputs/dim_shipping.csv
+OK: final_outputs/fact_sales.csv
+OK: raw_data/current_stock/current_stock_inventory_2026-09-09.csv
+OK: validation_outputs/approved_mca/mca_audit.csv
+OK: validation_outputs/approved_mca/mca_results.csv
+OK: validation_outputs/approved_mca/recommendation_results.csv
+OK: validation_outputs/approved_mca/risk_results.csv
+OK: validation_outputs/approved_mca/single_snapshot_frequency_audit.csv
+OK: validation_outputs/five_criterion_mca/mca_audit.csv
+OK: validation_outputs/five_criterion_mca/mca_results.csv
+OK: validation_outputs/five_criterion_mca/mca_sensitivity.csv
+OK: validation_outputs/five_criterion_mca/recommendation_results.csv
+OK: validation_outputs/five_criterion_mca/return_request_review.csv
+OK: validation_outputs/five_criterion_mca/risk_results.csv
+OK: validation_outputs/five_criterion_mca/uploaded_stock_mca_audit.csv
+OK: validation_outputs/forecast_accuracy/best_methods.csv
+OK: validation_outputs/forecast_accuracy/eligibility.csv
+OK: validation_outputs/forecast_accuracy/forecast_output.csv
+OK: validation_outputs/forecast_accuracy/frontend_accuracy.csv
+OK: validation_outputs/forecast_accuracy/methodology.csv
+OK: validation_outputs/forecast_accuracy/selection_status.csv
+OK: validation_outputs/forecast_accuracy/validation_detail.csv
+OK: validation_outputs/forecast_accuracy/validation_metrics.csv
+OK: validation_outputs/historical_variance/2025-12-31_equal_thirds.csv
+OK: validation_outputs/historical_variance/2025-12-31_readiness.csv
+OK: validation_outputs/historical_variance/2025-12-31_sensitivity.csv
+OK: validation_outputs/historical_variance/2025-12-31_volume_quality.csv
+OK: validation_outputs/historical_variance/2026-01-31_equal_thirds.csv
+OK: validation_outputs/historical_variance/2026-01-31_readiness.csv
+OK: validation_outputs/historical_variance/2026-01-31_sensitivity.csv
+OK: validation_outputs/historical_variance/2026-01-31_volume_quality.csv
+OK: validation_outputs/historical_variance/2026-02-28_equal_thirds.csv
+OK: validation_outputs/historical_variance/2026-02-28_readiness.csv
+OK: validation_outputs/historical_variance/2026-02-28_sensitivity.csv
+OK: validation_outputs/historical_variance/2026-02-28_volume_quality.csv
+OK: validation_outputs/historical_variance/2026-03-31_equal_thirds.csv
+OK: validation_outputs/historical_variance/2026-03-31_readiness.csv
+OK: validation_outputs/historical_variance/2026-03-31_sensitivity.csv
+OK: validation_outputs/historical_variance/2026-03-31_volume_quality.csv
+OK: validation_outputs/integration_readiness/independent_forecast_checks.csv
+OK: validation_outputs/integration_readiness/independently_checked_equal_thirds.csv
+OK: validation_outputs/integration_readiness/independently_checked_volume_quality.csv
+OK: validation_outputs/mca_investigation/current_catalog_history.csv
+OK: validation_outputs/mca_investigation/current_forecasts.csv
+OK: validation_outputs/mca_investigation/current_selected_methods.csv
+OK: validation_outputs/mca_investigation/forecast_eligibility_counts.csv
+OK: validation_outputs/mca_investigation/stock_exclusion_counts.csv
+OK: validation_outputs/mca_investigation/unique_historical_sku_history.csv
+OK: validation_outputs/sku_recovery/after_forecasts.csv
+OK: validation_outputs/sku_recovery/after_mca_audit.csv
+OK: validation_outputs/sku_recovery/after_mca_results.csv
+OK: validation_outputs/sku_recovery/after_mca_sensitivity.csv
+OK: validation_outputs/sku_recovery/before_forecasts.csv
+OK: validation_outputs/sku_recovery/before_mca_audit.csv
+OK: validation_outputs/sku_recovery/before_mca_results.csv
+OK: validation_outputs/sku_recovery/before_mca_sensitivity.csv
+OK: validation_outputs/sku_recovery/safe_existing_mapping_fill_counts.csv
+OK: validation_outputs/sku_recovery/source_exact_changes.csv
+OK: validation_outputs/synthetic_mca/synthetic_rankings.csv
+OK: validation_outputs/three_criterion_mca/equal_thirds.csv
+OK: validation_outputs/three_criterion_mca/mca_audit.csv
+OK: validation_outputs/three_criterion_mca/mca_results.csv
+OK: validation_outputs/three_criterion_mca/mca_sensitivity.csv
+OK: validation_outputs/three_criterion_mca/recommendation_results.csv
+OK: validation_outputs/three_criterion_mca/risk_results.csv
+OK: validation_outputs/three_criterion_mca/sensitivity.csv
+OK: validation_outputs/three_criterion_mca/volume_quality.csv
+OK: audit_reports/43_monthly_historical_coverage.csv
+OK: audit_reports/44_forecast_eligibility_report.csv
+
+
+=== tesph_identity.log ===
+{
+  "tx_rows": 226203,
+  "missing_sku_rows": 225370,
+  "nonblank_rows": 833,
+  "product_keys": 2116,
+  "keys_with_no_sku": 2021,
+  "keys_with_multiple_skus": 0,
+  "reused_seller_codes": 1,
+  "distinct_seller_codes": 94,
+  "literal_audit": [
+    {
+      "audit_rows": 7,
+      "old_rows": 0,
+      "corrected_rows": 7
+    },
+    {
+      "audit_rows": 58,
+      "old_rows": 0,
+      "corrected_rows": 67
+    },
+    {
+      "audit_rows": 1,
+      "old_rows": 0,
+      "corrected_rows": 1
+    },
+    {
+      "audit_rows": 3,
+      "old_rows": 0,
+      "corrected_rows": 3
+    },
+    {
+      "audit_rows": 2,
+      "old_rows": 0,
+      "corrected_rows": 2
+    },
+    {
+      "audit_rows": 41,
+      "old_rows": 0,
+      "corrected_rows": 49
+    }
+  ],
+  "reference_collisions": 0,
+  "source_fields": [
+    "product_key",
+    "SKU Reference No.",
+    "Parent SKU Reference No.",
+    "source_file",
+    "Product Name",
+    "Variation Name"
+  ]
+}
+
+
+=== tesph_baseline.log ===
+genuine sales loaded 226203 14.17
+stock stage=prepare_analytics start rss_mib=553 peak_rss_mib=742 dimensions={'transactions_shape': (226203, 76)}
+stock stage=prepare_analytics complete elapsed_s=7.84 rss_mib=630 peak_rss_mib=742 dimensions={'transactions_shape': (226203, 76)}
+stock stage=forecast start rss_mib=630 peak_rss_mib=742 dimensions={'transactions_shape': (226203, 76), 'crosswalk_rows': 1980}
+stock stage=forecast complete elapsed_s=34.26 rss_mib=607 peak_rss_mib=742 dimensions={'transactions_shape': (226203, 76), 'crosswalk_rows': 1980, 'forecast_rows': 3360, 'mapping_rows': 2116}
+stock stage=risk_mca_restock start rss_mib=607 peak_rss_mib=742 dimensions={'forecast_rows': 3360}
+stock stage=risk_mca_restock complete elapsed_s=3.96 rss_mib=607 peak_rss_mib=742 dimensions={'forecast_rows': 3360, 'risk_results': 480, 'mca_results': 462, 'recommendation_results': 480}
+stock stage=save_decision_bundle start rss_mib=607 peak_rss_mib=742 dimensions={}
+stock stage=save_decision_bundle complete elapsed_s=1.00 rss_mib=607 peak_rss_mib=742 dimensions={}
+all connected results 3360 480 480 462 seconds 50.21
+stock stage=restore_decision_bundle start rss_mib=607 peak_rss_mib=742 dimensions={'payload_bytes': 3242081}
+stock stage=restore_decision_bundle complete elapsed_s=2.92 rss_mib=668 peak_rss_mib=742 dimensions={'payload_bytes': 3242081}
+stock stage=prepare_analytics start rss_mib=668 peak_rss_mib=742 dimensions={'transactions_shape': (226203, 76)}
+stock stage=prepare_analytics complete elapsed_s=10.53 rss_mib=757 peak_rss_mib=757 dimensions={'transactions_shape': (226203, 76)}
+{
+  "streamlit_shim": true,
+  "sales_rows": 226203,
+  "stock_rows": 1980,
+  "refund_requests": 2839,
+  "counted_units": 7451.0,
+  "unresolved_lines": 48,
+  "refund_status": "Needs Review",
+  "forecast_rows": 3360,
+  "risk_rows": 480,
+  "recommendation_rows": 480,
+  "mca_rows": 462,
+  "stock_sellability": "pending_client_confirmation",
+  "sales_load_seconds": 14.166146420000018,
+  "connected_initialization_seconds": 50.21191857000008,
+  "rerun_seconds": 0.07796719899999971,
+  "new_session_seconds": 13.762398597000015,
+  "forecast_and_prescription_reused": true
+}
+
+
+=== tesph_historical.log ===
+DATA 226203 (226203, 76) 1980 ['Electronics & Accessories', 'Kitchenware', 'Toys'] stock 2026-09-09 shim True
+Historical forecast cache miss: computing
+Historical forecast request completed: 65.163s; status=ready
+{"cutoff": "2025-12-31", "context": {"Assessment Mode": "Historical Assessment", "Forecast Origin": "2025-12-31", "Forecast Start": "2026-01-01", "Forecast End": "2026-01-07", "Stock Snapshot Date": "2026-09-09", "Assessment As Of": "2026-09-09", "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ", "Date Evidence Consistent": true, "Operational Date Candidate": false, "Historical Comparison Only": true, "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only", "Velocity Window Start": "2025-10-01", "Velocity Window End": "2025-12-31", "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.", "Return Coverage End": "2025-12-31", "Return Coverage Start": "2020-05-22", "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"}, "eligible": 915, "units": 0.20328676086691364, "positive_demand": 2, "risk": {"No Forecast Demand": 477, "Insufficient Stock Data": 436, "Critical": 2}, "ranked": 453, "excluded": 462, "priority": {"Medium": 226, "High": 114, "Low": 113}, "positive_qty": 2, "qty": 4.0, "missing_stock": 436, "cold_s": 68.74930536400007, "warm_s": 0.1652195120000215, "peak_mib": 808.01953125}
+Historical forecast cache miss: computing
+Historical forecast request completed: 48.389s; status=ready
+{"cutoff": "2026-01-31", "context": {"Assessment Mode": "Historical Assessment", "Forecast Origin": "2026-01-31", "Forecast Start": "2026-02-01", "Forecast End": "2026-02-07", "Stock Snapshot Date": "2026-09-09", "Assessment As Of": "2026-09-09", "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ", "Date Evidence Consistent": true, "Operational Date Candidate": false, "Historical Comparison Only": true, "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only", "Velocity Window Start": "2025-11-01", "Velocity Window End": "2026-01-31", "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.", "Return Coverage End": "2026-01-31", "Return Coverage Start": "2020-05-22", "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"}, "eligible": 915, "units": 0.4796375219576363, "positive_demand": 2, "risk": {"No Forecast Demand": 477, "Insufficient Stock Data": 436, "Critical": 1, "Low": 1}, "ranked": 453, "excluded": 462, "priority": {"Medium": 226, "High": 114, "Low": 113}, "positive_qty": 1, "qty": 2.0, "missing_stock": 436, "cold_s": 52.44536355399998, "warm_s": 0.17008226699999796, "peak_mib": 902.48828125}
+Historical forecast cache miss: computing
+Historical forecast request completed: 49.511s; status=ready
+{"cutoff": "2026-02-28", "context": {"Assessment Mode": "Historical Assessment", "Forecast Origin": "2026-02-28", "Forecast Start": "2026-03-01", "Forecast End": "2026-03-07", "Stock Snapshot Date": "2026-09-09", "Assessment As Of": "2026-09-09", "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ", "Date Evidence Consistent": true, "Operational Date Candidate": false, "Historical Comparison Only": true, "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only", "Velocity Window Start": "2025-12-01", "Velocity Window End": "2026-02-28", "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.", "Return Coverage End": "2026-02-28", "Return Coverage Start": "2020-05-22", "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"}, "eligible": 915, "units": 4.393748062983708, "positive_demand": 7, "risk": {"No Forecast Demand": 472, "Insufficient Stock Data": 436, "Low": 4, "Critical": 3}, "ranked": 453, "excluded": 462, "priority": {"Medium": 226, "High": 114, "Low": 113}, "positive_qty": 3, "qty": 6.0, "missing_stock": 436, "cold_s": 53.406249924999884, "warm_s": 0.20661820299983447, "peak_mib": 915.26953125}
+Historical forecast cache miss: computing
+Historical forecast request completed: 46.881s; status=ready
+{"cutoff": "2026-03-31", "context": {"Assessment Mode": "Historical Assessment", "Forecast Origin": "2026-03-31", "Forecast Start": "2026-04-01", "Forecast End": "2026-04-07", "Stock Snapshot Date": "2026-09-09", "Assessment As Of": "2026-09-09", "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ", "Date Evidence Consistent": true, "Operational Date Candidate": false, "Historical Comparison Only": true, "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only", "Velocity Window Start": "2026-01-01", "Velocity Window End": "2026-03-31", "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.", "Return Coverage End": "2026-03-31", "Return Coverage Start": "2020-05-22", "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"}, "eligible": 915, "units": 0.0, "positive_demand": 0, "risk": {"No Forecast Demand": 479, "Insufficient Stock Data": 436}, "ranked": 453, "excluded": 462, "priority": {"Medium": 226, "High": 114, "Low": 113}, "positive_qty": 0, "qty": 0.0, "missing_stock": 436, "cold_s": 50.89232341100001, "warm_s": 0.1798299209999641, "peak_mib": 924.5703125}
+Historical forecast cache miss: computing
+Historical forecast request completed: 47.679s; status=ready
+{"cutoff": "2026-04-24", "context": {"Assessment Mode": "Historical Assessment", "Forecast Origin": "2026-04-24", "Forecast Start": "2026-04-25", "Forecast End": "2026-05-01", "Stock Snapshot Date": "2026-09-09", "Assessment As Of": "2026-09-09", "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ", "Date Evidence Consistent": true, "Operational Date Candidate": false, "Historical Comparison Only": true, "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only", "Velocity Window Start": "2026-01-01", "Velocity Window End": "2026-03-31", "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.", "Return Coverage End": "2026-04-24", "Return Coverage Start": "2020-05-22", "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"}, "eligible": 916, "units": 0.0, "positive_demand": 0, "risk": {"No Forecast Demand": 480, "Insufficient Stock Data": 436}, "ranked": 454, "excluded": 462, "priority": {"Medium": 227, "High": 114, "Low": 113}, "positive_qty": 0, "qty": 0.0, "missing_stock": 436, "cold_s": 51.692166140999916, "warm_s": 0.17054614799985757, "peak_mib": 943.2421875}
+Historical forecast cache miss: computing
+Historical forecast request completed: 26.866s; status=ready
+{"cutoff": "2022-08-03", "context": {"Assessment Mode": "Historical Assessment", "Forecast Origin": "2022-08-03", "Forecast Start": "2022-08-04", "Forecast End": "2022-08-10", "Stock Snapshot Date": "2026-09-09", "Assessment As Of": "2026-09-09", "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ", "Date Evidence Consistent": true, "Operational Date Candidate": false, "Historical Comparison Only": true, "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only", "Velocity Window Start": "2022-05-01", "Velocity Window End": "2022-07-31", "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.", "Return Coverage End": "2022-08-03", "Return Coverage Start": "2020-05-22", "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"}, "eligible": 678, "units": 646.1214027806265, "positive_demand": 111, "risk": {"Insufficient Stock Data": 375, "No Forecast Demand": 210, "Critical": 61, "Low": 32}, "ranked": 286, "excluded": 392, "priority": {"Medium": 143, "High": 72, "Low": 71}, "positive_qty": 61, "qty": 669.0, "missing_stock": 375, "cold_s": 29.794496079000055, "warm_s": 0.16864950300009696, "peak_mib": 943.2421875}
+A-B-A reuse 0.12418271100000311
+RESULTS [{"cutoff": "2025-12-31", "context": {"Assessment Mode": "Historical Assessment", "Forecast Origin": "2025-12-31", "Forecast Start": "2026-01-01", "Forecast End": "2026-01-07", "Stock Snapshot Date": "2026-09-09", "Assessment As Of": "2026-09-09", "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ", "Date Evidence Consistent": true, "Operational Date Candidate": false, "Historical Comparison Only": true, "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only", "Velocity Window Start": "2025-10-01", "Velocity Window End": "2025-12-31", "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.", "Return Coverage End": "2025-12-31", "Return Coverage Start": "2020-05-22", "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"}, "eligible": 915, "units": 0.20328676086691364, "positive_demand": 2, "risk": {"No Forecast Demand": 477, "Insufficient Stock Data": 436, "Critical": 2}, "ranked": 453, "excluded": 462, "priority": {"Medium": 226, "High": 114, "Low": 113}, "positive_qty": 2, "qty": 4.0, "missing_stock": 436, "cold_s": 68.74930536400007, "warm_s": 0.1652195120000215, "peak_mib": 808.01953125}, {"cutoff": "2026-01-31", "context": {"Assessment Mode": "Historical Assessment", "Forecast Origin": "2026-01-31", "Forecast Start": "2026-02-01", "Forecast End": "2026-02-07", "Stock Snapshot Date": "2026-09-09", "Assessment As Of": "2026-09-09", "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ", "Date Evidence Consistent": true, "Operational Date Candidate": false, "Historical Comparison Only": true, "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only", "Velocity Window Start": "2025-11-01", "Velocity Window End": "2026-01-31", "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.", "Return Coverage End": "2026-01-31", "Return Coverage Start": "2020-05-22", "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"}, "eligible": 915, "units": 0.4796375219576363, "positive_demand": 2, "risk": {"No Forecast Demand": 477, "Insufficient Stock Data": 436, "Critical": 1, "Low": 1}, "ranked": 453, "excluded": 462, "priority": {"Medium": 226, "High": 114, "Low": 113}, "positive_qty": 1, "qty": 2.0, "missing_stock": 436, "cold_s": 52.44536355399998, "warm_s": 0.17008226699999796, "peak_mib": 902.48828125}, {"cutoff": "2026-02-28", "context": {"Assessment Mode": "Historical Assessment", "Forecast Origin": "2026-02-28", "Forecast Start": "2026-03-01", "Forecast End": "2026-03-07", "Stock Snapshot Date": "2026-09-09", "Assessment As Of": "2026-09-09", "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ", "Date Evidence Consistent": true, "Operational Date Candidate": false, "Historical Comparison Only": true, "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only", "Velocity Window Start": "2025-12-01", "Velocity Window End": "2026-02-28", "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.", "Return Coverage End": "2026-02-28", "Return Coverage Start": "2020-05-22", "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"}, "eligible": 915, "units": 4.393748062983708, "positive_demand": 7, "risk": {"No Forecast Demand": 472, "Insufficient Stock Data": 436, "Low": 4, "Critical": 3}, "ranked": 453, "excluded": 462, "priority": {"Medium": 226, "High": 114, "Low": 113}, "positive_qty": 3, "qty": 6.0, "missing_stock": 436, "cold_s": 53.406249924999884, "warm_s": 0.20661820299983447, "peak_mib": 915.26953125}, {"cutoff": "2026-03-31", "context": {"Assessment Mode": "Historical Assessment", "Forecast Origin": "2026-03-31", "Forecast Start": "2026-04-01", "Forecast End": "2026-04-07", "Stock Snapshot Date": "2026-09-09", "Assessment As Of": "2026-09-09", "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ", "Date Evidence Consistent": true, "Operational Date Candidate": false, "Historical Comparison Only": true, "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only", "Velocity Window Start": "2026-01-01", "Velocity Window End": "2026-03-31", "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.", "Return Coverage End": "2026-03-31", "Return Coverage Start": "2020-05-22", "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"}, "eligible": 915, "units": 0.0, "positive_demand": 0, "risk": {"No Forecast Demand": 479, "Insufficient Stock Data": 436}, "ranked": 453, "excluded": 462, "priority": {"Medium": 226, "High": 114, "Low": 113}, "positive_qty": 0, "qty": 0.0, "missing_stock": 436, "cold_s": 50.89232341100001, "warm_s": 0.1798299209999641, "peak_mib": 924.5703125}, {"cutoff": "2026-04-24", "context": {"Assessment Mode": "Historical Assessment", "Forecast Origin": "2026-04-24", "Forecast Start": "2026-04-25", "Forecast End": "2026-05-01", "Stock Snapshot Date": "2026-09-09", "Assessment As Of": "2026-09-09", "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ", "Date Evidence Consistent": true, "Operational Date Candidate": false, "Historical Comparison Only": true, "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only", "Velocity Window Start": "2026-01-01", "Velocity Window End": "2026-03-31", "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.", "Return Coverage End": "2026-04-24", "Return Coverage Start": "2020-05-22", "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"}, "eligible": 916, "units": 0.0, "positive_demand": 0, "risk": {"No Forecast Demand": 480, "Insufficient Stock Data": 436}, "ranked": 454, "excluded": 462, "priority": {"Medium": 227, "High": 114, "Low": 113}, "positive_qty": 0, "qty": 0.0, "missing_stock": 436, "cold_s": 51.692166140999916, "warm_s": 0.17054614799985757, "peak_mib": 943.2421875}, {"cutoff": "2022-08-03", "context": {"Assessment Mode": "Historical Assessment", "Forecast Origin": "2022-08-03", "Forecast Start": "2022-08-04", "Forecast End": "2022-08-10", "Stock Snapshot Date": "2026-09-09", "Assessment As Of": "2026-09-09", "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ", "Date Evidence Consistent": true, "Operational Date Candidate": false, "Historical Comparison Only": true, "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only", "Velocity Window Start": "2022-05-01", "Velocity Window End": "2022-07-31", "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.", "Return Coverage End": "2022-08-03", "Return Coverage Start": "2020-05-22", "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"}, "eligible": 678, "units": 646.1214027806265, "positive_demand": 111, "risk": {"Insufficient Stock Data": 375, "No Forecast Demand": 210, "Critical": 61, "Low": 32}, "ranked": 286, "excluded": 392, "priority": {"Medium": 143, "High": 72, "Low": 71}, "positive_qty": 61, "qty": 669.0, "missing_stock": 375, "cold_s": 29.794496079000055, "warm_s": 0.16864950300009696, "peak_mib": 943.2421875}]
+
+
+=== tesph_seed.log ===
+2025-12-31 precomputed 921765 seconds 0.1453329890000532
+2026-01-31 precomputed 919975 seconds 0.1446733480001967
+2026-02-28 precomputed 924197 seconds 0.1515766469999562
+2026-03-31 precomputed 920809 seconds 0.15470509499982654
+2026-04-24 precomputed 919962 seconds 0.1884661149999829
+2022-08-03 precomputed 765131 seconds 0.13826625700016848
+
+
+=== tesph_seed_rebuild.log ===
+DATA 226203 (226203, 76) 1980 ['Electronics & Accessories', 'Kitchenware', 'Toys'] stock 2026-09-09 shim True
+Historical forecast cache miss: computing
+Historical forecast request completed: 26.696s; status=ready
+{"cutoff": "2022-08-03", "context": {"Assessment Mode": "Historical Assessment", "Forecast Origin": "2022-08-03", "Forecast Start": "2022-08-04", "Forecast End": "2022-08-10", "Stock Snapshot Date": "2026-09-09", "Assessment As Of": "2026-09-09", "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ", "Date Evidence Consistent": true, "Operational Date Candidate": false, "Historical Comparison Only": true, "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only", "Velocity Window Start": "2022-05-01", "Velocity Window End": "2022-07-31", "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.", "Return Coverage End": "2022-08-03", "Return Coverage Start": "2020-05-22", "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"}, "eligible": 678, "units": 646.1214027806265, "positive_demand": 111, "risk": {"Insufficient Stock Data": 375, "No Forecast Demand": 210, "Critical": 61, "Low": 32}, "ranked": 286, "excluded": 392, "priority": {"Medium": 143, "High": 72, "Low": 71}, "positive_qty": 61, "qty": 669.0, "missing_stock": 375, "cold_s": 29.578967241999862, "warm_s": 0.14154020699993453, "peak_mib": 743.8359375}
+PRECOMPUTED 2022-08-03 0.1390178139999989
+A-B-A reuse 0.09830757600002471
+RESULTS [{"cutoff": "2022-08-03", "context": {"Assessment Mode": "Historical Assessment", "Forecast Origin": "2022-08-03", "Forecast Start": "2022-08-04", "Forecast End": "2022-08-10", "Stock Snapshot Date": "2026-09-09", "Assessment As Of": "2026-09-09", "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ", "Date Evidence Consistent": true, "Operational Date Candidate": false, "Historical Comparison Only": true, "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only", "Velocity Window Start": "2022-05-01", "Velocity Window End": "2022-07-31", "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.", "Return Coverage End": "2022-08-03", "Return Coverage Start": "2020-05-22", "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"}, "eligible": 678, "units": 646.1214027806265, "positive_demand": 111, "risk": {"Insufficient Stock Data": 375, "No Forecast Demand": 210, "Critical": 61, "Low": 32}, "ranked": 286, "excluded": 392, "priority": {"Medium": 143, "High": 72, "Low": 71}, "positive_qty": 61, "qty": 669.0, "missing_stock": 375, "cold_s": 29.578967241999862, "warm_s": 0.14154020699993453, "peak_mib": 743.8359375}]
+
+
+=== tesph_persisted_seed_final.log ===
+SIGNATURE 2025-12-31 d0bfbf822b8bf692185bee41c150c257f80454478c62e9d5d7dad6f04552f92a d0bfbf822b8bf692185bee41c150c257f80454478c62e9d5d7dad6f04552f92a
+2025-12-31 0.1637367160001304 915
+SIGNATURE 2026-01-31 fe698ddaad7d6be2da4ac8897c58769df0cad1a37873c75e6174e42facef5d7d fe698ddaad7d6be2da4ac8897c58769df0cad1a37873c75e6174e42facef5d7d
+2026-01-31 0.15357810699993024 915
+SIGNATURE 2026-02-28 1feb9b8f940518c26d3c4d053c3826bfd40afd12a6a6e2bbaa88ac4b93f59814 1feb9b8f940518c26d3c4d053c3826bfd40afd12a6a6e2bbaa88ac4b93f59814
+2026-02-28 0.14743590299985954 915
+SIGNATURE 2026-03-31 2568c68091dcc0bbe40d7e196fdbf3c08d33dbe4e7c05a72456b47b6dbbcc1a0 2568c68091dcc0bbe40d7e196fdbf3c08d33dbe4e7c05a72456b47b6dbbcc1a0
+2026-03-31 0.1481815459999325 915
+SIGNATURE 2026-04-24 0f445b1a7c2503d960eb1274439399dec9b3f56bc4538ff5595ad19fa0d33d68 0f445b1a7c2503d960eb1274439399dec9b3f56bc4538ff5595ad19fa0d33d68
+2026-04-24 0.14488231199993606 916
+SIGNATURE 2022-08-03 337cb86cde60938010554baf81183f39beb765686e6771ac229cb52e06487adc 337cb86cde60938010554baf81183f39beb765686e6771ac229cb52e06487adc
+2022-08-03 0.12606235500015828 678
+
+
+=== tesph_final_tests.log ===
+.....................................................F.....              [100%]
+=================================== FAILURES ===================================
+_____________ test_three_criterion_connected_pipeline_and_frontend _____________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-0/test_three_criterion_connected0')
+
+    def test_three_criterion_connected_pipeline_and_frontend(tmp_path):
+        from pathlib import Path
+>       from streamlit.testing.v1 import AppTest
+E       ModuleNotFoundError: No module named 'streamlit'
+
+tests/test_three_criterion_mca.py:143: ModuleNotFoundError
+=============================== warnings summary ===============================
+tests/test_three_criterion_mca.py::test_refresh_persistence_repeat_partial_resolution_and_rollback
+tests/test_three_criterion_mca.py::test_refund_evidence_saved_without_stock_or_forecasts_and_invalid_upload_rolls_back
+tests/test_three_criterion_mca.py::test_saved_refunds_are_used_when_stock_and_forecasts_become_available
+  /mnt/data/tesph_work/Streamlit-Community-Cloud-final-tesph-dss/three_criterion_mca.py:66: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+    result = snapshot.copy().fillna("")
+
+tests/test_three_criterion_mca.py::test_refresh_persistence_repeat_partial_resolution_and_rollback
+tests/test_three_criterion_mca.py::test_refund_evidence_saved_without_stock_or_forecasts_and_invalid_upload_rolls_back
+tests/test_three_criterion_mca.py::test_saved_refunds_are_used_when_stock_and_forecasts_become_available
+  /mnt/data/tesph_work/Streamlit-Community-Cloud-final-tesph-dss/three_criterion_mca.py:57: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+    canonical = frame.fillna("").astype(str)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_three_criterion_mca.py::test_three_criterion_connected_pipeline_and_frontend - ModuleNotFoundError: No module named 'streamlit'
+1 failed, 58 passed, 6 warnings in 4.35s
+
+
+=== tesph_extra_tests.log ===
+...........................                                              [100%]
+27 passed in 0.40s

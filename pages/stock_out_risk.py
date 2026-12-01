@@ -613,7 +613,7 @@ def _display_table(base: pd.DataFrame) -> pd.DataFrame:
     ):
         display[column] = display[column].fillna("Unavailable")
 
-    extras = ['Variation', 'Category', 'Risk Index', 'Stock Gap', 'Forecast Daily Demand', 'Supplier Lead Time', 'Supplier Lead Time Source']
+    extras = ['Variation', 'Category', 'Risk Index', 'Stock Gap', 'Forecast Daily Demand', 'Supplier Lead Time', 'Supplier Lead Time Source', 'Product Reference', 'mapping_review_required', 'match_status', 'Stock snapshot Shopee Product ID', 'Stock snapshot Shopee Variation ID']
     for name in extras:
         if name in base:
             display[name] = base[name]
@@ -1641,7 +1641,7 @@ def _render_product_table(compact_df: pd.DataFrame) -> None:
     for _, row in compact_df.iterrows():
         prod_name = html.escape("Unavailable" if pd.isna(row["Product"]) else str(row["Product"]))
         sku = row.get('SKU', '')
-        sku_note = '<br><small>' + html.escape(item_code_label(sku)) + '</small>'
+        sku_note = '<br><small>' + html.escape(identity_label(row)) + '</small>'
         stock_val = html.escape(_number(row["Current Stock"], 0))
         demand_val = html.escape(_number(row["Forecast Demand"], 0))
         risk_label = str(row["Stock-Out Risk"])
@@ -1708,14 +1708,19 @@ if get_data_status() is not DataStatus.DATA_READY:
     empty_state("No data available", "Upload and process sales and stock records to review inventory risk.")
     st.stop()
 
-risk_output = get_risk_results()
+from utils.historical_assessment_ui import render_assessment_controls, check_assessment_authority
+from utils.product_reference import identity_label
+_historical = render_assessment_controls(forecast_results)
+if _historical is not None:
+    categories = sorted(_historical["tables"]["risk_results"]["Category"].dropna().astype(str).unique())
+risk_output = _historical["tables"]["risk_results"] if _historical is not None else get_risk_results()
 if risk_output is None or risk_output.empty:
     error_message = get_prescriptive_error_message()
     info_message(error_message or "Inventory risk results are not available for the current data.")
     st.stop()
 
 analytics_results = get_analytics_results()
-mca_results = _frame(get_mca_results())
+mca_results = _historical["tables"]["mca_results"] if _historical is not None else _frame(get_mca_results())
 from utils.state import get_prepared_transactions
 
 
@@ -1735,7 +1740,9 @@ def _cached_risk_base(
 _ir_ds_id = st.session_state.get("active_dataset_id")
 _ir_snap_id = st.session_state.get("inventory_snapshot_id")
 _ir_tx = get_prepared_transactions()
-if _ir_ds_id:
+if _historical is not None:
+    base = _ir_attach_category(_risk_base(risk_output, {}, mca_results), mca_results)
+elif _ir_ds_id:
     _ir_key = (
         str(_ir_ds_id),
         str(_ir_snap_id or ""),
@@ -1748,12 +1755,18 @@ else:
     base = _ir_attach_category(_risk_base(risk_output, analytics_results, mca_results), mca_results)
     base = attach_verified_variation(base, _ir_tx, forecast_results.get("sku_mapping"))
 
+if _historical is None:
+    from utils.product_reference import attach_stock_identifiers
+    from utils.state import get_inventory_crosswalk
+    base = attach_stock_identifiers(base, get_inventory_crosswalk(), forecast_results.get("sku_mapping"))
 category_field = next((c for c in ("Category", "Product Category", "category") if c in base.columns), None)
 
 from utils.inventory_audit_view import input_dates, show_input_context, validated_snapshot_options
 risk_input_dates = input_dates(forecast_results)
 from utils.assessment_dates import context_for_rows
-risk_context = context_for_rows(risk_input_dates, risk_output)
+risk_context = _historical["context"] if _historical is not None else context_for_rows(risk_input_dates, risk_output)
+if _historical is not None:
+    risk_input_dates = risk_context
 assessment_date = saved_date(risk_input_dates["Stock Snapshot Date"])
 scoped_base = display_rows(base, category_field, categories)
 distinct_base = scoped_base.drop_duplicates(subset=["SKU"]) if "SKU" in scoped_base.columns else scoped_base
@@ -1766,27 +1779,39 @@ def _render_risk_interactions() -> None:
     from utils.auth import is_authenticated
     if not is_authenticated():
         st.rerun(scope="app")
+    check_assessment_authority(_historical)
     before_restock(
         "This comparison uses past sales and recorded stock. Check your actual stock levels before making inventory decisions. "
         + decision_guidance(risk_context)
     )
-    snap_options, default_snap_label = validated_snapshot_options(assessment_date)
+    if _historical is not None:
+        period = risk_context["Forecast Start"] + " – " + risk_context["Forecast End"]
+        snap_options, default_snap_label = {period: (assessment_date, None)}, period
+    else:
+        snap_options, default_snap_label = validated_snapshot_options(assessment_date)
     st.caption("Available stock snapshot dates reflect validated stock records, including the bundled historical snapshot.")
-    selected_date_label, active_category, active_search, active_risk = filter_panel("ir", [
-        ("Stock snapshot date", "select", default_snap_label, tuple(snap_options.keys()) or ("Unavailable",)),
+    selected_date_label, active_category, active_search, active_risk, demand_status = filter_panel("ir", [
+        ("Forecast period" if _historical is not None else "Stock snapshot date", "select", default_snap_label, tuple(snap_options.keys()) or ("Unavailable",)),
         ("Category", "select", ALL_CATEGORIES, (ALL_CATEGORIES, *categories)),
         ("Product / Item Code search", "search", "", ()),
         ("Risk level", "select", all_risks, (all_risks, *risk_options)),
-    ])
+        ("Demand status", "select", "All Products", ("All Products", "Products with Expected Demand", "Products with No Expected Demand", "Products with Insufficient Data")),
+    ], scope=(_historical["key"] if _historical is not None else "latest",))
     selected_date = snap_options.get(selected_date_label, (None, None))[0]
     if not categories or not category_field:
         st.info("The approved category scope is unavailable for these inventory results.")
         return
-    if not supports_date(selected_date, assessment_date, "stock snapshot date"):
+    if _historical is None and not supports_date(selected_date, assessment_date, "stock snapshot date"):
         return
     filtered = display_rows(scoped_base, category_field, categories, active_category, active_search)
     if active_risk != all_risks:
         filtered = filtered.loc[filtered["Stock-Out Risk"].eq(active_risk)]
+    if demand_status == "Products with Expected Demand":
+        filtered = filtered.loc[filtered["Forecast Demand"].gt(0)]
+    elif demand_status == "Products with No Expected Demand":
+        filtered = filtered.loc[filtered["Forecast Demand"].eq(0) & filtered["Current Stock"].notna()]
+    elif demand_status == "Products with Insufficient Data":
+        filtered = filtered.loc[filtered["Current Stock"].isna() | filtered["Forecast Demand"].isna()]
     filtered = exact_product_filter("ir", filtered)
     filtered_unique = filtered.drop_duplicates(subset=["SKU"])
 
@@ -1835,7 +1860,7 @@ def _render_risk_interactions() -> None:
                     "Insufficient Stock Data": "Stock Data Unavailable",
                 }
                 table = _display_table(filtered_unique)
-                compact = table[["SKU", "Product", "Current Stock", "Forecast Demand", "Stock-Out Risk"]].copy()
+                compact = table[["SKU", "Product", "Current Stock", "Forecast Demand", "Stock-Out Risk", *[c for c in ("Product Reference", "mapping_review_required", "match_status") if c in table]]].copy()
                 compact["Stock-Out Risk"] = compact["Stock-Out Risk"].map(
                     lambda value: friendly.get(str(value), str(value))
                 )
@@ -1847,7 +1872,7 @@ def _render_risk_interactions() -> None:
                     "Download full product details",
                     icon=":material/download:",
                     data=public_export(table.assign(**risk_context)).to_csv(index=False).encode("utf-8-sig"),
-                    file_name="inventory_risk_details.csv", mime="text/csv",
+                    file_name=("historical_inventory_risk_comparison.csv" if _historical is not None else "inventory_risk_details.csv"), mime="text/csv",
                     key="ir_download_details", width="stretch",
                  on_click="ignore")
         with right:

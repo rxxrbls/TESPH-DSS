@@ -16,10 +16,11 @@ _VARIATION_CACHE_LOCK = Lock()
 def item_code(value, *, verified=True):
     if value is None or pd.isna(value):
         return 'Item code unavailable'
-    text = str(value).strip()
+    raw = str(value)
+    text = raw.strip()
     if not text or text.casefold() in {'nan','none','<na>','not recorded','unavailable'} or text.upper().startswith('INTERNAL::') or re.fullmatch(r'prd_[a-f0-9]{20,}', text, re.I):
         return 'Item code unavailable'
-    return text if verified else 'Item code not verified'
+    return raw if verified else 'Item code not verified'
 
 
 def item_code_label(value, *, verified=True):
@@ -35,7 +36,8 @@ def record_code_verified(record):
 
 def public_export(frame):
     """Keep actual business fields; remove private grouping keys from public copies."""
-    result = frame.copy()
+    from utils.product_reference import attach_references
+    result = attach_references(frame)
     verified = result.apply(record_code_verified, axis=1) if any(c in result for c in ("mapping_review_required", "Mapping Review Required", "match_status", "Mapping Status")) and not result.empty else None
     for col in list(result.columns):
         name = str(col).casefold()
@@ -43,7 +45,7 @@ def public_export(frame):
             result = result.drop(columns=col)
         elif name in {'sku','sku reference no.','seller sku','source sku','item code','parent sku'}:
             result[col] = result[col].map(item_code)
-            if verified is not None and name in {"sku", "item code"}:
+            if verified is not None:
                 result[col] = result[col].where(verified | result[col].eq("Item code unavailable"), "Item code not verified")
             if name != 'item code':
                 replacement = {'sku':'Item Code','sku reference no.':'Source Item Code','seller sku':'Seller Item Code','source sku':'Source Item Code','parent sku':'Parent Item Code'}[name]
@@ -91,7 +93,13 @@ def attach_verified_variation(frame, transactions, mapping):
     Existing item codes are not guessed or promoted from ambiguous matches.
     Missing mapping evidence leaves the original label unchanged.
     """
-    result = frame.copy()
+    from utils.product_reference import attach_references
+    result = attach_references(frame, mapping)
+    if isinstance(mapping, pd.DataFrame) and "SKU" in mapping and "SKU" in result:
+        unique = mapping.loc[mapping["SKU"].notna() & ~mapping["SKU"].duplicated(False)].set_index("SKU")
+        for field in ("mapping_review_required", "match_status"):
+            if field in unique and field not in result:
+                result[field] = result["SKU"].map(unique[field])
     if not isinstance(transactions,pd.DataFrame) or not isinstance(mapping,pd.DataFrame) or not {'SKU','product_key'}.issubset(mapping) or 'SKU' not in result or 'product_key' not in transactions:
         return result
     accepted = mapping.loc[mapping['active'].eq(True)] if 'active' in mapping else mapping.iloc[0:0]
