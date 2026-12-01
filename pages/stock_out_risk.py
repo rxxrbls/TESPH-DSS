@@ -1212,10 +1212,7 @@ def _inject_reference_design() -> None:
             overflow: hidden;
             background: #ffffff;
         }
-
-        .st-key-ir_legend_panel {
-    padding-bottom: 31px !important;
-}
+        
         .ir-table-scroll {
             max-height: 200px;
             overflow-y: auto;
@@ -1795,6 +1792,18 @@ guard_protected_page()
 with st.spinner("Preparing inventory risk assessment..."):
     ensure_derived_outputs_for_active_dataset(include_analytics=False, include_prescriptive=True)
 render_page_shell("Inventory Risk", "Business Insights · Predictive")
+
+/* Extra bottom spacing for the risk legend panel */
+.st-key-ir_panels .st-key-ir_legend_panel {
+    height: auto !important;
+    min-height: 0 !important;
+    padding-bottom: 35px !important;
+    box-sizing: border-box !important;
+}
+
+.st-key-ir_legend_panel .ir-legend-row:last-child {
+    margin-bottom: 20px !important;
+}
 _inject_reference_design()
 
 forecast_results = get_forecast_results()
