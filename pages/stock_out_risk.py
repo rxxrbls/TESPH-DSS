@@ -1607,6 +1607,14 @@ def _inject_reference_design() -> None:
     .ir-filter-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:#14213b;margin:0 0 3px;line-height:1.3}
     .ir-filter-heading strong{font-size:18px;font-weight:800}
     .ir-filter-symbol{display:grid;place-items:center;background:#fff1d6;border-radius:9px;color:#b77705;width:34px;height:34px;flex:none}
+    /* Draw both header icons as CSS images; no dependency on inline SVG rendering. */
+    .ir-filter-symbol svg{display:none!important}
+    .st-key-ir_assessment_layout .ir-filter-symbol{
+        background:#fff1d6 url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23b77705%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%225%22%20width%3D%2218%22%20height%3D%2216%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M16%203v4M8%203v4M3%2010h18%22%2F%3E%3C%2Fsvg%3E") center / 22px 22px no-repeat!important;
+    }
+    .st-key-ir_combined_filters .ir-filter-symbol{
+        background:#fff1d6 url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23b77705%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%204h16l-6%208v7l-4-2v-5Z%22%2F%3E%3C%2Fsvg%3E") center / 22px 22px no-repeat!important;
+    }
     .ir-filter-description{border-left:1px solid #ead8bf;padding-left:14px;margin-left:3px;color:#45536b;font-size:12px}
     :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stWidgetLabel"] p{font-size:12px!important;font-weight:700!important;color:#16223a!important}
     :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-baseweb="select"] > div,
@@ -1626,14 +1634,29 @@ def _inject_reference_design() -> None:
     :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stFormSubmitButton"] button[kind="primaryFormSubmit"] * {
         color:#fff!important;-webkit-text-fill-color:#fff!important;
     }
-    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stFormSubmitButton"] button[kind="secondaryFormSubmit"],
-    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stFormSubmitButton"] button[kind="secondaryFormSubmit"]:is(:hover,:focus,:active) {
-        background:#fffaf1!important;border:1px solid #e7c58f!important;color:#935c05!important;
-        -webkit-text-fill-color:#935c05!important;
+    /* Apply and Reset: same gold treatment with white text and white icons.
+       Scope to the actual two form containers, including interactive states. */
+    :is(.st-key-ir_assessment_layout .st-key-display_panel_ha,.st-key-ir_combined_filters .st-key-display_panel_ir)
+    [data-testid="stFormSubmitButton"] > button,
+    :is(.st-key-ir_assessment_layout .st-key-display_panel_ha,.st-key-ir_combined_filters .st-key-display_panel_ir)
+    [data-testid="stFormSubmitButton"] > button:is(:hover,:focus,:focus-visible,:active) {
+        background:#d99500!important;border:1px solid #d99500!important;
+        color:#fff!important;-webkit-text-fill-color:#fff!important;
     }
-    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stFormSubmitButton"] button[kind="secondaryFormSubmit"] *,
-    :is(.st-key-ir_assessment_layout,.st-key-ir_combined_filters) [data-testid="stFormSubmitButton"] button[kind="secondaryFormSubmit"]:is(:hover,:focus,:active) * {
-        color:#935c05!important;-webkit-text-fill-color:#935c05!important;
+    :is(.st-key-ir_assessment_layout .st-key-display_panel_ha,.st-key-ir_combined_filters .st-key-display_panel_ir)
+    [data-testid="stFormSubmitButton"] > button *,
+    :is(.st-key-ir_assessment_layout .st-key-display_panel_ha,.st-key-ir_combined_filters .st-key-display_panel_ir)
+    [data-testid="stFormSubmitButton"] > button:is(:hover,:focus,:focus-visible,:active) * {
+        color:#fff!important;-webkit-text-fill-color:#fff!important;
+        text-shadow:none!important;filter:none!important;
+    }
+    :is(.st-key-ir_assessment_layout .st-key-display_panel_ha,.st-key-ir_combined_filters .st-key-display_panel_ir)
+    [data-testid="stFormSubmitButton"] > button :is(svg[stroke]:not([stroke="none"]),svg [stroke]:not([stroke="none"])) {
+        stroke:#fff!important;
+    }
+    :is(.st-key-ir_assessment_layout .st-key-display_panel_ha,.st-key-ir_combined_filters .st-key-display_panel_ir)
+    [data-testid="stFormSubmitButton"] > button :is(svg[fill]:not([fill="none"]),svg [fill]:not([fill="none"])) {
+        fill:#fff!important;
     }
     .st-key-ir_combined_filters .st-key-select_product_ir {
         border:0!important;border-top:1px solid #ead8bf!important;border-radius:0!important;
@@ -1900,7 +1923,7 @@ def _render_risk_interactions() -> None:
             ("Category", "select", ALL_CATEGORIES, (ALL_CATEGORIES, *categories)),
             ("Product / Item Code search", "search", "", ()),
             ("Risk level", "select", all_risks, (all_risks, *risk_options)),
-            ("Demand status", "select", "All Products", ("All Products", "Products with Expected Demand", "Products with No Expected Demand", "Products with Insufficient Data")),
+            ("Demand status", "select", "All Products", ("All Products", "Products with Expected Demand", "Products with No Expected Demand")),
         ], scope=(_historical["key"] if _historical is not None else "latest",),
            render_header=_ir_filter_header, compact=True,
            field_labels={0: "Forecast period" if _historical is not None else "Stock record date",
@@ -1911,8 +1934,7 @@ def _render_risk_interactions() -> None:
                               "Medium": "Keep an Eye On", "Low": "Well Stocked",
                               "Insufficient Stock Data": "Stock Information Missing"},
                           4: {"Products with Expected Demand": "With Expected Sales",
-                              "Products with No Expected Demand": "No Expected Sales",
-                              "Products with Insufficient Data": "Missing Information"}})
+                              "Products with No Expected Demand": "No Expected Sales"}})
         selected_date = snap_options.get(selected_date_label, (None, None))[0]
         if not categories or not category_field:
             st.info("The approved category scope is unavailable for these inventory results.")
@@ -1926,8 +1948,6 @@ def _render_risk_interactions() -> None:
             filtered = filtered.loc[filtered["Forecast Demand"].gt(0)]
         elif demand_status == "Products with No Expected Demand":
             filtered = filtered.loc[filtered["Forecast Demand"].eq(0) & filtered["Current Stock"].notna()]
-        elif demand_status == "Products with Insufficient Data":
-            filtered = filtered.loc[filtered["Current Stock"].isna() | filtered["Forecast Demand"].isna()]
         filtered = exact_product_filter("ir", filtered, compact=True)
     filtered_unique = filtered.drop_duplicates(subset=["SKU"])
 
@@ -1997,8 +2017,6 @@ def _render_risk_interactions() -> None:
                 _ir_legend(_ir_icon("minus", 21) + " Keep an Eye On", "Stock may be running low. Monitor it closely.", "ir-tag-amber")
                 _ir_legend(_ir_icon("check", 21) + " Well Stocked", "Current stock is enough for expected sales.", "ir-tag-green")
                 _ir_legend(_ir_icon("box", 21) + " No Forecast Demand", "The model predicts zero units for the dated period. This does not prove that future sales will be zero.", "ir-tag-gray")
-                if missing_count:
-                    _ir_legend("? Stock Data Unavailable", "There is not enough stock information to assess this product.", "ir-tag-gray")
 
 
 _render_risk_interactions()
