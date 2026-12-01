@@ -14,6 +14,7 @@ from utils.icons import icon_svg
 from utils.display_filters import (
     ALL_CATEGORIES, approved_categories, coverage_title, display_rows,
     filter_panel, saved_date, exact_product_filter,
+    compact_filter_heading, compact_filter_styles, compact_assessment_dates,
 )
 from utils.priority_explanation import priority_reason
 from utils.dataset_readiness import refund_dataset_status
@@ -138,7 +139,7 @@ def _pf_render_reason_empty() -> None:
     st.html('<div class="pf-reason-empty-ref"><div class="pf-reason-art">'
             + f'<img src="data:image/svg+xml,{uri}" alt="" aria-hidden="true">'
             + '</div><div class="pf-reason-empty-copy"><strong>Choose a product to view details</strong>'
-            '<p>Select a product from the ranking table to see its score, priority level, and reasons.</p></div></div>')
+            '<p>Use Select Product above to see its rating, priority level, and reasons.</p></div></div>')
 
 
 def _inject_priority_styles() -> None:
@@ -484,6 +485,20 @@ def _inject_priority_styles() -> None:
 .stApp .st-key-pf_reason_panel .pf-reason-empty-copy p{font-size:12px;line-height:1.5;color:#34445b;margin:0!important}
 @media(max-width:600px){.stApp .st-key-pf_reason_panel .pf-reason-empty-ref{gap:10px;padding:12px;grid-template-columns:minmax(65px,27%) minmax(0,1fr)}.stApp .st-key-pf_reason_panel .pf-reason-art{padding-right:8px}.stApp .st-key-pf_reason_panel .pf-reason-empty-copy strong{font-size:14px}}
 
+
+/* Compact reference proportions; preserve the native ranking export and paging. */
+.pf-kpi{height:auto!important;min-height:104px!important;margin:0 0 4px!important;padding:13px 16px!important;gap:17px!important;}
+.pf-kpi-icon{width:66px!important;height:66px!important;flex-basis:66px!important;}
+.pf-kpi-icon svg{width:42px!important;height:42px!important;}
+.pf-kpi-copy b{font-size:32px!important;}
+.stApp .st-key-pf_ranking_panel,.stApp .st-key-pf_reason_panel{border:1px solid #ead8bf!important;border-radius:15px!important;padding:16px 16px 26px!important;min-width:0!important;height:auto!important;}
+.stApp .st-key-pf_ranking_panel .pf-section-heading{margin:0 0 10px!important;}
+.stApp .st-key-pf_ranking_panel .pf-section-heading h3{font-size:20px!important;}
+.stApp .st-key-pf_ranking_panel .pf-table th{padding:9px 7px!important;}
+.stApp .st-key-pf_ranking_panel .pf-table td{padding:8px 7px!important;}
+.stApp .st-key-pf_reason_panel .pf-reason-empty-ref{margin-top:8px!important;min-height:120px!important;}
+.stApp .st-key-pf_reason_panel{margin-bottom:0!important;}
+@media(max-width:900px){.pf-kpi{gap:9px!important;padding:10px!important;}.pf-kpi-icon{width:48px!important;height:52px!important;flex-basis:48px!important;}.pf-kpi-icon svg{width:32px!important;height:32px!important;}.pf-kpi-copy b{font-size:28px!important;}}
 </style>
         """,
         unsafe_allow_html=True,
@@ -788,12 +803,13 @@ with st.spinner("Preparing product priorities..."):
     ensure_derived_outputs_for_active_dataset(include_prescriptive=True)
 render_page_shell("Product Priorities", "Action Planning · Prescriptive")
 _inject_priority_styles()
+compact_filter_styles("pf")
 
 forecast_results = get_forecast_results() or {}
 from utils.inventory_audit_view import input_dates
 from utils.assessment_dates import context_for_rows
 categories = approved_categories(forecast_results)
-title = coverage_title("Products to Focus On", "This page ranks products from the 3 selected categories to help you decide what needs attention.", categories)
+title = coverage_title("Product Priorities", "This page ranks products from the 3 selected categories to help you decide what needs attention.", categories)
 st.markdown(f'''<div class="pf-hero"><div class="pf-hero-icon">{_pf_icon("layers", 46)}</div><div>{page_eyebrow(__file__)}<h1>{title}</h1><p>Discover which products deserve attention based on sales, expected demand, and recorded returns.</p></div></div>''', unsafe_allow_html=True)
 
 if get_data_status() is not DataStatus.DATA_READY:
@@ -810,24 +826,39 @@ if forecast is None or forecast.empty:
 
 from utils.historical_assessment_ui import render_assessment_controls, check_assessment_authority
 from utils.product_reference import identity_label
-_historical = render_assessment_controls(forecast_results)
+_pf_guidance_slot = st.empty()
+with st.container(key="pf_assessment_layout"):
+    _historical = render_assessment_controls(forecast_results, compact_page="pf")
+    _pf_period_slot = st.empty()
 if _historical is not None:
     categories = sorted(_historical["tables"]["risk_results"]["Category"].dropna().astype(str).unique())
 audit = _historical["tables"]["mca_audit"] if _historical is not None else get_mca_audit()
 mca_date_context = _historical["context"] if _historical is not None else context_for_rows(input_dates(forecast_results), audit)
+with _pf_guidance_slot.container():
+    if not mca_date_context.get("Operational Date Candidate") or mca_date_context.get("Historical Comparison Only", False):
+        before_restock("Rankings use past sales, expected demand and recorded returns. Review only, not a current purchase plan. Update sales and confirm actual sellable stock before ordering.")
+    else:
+        before_restock("Review current stock before restocking. " + decision_guidance(mca_date_context, priorities=True))
+with _pf_period_slot.container():
+    compact_assessment_dates(mca_date_context)
 is_three = audit is not None and THREE_RATE in audit.columns if audit is not None else False
 
 mca = _historical["tables"]["mca_results"] if _historical is not None else _frame(get_mca_results())
+excluded = pd.DataFrame()
 if _historical is not None:
     excluded = audit.loc[~audit["MCA Eligible"].fillna(False)]
-    st.caption(f"{len(mca):,} ranked products; {len(excluded):,} excluded because required evidence is unavailable or invalid.")
+
+def _pf_excluded_products():
     if not excluded.empty:
-        with st.expander("Review products excluded from ranking"):
+        with st.expander(f"Products not ranked ({len(excluded):,})"):
+            st.caption("These products could not be ranked because some required records were missing or invalid.")
             public_excluded = public_export(excluded)
             st.dataframe(public_excluded[[c for c in ("Item Code", "Product", "Product Reference", "MCA Status", "Return Review Status") if c in public_excluded]], hide_index=True)
-    if mca.empty:
-        st.info("No products have complete historical MCA evidence for this period. Review the exclusion reasons or select another cutoff.")
-        st.stop()
+
+if _historical is not None and mca.empty:
+    _pf_excluded_products()
+    st.info("No products have enough information to rank for this date. Choose another date or review the missing records.")
+    st.stop()
 if mca.empty:
     error_message = get_prescriptive_error_message()
     txns = get_prepared_transactions()
@@ -911,10 +942,6 @@ def _render_priority_interactions():
     if not is_authenticated():
         st.rerun(scope="app")
     check_assessment_authority(_historical)
-    before_restock(
-        "These rankings highlight products based on past sales, expected demand, and recorded returns. Review current stock before restocking. "
-        + decision_guidance(mca_date_context, priorities=True)
-    )
     present_levels = set(
         approved_ranked.get("Priority Level", pd.Series(dtype=str))
         .dropna()
@@ -924,29 +951,28 @@ def _render_priority_interactions():
     priority_options = ("All Priorities",) + tuple(
         lvl for lvl in ("High", "Medium", "Low") if lvl in present_levels
     ) + tuple(sorted(present_levels - {"High", "Medium", "Low"}))
-    period, priority, search, category = filter_panel("pf", [
-        ("Analysis period", "select", period_options[0], period_options),
-        ("Priority level", "select", "All Priorities", priority_options),
-        ("Product / Item Code search", "search", "", ()),
-        ("Category", "select", ALL_CATEGORIES, (ALL_CATEGORIES, *categories)),
-    ], scope=(_historical["key"] if _historical is not None else "latest",))
-    ranked = display_rows(approved_ranked, "Category", categories, category, search)
-    if period != all_periods and not single_period:
-        ranked = ranked.loc[ranked["SKU"].astype(str).map(period_by_sku).eq(period)]
-    levels = ranked.get("Priority Level", pd.Series("", index=ranked.index)).astype(str).str.casefold()
-    if priority != "All Priorities":
-        ranked = ranked.loc[levels.eq(priority.casefold())]
+    with st.container(key="pf_combined_filters"):
+        period, priority, search, category = filter_panel("pf", [
+            ("Analysis period", "select", period_options[0], period_options),
+            ("Priority level", "select", "All Priorities", priority_options),
+            ("Product / Item Code search", "search", "", ()),
+            ("Category", "select", ALL_CATEGORIES, (ALL_CATEGORIES, *categories)),
+        ], scope=(_historical["key"] if _historical is not None else "latest",), compact=True,
+           render_header=lambda: compact_filter_heading("Filter Results", "Narrow down products by sales period, priority, or category."),
+           field_labels={0: "Sales period", 2: "Find a product"},
+           option_labels={0: {"All saved periods": "All Available Periods", "Period unavailable": "Date Unavailable"},
+                          1: {"High": "High Priority", "Medium": "Medium Priority", "Low": "Low Priority"}})
+        ranked = display_rows(approved_ranked, "Category", categories, category, search)
+        if period != all_periods and not single_period:
+            ranked = ranked.loc[ranked["SKU"].astype(str).map(period_by_sku).eq(period)]
+        levels = ranked.get("Priority Level", pd.Series("", index=ranked.index)).astype(str).str.casefold()
+        if priority != "All Priorities":
+            ranked = ranked.loc[levels.eq(priority.casefold())]
+            levels = levels.loc[ranked.index]
+
+        ranked = exact_product_filter("pf", ranked, compact=True)
         levels = levels.loc[ranked.index]
 
-    ranked = exact_product_filter("pf", ranked)
-    levels = levels.loc[ranked.index]
-
-    st.markdown(
-        '<div class="pf-how-priorities"><strong>How Product Priorities Work</strong>'
-        '<p>Products are ranked based on sales, expected demand, and returns. '
-        'Review your sales, stock, and customer returns before deciding what to restock.</p></div>',
-        unsafe_allow_html=True,
-    )
     for col, title, value, subtitle, kind, symbol in zip(
         st.columns(3, gap="medium"),
         ("High Priority", "Medium Priority", "Products Reviewed"),
@@ -960,7 +986,7 @@ def _render_priority_interactions():
     left, right = st.columns((1.17, 1), gap="medium", vertical_alignment="top")
     with left:
         with st.container(key="pf_ranking_panel"):
-            st.markdown(f'''<div class="pf-section-heading"><span class="pf-heading-icon">{_pf_icon("list", 36)}</span><div><h3>Product Ranking</h3><p>Products are ranked using the implemented weighted method that considers sales activity, expected demand, and product returns.</p></div></div>''', unsafe_allow_html=True)
+            st.markdown(f'''<div class="pf-section-heading"><span class="pf-heading-icon">{_pf_icon("list", 36)}</span><div><h3>Product Ranking</h3><p>Products are ranked by recent sales, expected demand, and recorded returns.</p></div></div>''', unsafe_allow_html=True)
             per_page = 6
             page_count = max(1, (len(ranked) + per_page - 1) // per_page)
             current_page = min(max(1, int(st.session_state.get("pf_page", 1))), page_count)
@@ -1009,12 +1035,11 @@ def _render_priority_interactions():
     with right:
         with st.container(key="pf_reason_panel"):
             st.markdown(f'''<div class="pf-section-heading"><span class="pf-heading-icon">{_pf_icon("target", 36)}</span><div><h3>Why Is This Product a Priority?</h3><p>Select a product to see the main reasons for its ranking.</p></div></div>''', unsafe_allow_html=True)
-            if ranked.empty:
-                st.info("No matching products are available for the breakdown.")
-                return
             # The main exact product filter is the sole selection control.
             selected = ranked.iloc[0] if len(ranked) == 1 else None
-            if selected is None:
+            if ranked.empty:
+                st.info("No matching products are available for the breakdown.")
+            elif selected is None:
                 _pf_render_reason_empty()
             else:
                 st.markdown("**" + html.escape(display_product(selected)) + "**")
@@ -1029,11 +1054,13 @@ def _render_priority_interactions():
                 st.markdown(f'<div class="pf-overall"><div class="pf-overall-icon">{_pf_icon("trophy", 37)}</div><div><small>Overall Priority Rating</small><strong>{selected_score_text}</strong></div><span class="pf-badge pf-badge-{selected_class}">{html.escape(selected_level)} Priority</span></div>', unsafe_allow_html=True)
                 reason = priority_reason(selected, approved_ranked)
                 st.markdown(f'<div class="pf-reason-title"><span>{_pf_icon("chart", 24)}</span> Key Reason</div><div class="pf-reason-box">' + html.escape(reason) + '</div>', unsafe_allow_html=True)
+    with st.expander("How Are Priorities Decided?"):
         with st.container(key="pf_factors_panel"):
-            st.markdown(f'''<div class="pf-section-heading"><span class="pf-heading-icon">{_pf_icon("scale", 36)}</span><div><h3>How Are Priorities Decided?</h3><p>The system evaluates three business factors to determine relative catalog priority (each weighted equally at 33.33%). Relative priority indicates strategic catalog focus, not restocking urgency.</p></div></div>''', unsafe_allow_html=True)
-            st.markdown(f'''<div class="pf-factors"><div class="pf-factor"><span>{_pf_icon("cart", 34)}</span><strong>How Quickly It Sells</strong><small>(Sales Velocity)</small></div><div class="pf-factor"><span>{_pf_icon("chart", 34)}</span><strong>Expected Product Demand</strong><small>(Forecasted Demand)</small></div><div class="pf-factor"><span>{_pf_icon("returns", 34)}</span><strong>Product Return Rate</strong><small>(Recorded Returns)</small></div></div>''', unsafe_allow_html=True)
+            st.markdown(f'''<div class="pf-section-heading"><span class="pf-heading-icon">{_pf_icon("scale", 36)}</span><div><h3>Three equally weighted factors</h3><p>Each factor contributes one third of the rating. Priority shows which products deserve attention, not which must be restocked immediately.</p></div></div>''', unsafe_allow_html=True)
+            st.markdown(f'''<div class="pf-factors"><div class="pf-factor"><span>{_pf_icon("cart", 34)}</span><strong>How Quickly It Sells</strong></div><div class="pf-factor"><span>{_pf_icon("chart", 34)}</span><strong>Expected Demand</strong></div><div class="pf-factor"><span>{_pf_icon("returns", 34)}</span><strong>Product Return Rate</strong></div></div>''', unsafe_allow_html=True)
 
 
 
 _render_priority_interactions()
+_pf_excluded_products()
 
