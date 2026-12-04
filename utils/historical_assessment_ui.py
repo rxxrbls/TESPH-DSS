@@ -207,7 +207,9 @@ def render_assessment_controls(official_forecasts, *, inventory_risk=False, comp
         count=official['SKU'].nunique() if isinstance(official,pd.DataFrame) and 'SKU' in official else None
         latest=f'{count:,}' if count is not None else 'the eligible'
         st.caption(f"Historical: {len(risk):,} sales-derived products, including {int(risk['Current Stock'].isna().sum()):,} without verified stock. Latest: {latest} stock-linked forecast products. Different eligibility does not imply additional stock or zero stock.")
-    if compact_ui:
+    # Restock already shows applied dates, missing quantities and review-only guidance.
+    # Keep detailed cohort/refund metadata in results and exports, not its compact UI.
+    if compact_ui and compact_page != 'rr':
         risk = result['tables']['risk_results']
         official = official_forecasts.get('forecast_output') if isinstance(official_forecasts,dict) else None
         latest = official['SKU'].nunique() if isinstance(official,pd.DataFrame) and 'SKU' in official else None
