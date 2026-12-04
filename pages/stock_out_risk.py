@@ -7,6 +7,7 @@ import html
 
 import pandas as pd
 import streamlit as st
+from utils.product_identity_display import identity_markup, IDENTITY_CSS
 from utils.display_export import cached_public_csv
 from utils.restock_explain import display_quantity
 from utils.release_presentation import item_code_label, public_export, attach_verified_variation, display_product
@@ -1755,7 +1756,7 @@ def _render_product_table(compact_df: pd.DataFrame) -> None:
     for _, row in compact_df.iterrows():
         prod_name = html.escape("Unavailable" if pd.isna(row["Product"]) else str(row["Product"]))
         sku = row.get('SKU', '')
-        sku_note = '<br><small>' + html.escape(identity_label(row)) + '</small>'
+        sku_note = identity_markup(row)
         stock_val = html.escape(display_quantity(row["Current Stock"]))
         demand_val = html.escape(display_quantity(row["Forecast Demand"]))
         risk_label = str(row["Stock-Out Risk"])
@@ -1773,7 +1774,7 @@ def _render_product_table(compact_df: pd.DataFrame) -> None:
             f"<tr>"
             f'<td class="prod-cell"><div class="ir-prod-flex">'
             f'<span class="ir-prod-thumb">{box_thumb}</span>'
-            f'<span>{prod_name}{sku_note}</span></div></td>'
+            f'<div class="ir-product-copy">{prod_name}{sku_note}</div></div></td>'
             f'<td class="num">{stock_val}</td>'
             f'<td class="num">{demand_val}</td>'
             f'<td class="center"><span class="ir-pill {pill_cls}">{html.escape(risk_label)}</span></td>'
@@ -1808,6 +1809,7 @@ with st.spinner("Preparing inventory risk assessment..."):
     ensure_derived_outputs_for_active_dataset(include_analytics=False, include_prescriptive=True)
 render_page_shell("Inventory Risk", "Business Insights · Predictive")
 _inject_reference_design()
+st.html(IDENTITY_CSS)
 
 forecast_results = get_forecast_results()
 if not isinstance(forecast_results, dict):
