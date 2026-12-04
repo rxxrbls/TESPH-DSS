@@ -7,7 +7,7 @@ from utils.display_export import cached_public_csv
 from utils.release_presentation import item_code_label, public_export, attach_verified_variation, display_product, record_code_verified
 from utils.restock_guidance import before_restock, decision_guidance
 
-from utils.restock_explain import display_quantity, recommendation_group, calculation_evidence
+from utils.restock_explain import display_quantity, recommendation_group, calculation_evidence, numeric
 from utils.inventory_audit_view import input_dates, show_input_context
 from category_scope import scope_notice
 from utils.display_filters import (
@@ -561,82 +561,126 @@ def _rr_safe_value(value: object) -> str:
     return str(value)
 
 
+def _rr_detail_markup(record, detail_context):
+    """Presentation only: use the selected saved row, without recalculating it."""
+    escape = html.escape
+    product = escape(display_product(record))
+    category = _rr_safe_value(record.get("Category", record.get("Product Category")))
+    stock_value = numeric(record.get("Current Stock"))
+    demand_value = numeric(record.get("Forecast Demand"))
+    quantity_value = numeric(record.get("Recommended Quantity"))
+    stock, demand, quantity = map(display_quantity, (stock_value, demand_value, quantity_value))
+    label = _rr_group(pd.Series(record))
+    kind = _rr_status_class(label)
+    review_only = (not detail_context.get("Operational Date Candidate")
+                   or detail_context.get("Historical Comparison Only", False))
+    if label == "Review Needed":
+        guidance = "Some information is missing. Check the records before deciding how much to order."
+        actions = ("Check missing records.", "Review expected demand.", "Verify actual stock before ordering.")
+    elif label in ("Restock Soon", "Consider Restocking"):
+        guidance = (f"Suggested extra stock: {quantity} {'unit' if quantity_value == 1 else 'units'} for this period. "
+                    "Check actual stock and supplier delivery before ordering.")
+        actions = ("Review the suggested quantity.", "Check supplier delivery time.", "Verify actual stock before ordering.")
+    elif label == "Stock is Enough":
+        guidance = "Recorded stock covers the calculated need for this period. Keep checking actual stock and demand."
+        actions = ("No extra stock suggested.", "Keep checking sales trends.", "Verify actual stock before ordering.")
+    else:
+        guidance = "No additional units are suggested for this period. Monitor demand and check your available stock regularly."
+        actions = ("No urgent restocking suggested.", "Keep checking sales trends.", "Verify actual stock before ordering.")
+    velocity = numeric(record.get("Sales Velocity"))
+    recent = numeric(record.get("Recent Sales"))
+    if recent is not None:
+        recent_text = f"Recorded recent sales measure: {display_quantity(recent)}."
+    elif velocity is not None:
+        # Sales Velocity is the saved average monthly qualifying demand, not a sales count.
+        v = f"{velocity:,.2f}".rstrip("0").rstrip(".")
+        if velocity != 0 and float(v.replace(",", "")) == 0:
+            v = display_quantity(velocity)
+        recent_text = f"Average recent sales: {v} units per month."
+    else:
+        recent_text = "Recent sales information is unavailable."
+    if demand_value is None:
+        demand_text = "Expected demand is unavailable."
+    elif demand_value == 0:
+        demand_text = "No demand is predicted for this 7-day period."
+    else:
+        demand_text = f"Estimated demand for this period: {demand} units."
+    if stock_value is None:
+        stock_text = "No verified stock record is available."
+    elif stock_value == 0:
+        stock_text = "The stock record shows 0 units. Check actual stock."
+    else:
+        stock_text = f"The stock record shows {stock} units. Check actual available stock."
+    evidence = (("cart", "Recent sales", recent_text), ("calendar", "Expected demand", demand_text),
+                ("box", "Recorded stock", stock_text))
+    rows = "".join('<div class="rr-detail-evidence"><span class="rr-detail-evidence-icon">'
+                   + _rr_svg(icon, 24) + '</span><strong>' + escape(heading) + '</strong><span>'
+                   + escape(description) + '</span></div>' for icon, heading, description in evidence)
+    next_steps = "".join('<div class="rr-detail-step">' + _rr_svg("check", 23)
+                         + '<span>' + escape(action) + '</span></div>' for action in actions)
+    footer = ("Past results are for review only. Check current sales and actual stock before ordering."
+              if review_only else "Use this suggestion as a guide. Check actual stock before ordering.")
+    def context_date(key):
+        day = saved_date(detail_context.get(key))
+        return day.strftime("%b %d, %Y") if day is not None else "Unavailable"
+    period = context_date("Forecast Start") + " – " + context_date("Forecast End")
+    stock_date = context_date("Stock Snapshot Date")
+    return (
+        '<div class="rr-detail-content">'
+        '<div class="rr-detail-intro"><div class="rr-detail-icon">' + _rr_svg("eye", 32) + '</div>'
+        '<div><h3>Product Details</h3><p>See the stock status, expected need, and restock recommendation for this product in simple terms.</p></div></div>'
+        '<div class="rr-detail-product"><h3>' + product + '</h3><div class="rr-detail-tags">'
+        '<span class="rr-detail-item-code">' + escape(identity_label(record)) + '</span>'
+        + (('<span class="rr-detail-category">' + escape(category) + '</span>') if category != "Unavailable" else '')
+        + '</div></div>'
+        '<div class="rr-detail-metrics">'
+        '<div class="rr-detail-metric"><span>' + _rr_svg("box", 26) + ' Recorded Stock</span><strong>' + escape(stock) + '</strong></div>'
+        '<div class="rr-detail-metric rr-detail-demand"><span>' + _rr_svg("calendar", 26) + ' Expected Need<br>(7-Day Period)</span><strong>' + escape(demand) + '</strong></div>'
+        '<div class="rr-detail-metric rr-detail-status rr-detail-' + kind + '"><span>' + _rr_svg("info", 26) + ' Recommendation</span><strong>' + escape(label) + '</strong></div></div>'
+        '<div class="rr-detail-recommendation rr-detail-' + kind + '"><strong>' + _rr_status_icon(label) + escape(label) + '</strong><p>' + escape(guidance) + '</p></div>'
+        '<div class="rr-detail-heading">' + _rr_svg("list", 26) + '<strong>Why this suggestion?</strong></div>'
+        '<div class="rr-detail-evidence-list">' + rows + '</div>'
+        '<div class="rr-detail-heading rr-detail-next-heading">' + _rr_svg("check", 26) + '<strong>What to do next</strong></div>'
+        '<div class="rr-detail-steps">' + next_steps + '</div>'
+        '<div class="rr-detail-footnote">' + _rr_svg("info", 19) + '<span>' + escape(footer) + '</span></div>'
+        '<div class="rr-detail-period">Expected need: ' + escape(period) + ' · Stock recorded: ' + escape(stock_date) + '</div>'
+        '</div>'
+    )
+
+
 @st.dialog(" ", width="large")
 def _rr_show_product_details(record):
     from utils.assessment_dates import context_for_rows
     check_assessment_authority(_historical)
     detail_context = _historical["context"] if _historical is not None else context_for_rows(decision_dates, pd.DataFrame([record]))
-    detail_guidance = (
-        " Use this historical comparison for review only. Check current stock and demand before purchasing."
-        if not detail_context["Operational Date Candidate"] else ""
-    )
-
-    product = html.escape(display_product(record))
-    category = html.escape(_rr_safe_value(record.get("Category", record.get("Product Category"))))
-    stock_value = record.get("Current Stock")
-    demand_value = record.get("Forecast Demand")
-    stock = display_quantity(stock_value)
-    demand = display_quantity(demand_value)
-    label = _rr_group(pd.Series(record))
-    kind = _rr_status_class(label)
-    st.markdown(
-        '<div class="rr-detail-intro"><div class="rr-detail-icon">' + _rr_svg("eye", 30) + '</div>'
-        '<div><h3>Product Details</h3><p>View the stock status, demand, and restock recommendation for this product.'
-        + detail_guidance + '</p></div></div>'
-        '<div class="rr-detail-product"><h3>' + product + '</h3>'
-        + '<small class="tesph-item-code">'
-        + html.escape(identity_label(record)) + '</small>'
-        + (('<span class="rr-detail-category">' + category + '</span>') if category != "Unavailable" else '')
-        + '</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="rr-detail-metrics">'
-        '<div class="rr-detail-metric"><span>' + _rr_svg("box", 25) + ' Recorded Stock</span><strong>' + html.escape(str(stock)) + '</strong></div>'
-        '<div class="rr-detail-metric rr-detail-demand"><span>' + _rr_svg("calendar", 25) + ' Expected Need (7-Day Period)</span><strong>' + html.escape(str(demand)) + '</strong></div>'
-        '<div class="rr-detail-metric rr-detail-status"><span>' + _rr_svg("info", 25) + ' Recommendation</span><strong>' + html.escape(label) + '</strong></div>'
-        '</div>', unsafe_allow_html=True)
-    guidance = {
-        "Restock Soon": "This product may run out of stock soon. Review quantity before ordering.",
-        "Consider Restocking": "Consider reviewing the quantity needed before placing an order.",
-        "Keep Monitoring": "No additional units are calculated for this period. Monitor demand and verify actual sellable stock.",
-        "Stock is Enough": "The saved comparison indicates sufficient recorded stock for its forecast period.",
-        "Review Needed": "Review the underlying records before deciding on a restock action.",
-    }
-    st.markdown('<div class="rr-detail-recommendation rr-detail-' + kind + '"><strong>'
-                + _rr_status_icon(label) + ' ' + html.escape(label) + '</strong><p>'
-                + html.escape(guidance.get(label, guidance["Review Needed"])) + '</p></div>',
-                unsafe_allow_html=True)
-    st.markdown('<div class="rr-detail-heading">' + _rr_svg("list", 24) + '<strong>Why This Recommendation?</strong></div>', unsafe_allow_html=True)
-    evidence = [
-        ("cart", "Recent Sales", record.get("Recent Sales", record.get("Sales Velocity"))),
-        ("calendar", "Expected Demand", demand_value),
-        ("box", "Current Stock", stock_value),
-    ]
-    for icon, heading, value in evidence:
-        if heading == "Recent Sales" and (value is None or pd.isna(value)):
-            description = "Recent sales figures are not available in this recommendation record."
-        elif heading == "Expected Demand":
-            description = ("Expected demand: " + html.escape(str(demand)) + " units.") if pd.notna(value) else "Expected demand is unavailable."
-        elif heading == "Current Stock":
-            description = ("Recorded stock: " + html.escape(str(stock)) + " units.") if pd.notna(value) else "Current stock is unavailable."
+    st.markdown(_rr_detail_markup(record, detail_context), unsafe_allow_html=True)
+    # Keep calculation evidence available on demand, not in the main business view.
+    with st.expander("See how the quantity was worked out", expanded=False):
+        fields, lead_source, note, equations = calculation_evidence(record)
+        simple_labels = ("Recorded stock", "Expected need (7 days)", "Expected need per day",
+                         "Supplier delivery time", "Time between stock checks", "Extra days of stock",
+                         "Extra stock for safety", "Suggested stock level", "Suggested restock quantity")
+        rows = []
+        for simple, (_, value, unit) in zip(simple_labels, fields):
+            unit = "day" if unit == "days" and value == 1 else unit
+            suffix = f" {unit}" if value is not None else ""
+            rows.append('<div class="rr-detail-calc-row"><span>' + html.escape(simple) + '</span><strong>'
+                        + html.escape(display_quantity(value) + suffix) + '</strong></div>')
+        if lead_source.lower().startswith("fallback"):
+            source = "Supplier delivery time uses a default because verified delivery information is unavailable."
         else:
-            description = html.escape(str(value))
-        st.markdown('<div class="rr-detail-evidence"><span class="rr-detail-evidence-icon">'
-                    + _rr_svg(icon, 24) + '</span><strong>' + heading + '</strong><span>'
-                    + description + '</span></div>', unsafe_allow_html=True)
-    for field in ("Stock snapshot Shopee Product ID", "Stock snapshot Shopee Variation ID"):
-        if pd.notna(record.get(field)) and str(record.get(field)).strip():
-            st.caption(field + ": " + str(record[field]))
-    if not detail_context.get("Operational Date Candidate"):
-        st.caption("Historical diagnostic only — not an order recommendation.")
-    fields, lead_source, note, equations = calculation_evidence(record)
-    st.markdown('<div class="rr-detail-heading">' + _rr_svg("list", 24) + '<strong>How the quantity is calculated</strong></div>', unsafe_allow_html=True)
-    st.caption(lead_source)
-    for field, value, unit in fields:
-        st.markdown(f"**{field}:** {display_quantity(value)}" + (f" {unit}" if value is not None else ""))
-    st.caption(note)
-    for equation in equations:
-        st.write(equation)
-    st.caption("Saved decision rule: " + _rr_safe_value(record.get("Recommendation")))
+            source = lead_source
+        st.markdown('<div class="rr-detail-calc">' + ''.join(rows) + '</div>', unsafe_allow_html=True)
+        st.caption(source)
+        st.caption(note)
+        # Full original equations and actual substitutions remain available for audit.
+        st.markdown("**Calculation details**")
+        for equation in equations:
+            st.write(equation)
+        st.caption("Saved decision rule: " + _rr_safe_value(record.get("Recommendation")))
+        for field in ("Stock snapshot Shopee Product ID", "Stock snapshot Shopee Variation ID"):
+            if pd.notna(record.get(field)) and str(record.get(field)).strip():
+                st.caption(field + ": " + str(record[field]))
     if st.button("Close", key="rr_detail_close", width="stretch"):
         st.rerun()
 
@@ -1070,6 +1114,78 @@ div[data-testid="stDialog"]:has(.rr-detail-intro) .rr-detail-evidence{grid-templ
 .stApp .st-key-rr_how_panel .rr-guide-item{min-height:53px!important;}
 .rr-kpi{box-sizing:border-box;min-height:105px!important;margin:0 0 4px!important;padding:13px!important;}
 .rr-kpi-copy b{order:3;}.rr-kpi-copy span{order:2;}
+/* Product Details — compact reference drawer, isolated from other pages. */
+div[data-testid="stDialog"] [role="dialog"]:has(.rr-detail-intro){
+ width:min(800px,94vw)!important;max-width:min(800px,94vw)!important;
+ padding:18px 26px 20px!important;box-sizing:border-box!important;
+}
+.rr-detail-content{color:#101a34;font-size:14px;line-height:1.45;min-width:0;}
+.rr-detail-content *{box-sizing:border-box;}
+div[data-testid="stDialog"] .rr-detail-content .rr-detail-intro{
+ padding:7px 12px 12px!important;margin:0!important;gap:15px!important;border:0!important;
+ border-radius:11px;background:linear-gradient(105deg,#fffdf8,#fcf5e9)!important;
+}
+.rr-detail-content .rr-detail-icon{width:65px;height:65px;flex:0 0 65px;border-radius:17px;background:linear-gradient(145deg,#fbd16f,#e6a01c);}
+.rr-detail-content .rr-detail-intro h3{font-size:26px!important;font-weight:750!important;letter-spacing:-.025em;}
+.rr-detail-content .rr-detail-intro p{font-size:14px!important;line-height:1.4!important;color:#4e5d73!important;}
+div[data-testid="stDialog"] .rr-detail-content .rr-detail-product{padding:20px 4px 15px!important;}
+.rr-detail-content .rr-detail-product h3{font-size:25px!important;line-height:1.25!important;font-weight:700!important;letter-spacing:-.015em;margin:0 0 12px!important;padding:0!important;overflow-wrap:anywhere;}
+.rr-detail-tags{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.rr-detail-item-code,.rr-detail-content .rr-detail-category{padding:5px 13px;border-radius:999px;font-size:13px;font-weight:500;line-height:1.3;overflow-wrap:anywhere;}
+.rr-detail-item-code{background:#eeeff1;color:#4a586c;}
+.rr-detail-content .rr-detail-category{background:#fff0d0;color:#9a6109;font-weight:650;}
+div[data-testid="stDialog"] .rr-detail-content .rr-detail-metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 17px!important;}
+.rr-detail-content .rr-detail-metric{min-height:101px;padding:13px 15px;border:1px solid #f1d9b4;border-radius:14px;background:linear-gradient(125deg,#fffdf8,#fcf6e9);}
+.rr-detail-content .rr-detail-metric span{font-size:13px;gap:9px;font-weight:650;min-height:30px;}
+.rr-detail-content .rr-detail-metric strong{font-size:26px;font-weight:700;line-height:1.2;margin:8px 0 0;overflow-wrap:anywhere;}
+.rr-detail-content .rr-detail-demand{background:linear-gradient(125deg,#eff6ff,#e8f1fc);border-color:#d3e4fa;}
+.rr-detail-content .rr-detail-demand svg{color:#3285df;}
+.rr-detail-content .rr-detail-status strong{font-size:23px;}
+.rr-detail-content .rr-detail-blue,.rr-detail-content .rr-detail-green{background:linear-gradient(110deg,#f0fbf3,#e9f7ed);border-color:#cce8d4;color:#14813b;}
+.rr-detail-content .rr-detail-red{background:#fff1f2;border-color:#f4cdd4;color:#b4233a;}
+.rr-detail-content .rr-detail-amber{background:#fff8e9;border-color:#efd6a6;color:#9a6109;}
+.rr-detail-content .rr-detail-gray{background:#f4f6f8;border-color:#dce2e9;color:#526077;}
+.rr-detail-content .rr-detail-status svg,.rr-detail-content .rr-detail-status strong{color:inherit;}
+.rr-detail-content .rr-detail-status span{color:#23304a;}
+.rr-detail-content .rr-detail-status.rr-detail-blue svg,.rr-detail-content .rr-detail-status.rr-detail-green svg{color:#14813b;}
+.rr-detail-content .rr-detail-status.rr-detail-red svg{color:#b4233a;}
+.rr-detail-content .rr-detail-status.rr-detail-amber svg{color:#9a6109;}
+.rr-detail-content .rr-detail-status.rr-detail-gray svg{color:#526077;}
+.rr-detail-content .rr-detail-recommendation{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.9fr);align-items:center;gap:15px;padding:12px 16px;margin:0 0 18px;min-height:68px;border-radius:14px;}
+.rr-detail-content .rr-detail-recommendation strong{font-size:18px;gap:10px;font-weight:700;line-height:1.3;}
+.rr-detail-content .rr-detail-recommendation strong svg{width:26px;height:26px;flex-shrink:0;}
+.rr-detail-content .rr-detail-recommendation p{margin:0!important;padding:0 0 0 16px!important;border-left:1px solid #c9d8cb;color:#25354a;font-size:14px;line-height:1.45;}
+.rr-detail-content .rr-detail-heading{gap:12px;margin:0 0 10px;font-size:20px;font-weight:700;line-height:1.25;}
+.rr-detail-content .rr-detail-heading svg{flex-shrink:0;color:#db9000;}
+.rr-detail-evidence-list{display:grid;gap:6px;}
+div[data-testid="stDialog"] .rr-detail-content .rr-detail-evidence{grid-template-columns:47px minmax(95px,.85fr) minmax(0,2fr)!important;gap:12px;padding:4px 12px;margin:0;min-height:44px;border:1px solid #e9e2da;border-radius:12px;font-size:13px;background:#fff;}
+.rr-detail-content .rr-detail-evidence strong{font-size:14px;font-weight:650;}
+.rr-detail-content .rr-detail-evidence-icon{height:33px;border-radius:9px;background:#fff4dd;color:#df9300;}
+.rr-detail-content .rr-detail-next-heading{margin-top:20px;}
+.rr-detail-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
+.rr-detail-step{display:flex;align-items:center;gap:10px;min-height:60px;padding:10px 12px;background:linear-gradient(110deg,#fffdf7,#fcf6e9);border:1px solid #f0e2c7;border-radius:11px;font-size:13px;font-weight:550;color:#17243a;}
+.rr-detail-step svg{color:#07863b;flex-shrink:0;}
+.rr-detail-footnote{display:flex;align-items:flex-start;gap:9px;margin:16px 4px 3px;font-size:12.5px;color:#5c6c84;line-height:1.4;}
+.rr-detail-footnote svg{flex-shrink:0;}
+.rr-detail-period{font-size:12px;color:#59677d;margin:4px 4px 0 32px;line-height:1.35;}
+.rr-detail-calc{display:grid;gap:0;}
+.rr-detail-calc-row{display:flex;justify-content:space-between;gap:14px;border-bottom:1px solid #eee7dc;padding:7px 2px;font-size:13px;color:#40506a;}
+.rr-detail-calc-row strong{color:#17243a;text-align:right;font-weight:650;}
+.st-key-rr_detail_close{margin-top:2px!important;}
+.st-key-rr_detail_close button{border:1px solid #d8cbb9!important;background:#fff!important;color:#152039!important;min-height:43px!important;border-radius:10px!important;font-weight:650!important;}
+.st-key-rr_detail_close button:hover{background:#fff9ef!important;border-color:#d8a24b!important;}
+@media(max-width:650px){
+ div[data-testid="stDialog"] [role="dialog"]:has(.rr-detail-intro){width:100vw!important;max-width:100vw!important;padding:12px 16px!important;border-radius:0!important;}
+ div[data-testid="stDialog"] .rr-detail-content .rr-detail-metrics{grid-template-columns:1fr!important;gap:8px;}
+ .rr-detail-content .rr-detail-metric{min-height:74px;}
+ .rr-detail-content .rr-detail-recommendation{grid-template-columns:1fr;gap:8px;}
+ .rr-detail-content .rr-detail-recommendation p{border:0;padding:0!important;}
+ div[data-testid="stDialog"] .rr-detail-content .rr-detail-evidence{grid-template-columns:36px minmax(0,1fr)!important;gap:8px;}
+ .rr-detail-content .rr-detail-evidence>span:last-child{grid-column:2;}
+ .rr-detail-steps{grid-template-columns:1fr;gap:7px;}
+ .rr-detail-step{min-height:44px;}
+ .rr-detail-content .rr-detail-intro h3,.rr-detail-content .rr-detail-product h3{font-size:21px!important;}
+}
 </style>
 """, unsafe_allow_html=True)
 
