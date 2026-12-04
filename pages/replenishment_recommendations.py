@@ -7,7 +7,7 @@ from utils.display_export import cached_public_csv
 from utils.release_presentation import item_code_label, public_export, attach_verified_variation, display_product, record_code_verified
 from utils.restock_guidance import before_restock, decision_guidance
 
-from utils.restock_explain import display_quantity, recommendation_group, calculation_evidence, numeric
+from utils.restock_explain import display_quantity, recommendation_group, numeric
 from utils.inventory_audit_view import input_dates, show_input_context
 from category_scope import scope_notice
 from utils.display_filters import (
@@ -620,11 +620,6 @@ def _rr_detail_markup(record, detail_context):
                          + '<span>' + escape(action) + '</span></div>' for action in actions)
     footer = ("Past results are for review only. Check current sales and actual stock before ordering."
               if review_only else "Use this suggestion as a guide. Check actual stock before ordering.")
-    def context_date(key):
-        day = saved_date(detail_context.get(key))
-        return day.strftime("%b %d, %Y") if day is not None else "Unavailable"
-    period = context_date("Forecast Start") + " – " + context_date("Forecast End")
-    stock_date = context_date("Stock Snapshot Date")
     return (
         '<div class="rr-detail-content">'
         '<div class="rr-detail-intro"><div class="rr-detail-icon">' + _rr_svg("eye", 32) + '</div>'
@@ -643,7 +638,6 @@ def _rr_detail_markup(record, detail_context):
         '<div class="rr-detail-heading rr-detail-next-heading">' + _rr_svg("check", 26) + '<strong>What to do next</strong></div>'
         '<div class="rr-detail-steps">' + next_steps + '</div>'
         '<div class="rr-detail-footnote">' + _rr_svg("info", 19) + '<span>' + escape(footer) + '</span></div>'
-        '<div class="rr-detail-period">Expected need: ' + escape(period) + ' · Stock recorded: ' + escape(stock_date) + '</div>'
         '</div>'
     )
 
@@ -654,33 +648,6 @@ def _rr_show_product_details(record):
     check_assessment_authority(_historical)
     detail_context = _historical["context"] if _historical is not None else context_for_rows(decision_dates, pd.DataFrame([record]))
     st.markdown(_rr_detail_markup(record, detail_context), unsafe_allow_html=True)
-    # Keep calculation evidence available on demand, not in the main business view.
-    with st.expander("See how the quantity was worked out", expanded=False):
-        fields, lead_source, note, equations = calculation_evidence(record)
-        simple_labels = ("Recorded stock", "Expected need (7 days)", "Expected need per day",
-                         "Supplier delivery time", "Time between stock checks", "Extra days of stock",
-                         "Extra stock for safety", "Suggested stock level", "Suggested restock quantity")
-        rows = []
-        for simple, (_, value, unit) in zip(simple_labels, fields):
-            unit = "day" if unit == "days" and value == 1 else unit
-            suffix = f" {unit}" if value is not None else ""
-            rows.append('<div class="rr-detail-calc-row"><span>' + html.escape(simple) + '</span><strong>'
-                        + html.escape(display_quantity(value) + suffix) + '</strong></div>')
-        if lead_source.lower().startswith("fallback"):
-            source = "Supplier delivery time uses a default because verified delivery information is unavailable."
-        else:
-            source = lead_source
-        st.markdown('<div class="rr-detail-calc">' + ''.join(rows) + '</div>', unsafe_allow_html=True)
-        st.caption(source)
-        st.caption(note)
-        # Full original equations and actual substitutions remain available for audit.
-        st.markdown("**Calculation details**")
-        for equation in equations:
-            st.write(equation)
-        st.caption("Saved decision rule: " + _rr_safe_value(record.get("Recommendation")))
-        for field in ("Stock snapshot Shopee Product ID", "Stock snapshot Shopee Variation ID"):
-            if pd.notna(record.get(field)) and str(record.get(field)).strip():
-                st.caption(field + ": " + str(record[field]))
     if st.button("Close", key="rr_detail_close", width="stretch"):
         st.rerun()
 
@@ -989,7 +956,6 @@ div[data-testid="stDialog"]:has(.rr-detail-intro) .rr-detail-evidence{grid-templ
 [class*="st-key-rr_details_"] button{background:linear-gradient(180deg,#fffdf9,#fff9ef)!important;border:1px solid #e3a53c!important;color:#a66700!important;box-shadow:0 1px 3px #d79a1920!important}
 [class*="st-key-rr_details_"] button p{color:#a66700!important;font-weight:750!important}
 [class*="st-key-rr_details_"] button:hover{background:#fff0d3!important;border-color:#cc8709!important;color:#925900!important}
-.st-key-rr_detail_expander{margin-top:8px}
 .rr-small-note{font-size:11px;color:#657083;line-height:1.4;margin:2px 0 0}
 @media(max-width:900px){.rr-kpi{padding:12px;gap:8px}.rr-kpi-icon{width:40px;height:40px;flex-basis:40px}.rr-kpi-copy strong{font-size:12px}.rr-kpi-copy b{font-size:24px}.rr-guide-row{grid-template-columns:minmax(130px,58%) 1fr}}
 @media(max-width:760px){.rr-hero{min-height:0;gap:12px}.rr-hero-icon{width:56px;height:56px;flex-basis:56px}.rr-hero h1{font-size:1.65rem!important}.rr-hero p{font-size:.86rem!important}.rr-review{padding:12px}}
@@ -1167,10 +1133,6 @@ div[data-testid="stDialog"] .rr-detail-content .rr-detail-evidence{grid-template
 .rr-detail-step svg{color:#07863b;flex-shrink:0;}
 .rr-detail-footnote{display:flex;align-items:flex-start;gap:9px;margin:16px 4px 3px;font-size:12.5px;color:#5c6c84;line-height:1.4;}
 .rr-detail-footnote svg{flex-shrink:0;}
-.rr-detail-period{font-size:12px;color:#59677d;margin:4px 4px 0 32px;line-height:1.35;}
-.rr-detail-calc{display:grid;gap:0;}
-.rr-detail-calc-row{display:flex;justify-content:space-between;gap:14px;border-bottom:1px solid #eee7dc;padding:7px 2px;font-size:13px;color:#40506a;}
-.rr-detail-calc-row strong{color:#17243a;text-align:right;font-weight:650;}
 .st-key-rr_detail_close{margin-top:2px!important;}
 .st-key-rr_detail_close button{border:1px solid #d8cbb9!important;background:#fff!important;color:#152039!important;min-height:43px!important;border-radius:10px!important;font-weight:650!important;}
 .st-key-rr_detail_close button:hover{background:#fff9ef!important;border-color:#d8a24b!important;}
