@@ -9,6 +9,8 @@ import re
 
 import pandas as pd
 import streamlit as st
+from utils.display_export import cached_public_csv
+from utils.restock_explain import display_quantity
 from utils.release_presentation import item_code, item_code_label, public_export, attach_verified_variation, display_product, record_code_verified
 from utils.restock_guidance import before_restock
 
@@ -2107,7 +2109,7 @@ def _prepared_prior_week(tx_source, forecast_horizon, scope):
     return saved[1]
 
 
-def _request_historical(tx_source, cutoff, categories):
+def _request_historical(tx_source, cutoff, categories, *, cached_only=False):
     from utils.historical_forecast_cache import get_historical_cutoff_forecast
     try:
         revision = _forecast_data_revision(tx_source)
@@ -2136,6 +2138,23 @@ def _request_historical(tx_source, cutoff, categories):
             # A missing/corrupt seed or unavailable refund store must not block
             # the independent sales-only historical forecasting path.
             logging.getLogger(__name__).warning("Historical display seed unavailable; checking regular cache", exc_info=True)
+        if cached_only:
+            # Same scoped identity as the existing persistent forecast cache.
+            # Read only; page navigation must not initiate a cold computation.
+            import hashlib, json
+            from utils.historical_forecast_cache import _load_db_cached
+            category_key = json.dumps(sorted(categories), separators=(",", ":"))
+            scoped = hashlib.sha256(json.dumps([str(owner or "offline"), str(dataset), revision,
+                str(st.session_state.get("inventory_snapshot_id") or "")]).encode()).hexdigest()
+            version = forecast_version() + ":" + _HISTORICAL_IMPLEMENTATION
+            regular_key = (scoped, cutoff.isoformat(), version, category_key)
+            if active is not None and active[0] == regular_key:
+                return active[1]
+            entry = _load_db_cached(scoped, cutoff.isoformat(), version + "|fixed_top3_v4=" + category_key, display_only=True)
+            if entry and entry.get("status") == "ready":
+                st.session_state["_sf_active_forecast_view"] = (regular_key, entry)
+                return entry
+            return {"status":"failed", "reason":"No compatible saved forecast for this assessment. Apply the date in Sales Forecast to calculate it.", "results":{}}
         return get_historical_cutoff_forecast(tx_source, cutoff,
             dataset_id=st.session_state.get("active_dataset_id"), official_categories=categories,
             display_only=True, dataset_revision=revision)
@@ -2174,9 +2193,21 @@ def _render_forecast_interactions():
              tuple(eligible_cats), forecast_cutoff)
     if st.session_state.get("_sf_input_scope") != scope:
         for key in ("sf_active_historical_cutoff", "sf_pending_filter_updates", "_sf_active_forecast_view",
-                    "_sf_prior_week", "sf_display_filters_identity", "_sf_failed_request"):
+                    "_sf_prior_week", "sf_display_filters_identity", "_sf_failed_request", "_sf_shared_pending"):
             st.session_state.pop(key, None)
         st.session_state["_sf_input_scope"] = scope
+    from utils.assessment_navigation import context_scope, publish, consume
+    nav_scope = context_scope(scope[0],scope[1],scope[4],scope[5],scope[2])
+    if st.session_state.pop("_sf_explicit_reset",False):
+        publish(st.session_state,nav_scope,None,source="sf")
+    shared_changed, shared_cutoff = consume(st.session_state,nav_scope,"sf")
+    if shared_changed:
+        st.session_state.pop("sf_pending_filter_updates",None)
+        if shared_cutoff is None:
+            st.session_state.pop("sf_active_historical_cutoff",None)
+        else:
+            st.session_state["sf_active_historical_cutoff"] = shared_cutoff
+        st.session_state["_sf_shared_pending"] = True
     # Apply deferred filter/widget updates BEFORE filter_panel() instantiates widgets.
     _pending_sf = st.session_state.pop("sf_pending_filter_updates", None)
     if isinstance(_pending_sf, dict):
@@ -2191,11 +2222,7 @@ def _render_forecast_interactions():
         st.session_state["sf_page"] = 1
 
     active_cutoff = st.session_state.get("sf_active_historical_cutoff") or forecast_cutoff
-    is_historical_mode = (
-        active_cutoff is not None
-        and forecast_cutoff is not None
-        and active_cutoff != forecast_cutoff
-    )
+    is_historical_mode = st.session_state.get("sf_active_historical_cutoff") is not None
 
     # Official Top 3 category scope used for all historical cutoff exploration.
     _official_cats = frozenset(eligible_cats) if eligible_cats else frozenset()
@@ -2231,7 +2258,7 @@ def _render_forecast_interactions():
 
     if is_historical_mode and isinstance(tx_data, pd.DataFrame):
         with st.spinner(f"Loading historical 7-day forecast as of {active_cutoff:%B %d, %Y}..."):
-            hist_entry = _request_historical(tx_data, active_cutoff, _official_cats)
+            hist_entry = _request_historical(tx_data, active_cutoff, _official_cats, cached_only=True)
         if hist_entry.get("status") == "ready":
             active_results = hist_entry.get("results") or {}
             active_tx = tx_data
@@ -2242,7 +2269,14 @@ def _render_forecast_interactions():
         else:
             # Do not present the baseline under a failed historical selection.
             st.warning(hist_entry.get("reason") or "The saved historical forecast is unavailable.")
+            if st.button("Calculate this forecast", key="sf_recover_calculate"):
+                recovered = _request_historical(tx_data,active_cutoff,_official_cats)
+                if recovered.get("status") == "ready":
+                    st.rerun()
+                st.error(recovered.get("reason") or "Forecast unavailable.")
             if st.button("Reset to saved forecast", key="sf_recover_baseline"):
+                publish(st.session_state,nav_scope,None,source="sf")
+                st.session_state.pop("_sf_shared_pending",None)
                 st.session_state.pop("sf_active_historical_cutoff", None)
                 st.session_state.pop("sf_display_filters_identity", None)
                 st.session_state.pop("_sf_active_forecast_view", None)
@@ -2279,6 +2313,7 @@ def _render_forecast_interactions():
         ("Product / Item Code search", "search", "", ()),
         base_period_field,
     ]
+    shared_override = [active_cutoff, ALL_CATEGORIES_LABEL, "", period_bounds] if st.session_state.pop("_sf_shared_pending",False) and period_bounds else None
     cutoff, selected_category, search_query, selected_period = filter_panel(
         "sf",
         [
@@ -2287,7 +2322,7 @@ def _render_forecast_interactions():
             ("Product / Item Code search", "search", "", ()),
             period_field,
         ],
-        identity_fields=baseline_identity_fields,
+        identity_fields=baseline_identity_fields, applied_override=shared_override,
     )
 
     if cutoff != active_cutoff:
@@ -2295,6 +2330,7 @@ def _render_forecast_interactions():
             supports_date(cutoff, forecast_cutoff, "historical cutoff date")
             return
         if cutoff == forecast_cutoff:
+            publish(st.session_state,nav_scope,None,source="sf")
             st.session_state.pop("sf_active_historical_cutoff", None)
             st.session_state.pop("_sf_active_forecast_view", None)
             if base_period_bounds:
@@ -2339,6 +2375,7 @@ def _render_forecast_interactions():
             return
         new_bounds = (new_horizon[0].date(), new_horizon[1].date())
         next_cat = selected_category if selected_category in (ALL_CATEGORIES_LABEL, *new_cats) else ALL_CATEGORIES_LABEL
+        publish(st.session_state,nav_scope,cutoff,source="sf")
         st.session_state["sf_active_historical_cutoff"] = cutoff
         st.session_state["sf_pending_filter_updates"] = {
             "display_filters": [cutoff, next_cat, search_query, new_bounds],
@@ -2399,8 +2436,9 @@ def _render_forecast_interactions():
 
     if forecast_available:
         units_display = (
-            f"{total_forecast_units:,.0f} units"
-            if total_forecast_units >= 10
+            f"{display_quantity(total_forecast_units)} units"
+            if 0 < total_forecast_units < 0.005
+            else f"{total_forecast_units:,.0f} units" if total_forecast_units >= 10
             else f"{total_forecast_units:,.2f} units"
         )
         units_sub_html = (
@@ -2425,8 +2463,9 @@ def _render_forecast_interactions():
         top_prod_full = str(top_row.get("Product") or "Unnamed product")
         top_prod_units = float(top_row["_DemandUnits"])
         top_prod_units_str = (
-            f"{top_prod_units:,.0f} units"
-            if top_prod_units >= 10
+            f"{display_quantity(top_prod_units)} units"
+            if 0 < top_prod_units < 0.005
+            else f"{top_prod_units:,.0f} units" if top_prod_units >= 10
             else f"{top_prod_units:,.2f} units"
         )
         top_prod_html = (
@@ -2621,7 +2660,7 @@ def _render_forecast_interactions():
                         "Category": row.get("Category", "Uncategorized"),
                         "Forecast Start": display_horizon[0].date().isoformat(),
                         "Forecast End": display_horizon[1].date().isoformat(),
-                        "Expected Demand (Units)": round(float(row["_DemandUnits"]), 2),
+                        "Expected Demand (Units)": float(row["_DemandUnits"]),
                         "Expected Sales (PHP)": round(float(sales_num), 2) if pd.notna(sales_num) else None,
                         "Reliability (%)": round(float(rel_num), 1) if pd.notna(rel_num) else None,
                     }
@@ -2630,7 +2669,7 @@ def _render_forecast_interactions():
 
         with tbl_btn_col:
             if not export_df.empty:
-                csv_bytes = public_export(export_df).to_csv(index=False).encode("utf-8-sig")
+                csv_bytes = cached_public_csv(st.session_state,"sf",export_df)
                 st.download_button(
                     label="Download Report",
                     icon=":material/download:",
@@ -2690,7 +2729,7 @@ def _render_forecast_interactions():
                 prod_name = escape(display_product(row))
                 cat_name = escape(str(row.get("Category", "Uncategorized")))
                 units_val = float(row["_DemandUnits"])
-                units_fmt = f"{units_val:,.0f}" if units_val >= 10 else f"{units_val:,.2f}"
+                units_fmt = display_quantity(units_val) if 0 < units_val < 0.005 else f"{units_val:,.0f}" if units_val >= 10 else f"{units_val:,.2f}"
 
                 sales_val = row["_ExpectedSales"]
                 if pd.notna(sales_val):

@@ -3,10 +3,11 @@
 
 import pandas as pd
 import streamlit as st
+from utils.display_export import cached_public_csv
 from utils.release_presentation import item_code_label, public_export, attach_verified_variation, display_product, record_code_verified
 from utils.restock_guidance import before_restock, decision_guidance
 
-from utils.product_details import prepare_product_details
+from utils.restock_explain import display_quantity, recommendation_group, calculation_evidence
 from utils.inventory_audit_view import input_dates, show_input_context
 from category_scope import scope_notice
 from utils.display_filters import (
@@ -349,6 +350,7 @@ def _display_recommendations(
 def _prepare_purchase_plan(
     recommendations: pd.DataFrame,
     filtered: pd.DataFrame,
+    *, inputs=None,
 ) -> tuple[pd.DataFrame, bool, bool]:
     """Prepare a review-only CSV without modifying backend results."""
 
@@ -375,13 +377,14 @@ def _prepare_purchase_plan(
         }
     )
 
-    forecast_results = get_forecast_results()
-
+    if inputs is None:
+        forecast_results = get_forecast_results()
+        inventory = get_inventory_data()
+        inventory_validation = get_inventory_validation() or {}
+    else:
+        forecast_results, inventory, inventory_validation = inputs
     if not isinstance(forecast_results, dict):
         forecast_results = {}
-
-    inventory = get_inventory_data()
-    inventory_validation = get_inventory_validation() or {}
 
     forecast_output = forecast_results.get(
         "forecast_output"
@@ -531,20 +534,7 @@ def _rr_svg(name: str, size: int = 26) -> str:
 
 
 def _rr_group(row: pd.Series) -> str:
-    if str(row.get("Stock-Out Risk")) == "Insufficient Stock Data":
-        return "Review Needed"
-    priority = _clean_label(row.get("Recommendation Priority"))
-    action = _clean_label(row.get("Recommendation"))
-    risk = _clean_label(row.get("Stock-Out Risk"))
-    if priority in ("Immediate", "High") or action == "Replenish to target" and risk in ("Critical", "High"):
-        return "Restock Soon"
-    if priority == "Medium" or priority == "Low" or action == "Replenish to target":
-        return "Consider Restocking"
-    if action == "Maintain stock" and risk == "Low":
-        return "Stock is Enough"
-    if action in ("Maintain stock", "Monitor; no forecast demand") or priority == "None":
-        return "Keep Monitoring"
-    return "Review Needed"
+    return recommendation_group(row)
 
 
 def _rr_status_class(label: str) -> str:
@@ -573,10 +563,9 @@ def _rr_safe_value(value: object) -> str:
 
 @st.dialog(" ", width="large")
 def _rr_show_product_details(record):
-    details = prepare_product_details(record)
     from utils.assessment_dates import context_for_rows
     check_assessment_authority(_historical)
-    detail_context = _historical["context"] if _historical is not None else context_for_rows(input_dates(get_forecast_results() or {}), pd.DataFrame([record]))
+    detail_context = _historical["context"] if _historical is not None else context_for_rows(decision_dates, pd.DataFrame([record]))
     detail_guidance = (
         " Use this historical comparison for review only. Check current stock and demand before purchasing."
         if not detail_context["Operational Date Candidate"] else ""
@@ -586,8 +575,8 @@ def _rr_show_product_details(record):
     category = html.escape(_rr_safe_value(record.get("Category", record.get("Product Category"))))
     stock_value = record.get("Current Stock")
     demand_value = record.get("Forecast Demand")
-    stock = number(stock_value) if pd.notna(stock_value) else "Unavailable"
-    demand = number(demand_value) if pd.notna(demand_value) else "Unavailable"
+    stock = display_quantity(stock_value)
+    demand = display_quantity(demand_value)
     label = _rr_group(pd.Series(record))
     kind = _rr_status_class(label)
     st.markdown(
@@ -608,7 +597,7 @@ def _rr_show_product_details(record):
     guidance = {
         "Restock Soon": "This product may run out of stock soon. Review quantity before ordering.",
         "Consider Restocking": "Consider reviewing the quantity needed before placing an order.",
-        "Keep Monitoring": "No sales are predicted for this period. Continue monitoring your stock levels and upload updated sales data for a more current assessment.",
+        "Keep Monitoring": "No additional units are calculated for this period. Monitor demand and verify actual sellable stock.",
         "Stock is Enough": "The saved comparison indicates sufficient recorded stock for its forecast period.",
         "Review Needed": "Review the underlying records before deciding on a restock action.",
     }
@@ -637,11 +626,17 @@ def _rr_show_product_details(record):
     for field in ("Stock snapshot Shopee Product ID", "Stock snapshot Shopee Variation ID"):
         if pd.notna(record.get(field)) and str(record.get(field)).strip():
             st.caption(field + ": " + str(record[field]))
-    if _historical is not None:
+    if not detail_context.get("Operational Date Candidate"):
         st.caption("Historical diagnostic only — not an order recommendation.")
-        for label, field in (("Average daily demand", "Forecast Daily Demand"), ("Safety stock", "Safety Stock"), ("Target stock level", "Target Stock Level"), ("Diagnostic replenishment quantity", "Recommended Quantity")):
-            value = record.get(field)
-            st.write(label + ": " + (number(value) if pd.notna(value) else "Unavailable"))
+    fields, lead_source, note, equations = calculation_evidence(record)
+    st.markdown('<div class="rr-detail-heading">' + _rr_svg("list", 24) + '<strong>How the quantity is calculated</strong></div>', unsafe_allow_html=True)
+    st.caption(lead_source)
+    for field, value, unit in fields:
+        st.markdown(f"**{field}:** {display_quantity(value)}" + (f" {unit}" if value is not None else ""))
+    st.caption(note)
+    for equation in equations:
+        st.write(equation)
+    st.caption("Saved decision rule: " + _rr_safe_value(record.get("Recommendation")))
     if st.button("Close", key="rr_detail_close", width="stretch"):
         st.rerun()
 
@@ -650,19 +645,19 @@ def _rr_table(frame: pd.DataFrame, page: int, page_size: int = 5) -> None:
     """Native Streamlit action buttons remain clickable in each table row."""
     visible = frame.iloc[(page - 1) * page_size:page * page_size]
     st.markdown('<div class="rr-native-head"><span>Product</span><span>Recorded Stock</span>'
-                '<span>Expected Need<br>(7-Day Period)</span><span>Recommendation</span>'
+                '<span>Expected Need<br>(7-Day Period)</span><span>Restock Qty</span><span>Recommendation</span>'
                 '<span>Action</span></div>', unsafe_allow_html=True)
     if visible.empty:
         st.info("No products match the selected filters.")
         return
     for index, record in visible.iterrows():
         with st.container(key=f"rr_product_row_{page}_{str(index).replace(' ', '_')}"):
-            cols = st.columns((2.1, 1.05, 1.25, 1.65, 1.15), gap="small", vertical_alignment="center")
+            cols = st.columns((2.1, 1.05, 1.25, .95, 1.65, 1.15), gap="small", vertical_alignment="center")
             product = html.escape(display_product(record))
             stock_value = record.get("Current Stock")
             demand_value = record.get("Forecast Demand")
-            stock = number(stock_value) if pd.notna(stock_value) else "Unavailable"
-            demand = number(demand_value) if pd.notna(demand_value) else "Unavailable"
+            stock = display_quantity(stock_value)
+            demand = display_quantity(demand_value)
             label = _rr_group(record)
             kind = _rr_status_class(label)
             with cols[0]:
@@ -682,9 +677,11 @@ def _rr_table(frame: pd.DataFrame, page: int, page_size: int = 5) -> None:
             with cols[2]:
                 st.markdown('<div class="rr-native-number">' + html.escape(str(demand)) + '</div>', unsafe_allow_html=True)
             with cols[3]:
+                st.markdown('<div class="rr-native-number">' + html.escape(display_quantity(record.get("Recommended Quantity"))) + '</div>', unsafe_allow_html=True)
+            with cols[4]:
                 st.markdown('<span class="rr-pill rr-pill-' + kind + '">' + _rr_status_icon(label)
                             + html.escape(label) + '</span>', unsafe_allow_html=True)
-            with cols[4]:
+            with cols[5]:
                 if st.button("View Details", key=f"rr_details_{page}_{index}", width="stretch"):
                     _rr_show_product_details(record.to_dict())
 
@@ -819,7 +816,7 @@ div[data-testid="stDialog"]:has(.rr-detail-intro) .rr-detail-evidence{grid-templ
 @media(max-width:650px){div[data-testid="stDialog"] [role="dialog"]:has(.rr-detail-intro){width:100vw!important;max-width:100vw!important;border-radius:0!important;padding:15px!important}.rr-detail-metrics{grid-template-columns:1fr!important}.rr-detail-evidence{grid-template-columns:36px 105px minmax(0,1fr)!important}}
 
 /* Interactive table with a real per-row View Details action */
-.rr-native-head{display:grid;grid-template-columns:2.1fr 1.05fr 1.25fr 1.65fr 1.15fr;gap:8px;align-items:center;background:linear-gradient(90deg,#fff9ef,#fff4e4);border-radius:10px 10px 0 0;padding:10px 9px;color:#152039;font-size:10.5px;font-weight:800;line-height:1.2}
+.rr-native-head{display:grid;grid-template-columns:2.1fr 1.05fr 1.25fr .95fr 1.65fr 1.15fr;gap:8px;align-items:center;background:linear-gradient(90deg,#fff9ef,#fff4e4);border-radius:10px 10px 0 0;padding:10px 9px;color:#152039;font-size:10.5px;font-weight:800;line-height:1.2}
 [class*="st-key-rr_product_row_"]{border-bottom:1px solid #eeece8;padding:4px 7px!important;min-height:48px}
 [class*="st-key-rr_product_row_"] [data-testid="stHorizontalBlock"]{align-items:center!important;gap:8px!important}
 [class*="st-key-rr_product_row_"] [data-testid="stMarkdownContainer"] p{margin:0!important}
@@ -876,7 +873,7 @@ div[data-testid="stDialog"]:has(.rr-detail-intro) .rr-detail-evidence{grid-templ
 .stApp .st-key-rr_panels{
     --tesph-panel-padding:20px;
     --rr-card-gap:12px;
-    --rr-table-columns:minmax(0,2.1fr) minmax(0,1.05fr) minmax(0,1.25fr) minmax(0,1.65fr) minmax(0,1.15fr);
+    --rr-table-columns:minmax(0,2.1fr) minmax(0,1.05fr) minmax(0,1.25fr) minmax(0,.95fr) minmax(0,1.65fr) minmax(0,1.15fr);
 }
 .stApp .st-key-rr_panels :is(.st-key-rr_product_panel,.st-key-rr_how_panel,.st-key-rr_guide_panel){
     box-sizing:border-box;
@@ -923,7 +920,7 @@ div[data-testid="stDialog"]:has(.rr-detail-intro) .rr-detail-evidence{grid-templ
 }
 .st-key-rr_recommendation_table > [data-testid="stVerticalBlock"]{gap:0!important}
 .st-key-rr_recommendation_table :is(.rr-native-head,[class*="st-key-rr_product_row_"]){
-    min-width:560px;
+    min-width:660px;
     box-sizing:border-box;
 }
 .st-key-rr_recommendation_table .rr-native-head,
@@ -940,7 +937,7 @@ div[data-testid="stDialog"]:has(.rr-detail-intro) .rr-detail-evidence{grid-templ
     min-width:0!important;
     width:auto!important;
 }
-.st-key-rr_recommendation_table [data-testid="stColumn"]:nth-child(4) [data-testid="stMarkdownContainer"]{text-align:center}
+.st-key-rr_recommendation_table [data-testid="stColumn"]:nth-child(5) [data-testid="stMarkdownContainer"]{text-align:center}
 .st-key-rr_recommendation_table .rr-native-product{overflow-wrap:anywhere}
 .st-key-rr_recommendation_table .rr-pill,
 .st-key-rr_recommendation_table [class*="st-key-rr_details_"] button{white-space:normal!important}
@@ -959,7 +956,7 @@ div[data-testid="stDialog"]:has(.rr-detail-intro) .rr-detail-evidence{grid-templ
     padding:clamp(14px,2vw,24px)!important;
     border:1px solid #ece3db!important;border-radius:18px!important;
     background:#fff!important;box-shadow:0 4px 16px rgba(78,51,22,.035)!important;
-    --rr-table-columns:minmax(0,2.6fr) minmax(0,1fr) minmax(0,1.4fr) minmax(0,1.6fr) minmax(0,1.4fr);
+    --rr-table-columns:minmax(0,2.6fr) minmax(0,1fr) minmax(0,1.4fr) minmax(0,.95fr) minmax(0,1.6fr) minmax(0,1.4fr);
 }
 .stApp .st-key-rr_product_panel .rr-section{gap:clamp(10px,2.5cqi,30px)!important;padding:4px 3px clamp(16px,2.5cqi,30px)!important;}
 .stApp .st-key-rr_product_panel .rr-section-icon{width:clamp(30px,4.4cqi,52px)!important;flex:0 0 clamp(30px,4.4cqi,52px)!important;color:#e29500!important;}
@@ -967,7 +964,7 @@ div[data-testid="stDialog"]:has(.rr-detail-intro) .rr-detail-evidence{grid-templ
 .stApp .st-key-rr_product_panel .rr-section h3{font-size:clamp(18px,2.8cqi,34px)!important;font-weight:800!important;color:#101a30!important;letter-spacing:-.025em;line-height:1.2!important;}
 .stApp .st-key-rr_product_panel .rr-section p{font-size:clamp(12px,1.7cqi,21px)!important;line-height:1.4!important;color:#26344a!important;}
 .stApp .st-key-rr_product_panel .st-key-rr_recommendation_table{overflow-x:auto!important;}
-.stApp .st-key-rr_product_panel .st-key-rr_recommendation_table :is(.rr-native-head,[class*="st-key-rr_product_row_"]){min-width:650px;}
+.stApp .st-key-rr_product_panel .st-key-rr_recommendation_table :is(.rr-native-head,[class*="st-key-rr_product_row_"]){min-width:760px;}
 .stApp .st-key-rr_product_panel .rr-native-head,
 .stApp .st-key-rr_product_panel [class*="st-key-rr_product_row_"] [data-testid="stHorizontalBlock"]{
     grid-template-columns:var(--rr-table-columns)!important;gap:8px!important;align-items:center!important;
@@ -1154,6 +1151,7 @@ with st.container(key="rr_page_layout"):
     scoped_recommendations = display_rows(recommendations, category_col, categories) if category_col else recommendations.iloc[0:0]
     precomputed_groups = scoped_recommendations.apply(_rr_group, axis=1) if not scoped_recommendations.empty else pd.Series(dtype=str)
     available_groups = tuple(sorted(set(precomputed_groups))) if not precomputed_groups.empty else ()
+    export_inputs = (forecasts, get_inventory_data(), get_inventory_validation() or {}) if _historical is None else None
 
 
     @st.fragment
@@ -1203,11 +1201,12 @@ with st.container(key="rr_page_layout"):
             filtered = exact_product_filter("rr", filtered, compact=True)
         groups = groups.loc[filtered.index]
         status_counts = groups.value_counts()
-        quantity_note = ""
-        if _historical is not None:
-            quantities = pd.to_numeric(filtered["Recommended Quantity"], errors="coerce")
-            known_total = f"{quantities.sum():,.0f} units" if quantities.notna().any() else "Quantity unavailable"
-            quantity_note = f"Historical comparison: {known_total} across {quantities.gt(0).sum():,} products with positive quantities; {quantities.isna().sum():,} quantities unavailable."
+        quantities = pd.to_numeric(filtered["Recommended Quantity"], errors="coerce")
+        known_total = f"{quantities.sum():,.0f} units" if quantities.notna().any() else "Quantity unavailable"
+        prefix = "Historical comparison — " if not restock_context.get("Operational Date Candidate") else ""
+        quantity_note = (f"{prefix}{known_total} across {quantities.gt(0).sum():,} products with positive quantities; "
+                         f"{quantities.isna().sum():,} quantities unavailable; "
+                         f"{int(status_counts.get('Review Needed', 0)):,} products need review.")
         for column, args in zip(st.columns(4, gap="medium"), [
             ("Restock Soon", int(status_counts.get("Restock Soon", 0)), "Check recorded stock and demand", "red", "alert"),
             ("Consider Restocking", int(status_counts.get("Consider Restocking", 0)), "Review potential shortfall", "amber", "box"),
@@ -1224,8 +1223,12 @@ with st.container(key="rr_page_layout"):
                 export = export.rename(columns={"Recommended Quantity":"Diagnostic Replenishment Quantity"})
                 provisional, misaligned = True, True
             else:
-                export, provisional, _, misaligned = _prepare_purchase_plan(recommendations, filtered)
-            export_slot.download_button("Export Historical Comparison" if misaligned else "Export Restock Plan", data=public_export(export).to_csv(index=False).encode("utf-8-sig"),
+                export, provisional, _, misaligned = _prepare_purchase_plan(recommendations, filtered, inputs=export_inputs)
+            from methodology_config import REPLENISHMENT_CONFIG
+            export["Displayed Recommendation"] = groups.reindex(export.index)
+            export["Stock Review Period (Days)"] = REPLENISHMENT_CONFIG.review_period_days
+            export["Safety Stock Buffer (Days)"] = REPLENISHMENT_CONFIG.safety_stock_days
+            export_slot.download_button("Export Historical Comparison" if misaligned else "Export Restock Plan", data=cached_public_csv(st.session_state,"rr",export),
                                file_name="historical_restock_comparison.csv" if misaligned else ("purchase_plan_preliminary.csv" if provisional else "purchase_plan_for_review.csv"),
                                mime="text/csv", type="primary", icon=":material/download:", key="rr_export",
                                help="Review recorded stock and forecast dates before ordering.", on_click="ignore")

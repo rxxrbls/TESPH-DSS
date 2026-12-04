@@ -144,7 +144,7 @@ def coverage_title(title, description, categories=()):
 
 
 def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=None,
-                 field_labels=None, option_labels=None, compact=False):
+                 field_labels=None, option_labels=None, compact=False, applied_override=None):
     """Render a form and return its last submitted values.
 
     Optional presentation labels never replace the underlying filter values or
@@ -172,6 +172,14 @@ def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=
         st.session_state[f"{page}_page"] = 1
         for index, default in enumerate(defaults):
             set_widget(index, default)
+    if applied_override is not None:
+        if len(applied_override) != len(fields):
+            raise ValueError("Invalid shared assessment selection")
+        st.session_state[state_key] = list(applied_override)
+        st.session_state.pop(f"{page}_exact_product", None)
+        st.session_state[f"{page}_page"] = 1
+        for index, value in enumerate(applied_override):
+            set_widget(index, value)
     applied = list(st.session_state[state_key])
     # Drop incompatible selections from dependent filters when parent options narrow.
     for index, (_, kind, default, options) in enumerate(fields):
@@ -223,9 +231,12 @@ def filter_panel(page, fields, *, scope=(), render_header=None, identity_fields=
         if page == "sales":
             st.session_state["sp_review_page"] = 1
         elif page == "ha":
+            st.session_state["_ha_explicit_reset"] = True
+            st.session_state.pop("_ha_pending_sales_date", None)
             st.session_state.pop("_ha_active_result", None)
             st.session_state.pop("_ha_failed_attempt", None)
         elif page == "sf":
+            st.session_state["_sf_explicit_reset"] = True
             st.session_state.pop("sf_active_historical_cutoff", None)
             st.session_state.pop("sf_pending_filter_updates", None)
             st.session_state.pop("_sf_active_forecast_view", None)

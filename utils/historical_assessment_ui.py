@@ -11,6 +11,7 @@ from utils.forecast_execution import forecast_data_revision
 from utils.recommendation_store import dependency_version
 from return_refund_store import load_evidence
 from mca_refresh import review_path
+from utils.assessment_navigation import context_scope, publish, consume
 from utils.historical_snapshot_view import snapshot_options,load_archived_comparison,DEMAND_ONLY
 
 LATEST='Latest Assessment'
@@ -116,12 +117,38 @@ def render_assessment_controls(official_forecasts, *, inventory_risk=False, comp
     else:
         def assessment_header():
             st.markdown('**Assessment period**')
+    nav_scope = context_scope(owner,dataset,revision,categories,(metadata or {}).get('snapshot_id'))
+    changed, requested = consume(st.session_state, nav_scope, 'ha')
+    if changed:
+        st.session_state.pop('_ha_pending_sales_date',None)
+        if requested is not None and SAVED_PREFIX+requested.isoformat() not in quick:
+            st.session_state['_ha_pending_sales_date']=(nav_scope, requested)
+    pending = st.session_state.get('_ha_pending_sales_date')
+    override = None
+    if changed and requested is None:
+        override = [LATEST,maximum,stock_label]
+    elif changed and SAVED_PREFIX+requested.isoformat() in quick:
+        override = [SAVED_PREFIX+requested.isoformat(),maximum,stock_label]
+    elif pending and pending[0]==nav_scope:
+        requested = pending[1]
+        if st.button(f'Apply Sales Forecast date: {requested:%b %d, %Y}', key='ha_apply_sales_date',
+                     help='A new comparison may require calculation. No calculation runs until you apply.'):
+            override = [CUSTOM,requested,stock_label]
+            st.session_state.pop('_ha_pending_sales_date',None)
+        else:
+            st.info('Sales Forecast uses a different date. Apply it above to calculate or retrieve the matching assessment, or choose another assessment below.')
+    apply_before = st.session_state.get('_ha_apply_sequence',0)
     mode,custom_cutoff,chosen_stock=filter_panel('ha',[
         ('Assessment period','select',LATEST,(LATEST,*quick,CUSTOM)),
         ('Custom cutoff (custom only)','date',maximum,(minimum,maximum) if minimum!=maximum else (minimum,)),
         ('Stock snapshot date','select',stock_label,tuple(options)),
-    ],scope=scope,render_header=assessment_header,**ui_options)
+    ],scope=scope,render_header=assessment_header,applied_override=override,**ui_options)
+    if st.session_state.get('_ha_apply_sequence',0)!=apply_before or override is not None or st.session_state.pop('_ha_explicit_reset',False):
+        st.session_state.pop('_ha_pending_sales_date',None)
+    if st.session_state.get('_ha_pending_sales_date', (None,))[0]==nav_scope:
+        st.stop()  # Never render a stale prior assessment under the requested date.
     if mode==LATEST:
+        publish(st.session_state,nav_scope,None,source='ha')
         st.session_state.pop('_ha_active_result',None)
         st.session_state.pop('_ha_failed_attempt',None)
         st.session_state['_ha_display_dependency']=dependency
@@ -162,6 +189,7 @@ def render_assessment_controls(official_forecasts, *, inventory_risk=False, comp
             st.rerun(scope='app')
         st.session_state['_ha_display_dependency']=dependency
         st.session_state.pop('_ha_failed_attempt',None)
+        publish(st.session_state,nav_scope,cutoff,source='ha')
     except Exception as exc:
         st.session_state.pop('_ha_active_result',None)
         st.session_state['_ha_failed_attempt']=attempt
@@ -179,6 +207,14 @@ def render_assessment_controls(official_forecasts, *, inventory_risk=False, comp
         count=official['SKU'].nunique() if isinstance(official,pd.DataFrame) and 'SKU' in official else None
         latest=f'{count:,}' if count is not None else 'the eligible'
         st.caption(f"Historical: {len(risk):,} sales-derived products, including {int(risk['Current Stock'].isna().sum()):,} without verified stock. Latest: {latest} stock-linked forecast products. Different eligibility does not imply additional stock or zero stock.")
+    if compact_ui:
+        risk = result['tables']['risk_results']
+        official = official_forecasts.get('forecast_output') if isinstance(official_forecasts,dict) else None
+        latest = official['SKU'].nunique() if isinstance(official,pd.DataFrame) and 'SKU' in official else None
+        st.caption(f"Historical: {len(risk):,} sales-derived products; {int(risk['Current Stock'].isna().sum()):,} without verified stock. "
+                   + (f"Latest: {latest:,} stock-linked forecast products. " if latest is not None else "")
+                   + "Fixed official categories; not a point-in-time backtest.")
+        st.caption(result['context']['Return Evidence Interpretation'])
     return result
 
 def check_assessment_authority(historical):

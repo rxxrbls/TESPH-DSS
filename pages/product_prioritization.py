@@ -8,6 +8,7 @@ from urllib.parse import quote
 import numpy as np
 import pandas as pd
 import streamlit as st
+from utils.display_export import cached_public_csv
 from utils.release_presentation import item_code_label, public_export, attach_verified_variation, display_product, record_code_verified
 from utils.restock_guidance import before_restock, decision_guidance
 from utils.icons import icon_svg
@@ -1170,7 +1171,7 @@ def _render_priority_interactions():
                             export = export.merge(audit[["SKU", "MCA Period Start", "MCA Period End"]], on="SKU", how="left", validate="one_to_one")
                         export = export.assign(**mca_date_context)
                         st.download_button(
-                            "Download Product Rankings", public_export(export).to_csv(index=False), ("historical_product_rankings.csv" if _historical is not None else "mca_rankings.csv"), "text/csv",
+                            "Download Product Rankings", cached_public_csv(st.session_state,"pf",export,encoding=None), ("historical_product_rankings.csv" if _historical is not None else "mca_rankings.csv"), "text/csv",
                             key="pf_ranking_export", type="primary", icon=":material/download:", on_click="ignore", width="content",
                         )
                 with nav_col:

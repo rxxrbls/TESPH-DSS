@@ -7,6 +7,8 @@ import html
 
 import pandas as pd
 import streamlit as st
+from utils.display_export import cached_public_csv
+from utils.restock_explain import display_quantity
 from utils.release_presentation import item_code_label, public_export, attach_verified_variation, display_product
 from utils.restock_guidance import before_restock, decision_guidance
 
@@ -1754,8 +1756,8 @@ def _render_product_table(compact_df: pd.DataFrame) -> None:
         prod_name = html.escape("Unavailable" if pd.isna(row["Product"]) else str(row["Product"]))
         sku = row.get('SKU', '')
         sku_note = '<br><small>' + html.escape(identity_label(row)) + '</small>'
-        stock_val = html.escape(_number(row["Current Stock"], 0))
-        demand_val = html.escape(_number(row["Forecast Demand"], 0))
+        stock_val = html.escape(display_quantity(row["Current Stock"]))
+        demand_val = html.escape(display_quantity(row["Forecast Demand"]))
         risk_label = str(row["Stock-Out Risk"])
 
         if "High Risk" in risk_label:
@@ -1861,8 +1863,10 @@ if _historical is not None:
     base = _ir_attach_category(_risk_base(risk_output, {}, mca_results), mca_results)
 elif _ir_ds_id:
     _ir_key = (
+        st.session_state.get("authenticated_username"),
         str(_ir_ds_id),
         str(_ir_snap_id or ""),
+        st.session_state.get("_stock_output_dependency_version"),
         len(risk_output),
         len(mca_results),
         len(_ir_tx) if isinstance(_ir_tx, pd.DataFrame) else 0,
@@ -2014,13 +2018,28 @@ def _render_risk_interactions() -> None:
                     lambda value: friendly.get(str(value), str(value))
                 )
                 # Styled HTML table using real risk results; export retains all columns.
-                _render_product_table(compact)
+                # Render only the current page. Keep all filtered rows for KPIs and CSV.
+                page_size = 50
+                page_count = max(1, (len(compact) + page_size - 1) // page_size)
+                page = max(1, min(int(st.session_state.get("ir_page", 1)), page_count))
+                st.session_state["ir_page"] = page
+                start = (page - 1) * page_size
+                _render_product_table(compact.iloc[start:start + page_size])
+                def move_risk_page(delta):
+                    st.session_state["ir_page"] = max(1, min(page + delta, page_count))
+                previous, progress, following = st.columns((1, 2, 1), vertical_alignment="center")
+                with previous:
+                    st.button("Previous", key="ir_prev_page", icon=":material/chevron_left:", disabled=page<=1, on_click=move_risk_page, args=(-1,), width="stretch")
+                with progress:
+                    st.caption(f"Page {page} of {page_count} · {len(compact):,} products")
+                with following:
+                    st.button("Next", key="ir_next_page", disabled=page>=page_count, on_click=move_risk_page, args=(1,), width="stretch")
 
                 # All original fields remain available without a redundant expandable section.
                 st.download_button(
                     "Download full product details",
                     icon=":material/download:",
-                    data=public_export(table.assign(**risk_context)).to_csv(index=False).encode("utf-8-sig"),
+                    data=cached_public_csv(st.session_state,"ir",table.assign(**risk_context)),
                     file_name=("historical_inventory_risk_comparison.csv" if _historical is not None else "inventory_risk_details.csv"), mime="text/csv",
                     key="ir_download_details", width="stretch",
                  on_click="ignore")

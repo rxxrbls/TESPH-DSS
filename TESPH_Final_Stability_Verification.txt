@@ -1,0 +1,296 @@
+TESPH-DSS actual executed verification logs — Linux backend, no real browser
+
+===== INTEGRITY =====
+OK: final_outputs/prepared_transactions.csv
+OK: prepared_return_refund_backend.csv
+OK: raw_data/current_stock/shopee_current_stock_raw_2026-09-09.xlsx
+OK: audit_reports/34_mapping_exceptions.csv
+OK: final_outputs/dim_date.csv
+OK: final_outputs/dim_order.csv
+OK: final_outputs/dim_payment.csv
+OK: final_outputs/dim_product.csv
+OK: final_outputs/dim_shipping.csv
+OK: final_outputs/fact_sales.csv
+OK: raw_data/current_stock/current_stock_inventory_2026-09-09.csv
+OK: validation_outputs/approved_mca/mca_audit.csv
+OK: validation_outputs/approved_mca/mca_results.csv
+OK: validation_outputs/approved_mca/recommendation_results.csv
+OK: validation_outputs/approved_mca/risk_results.csv
+OK: validation_outputs/approved_mca/single_snapshot_frequency_audit.csv
+OK: validation_outputs/five_criterion_mca/mca_audit.csv
+OK: validation_outputs/five_criterion_mca/mca_results.csv
+OK: validation_outputs/five_criterion_mca/mca_sensitivity.csv
+OK: validation_outputs/five_criterion_mca/recommendation_results.csv
+OK: validation_outputs/five_criterion_mca/return_request_review.csv
+OK: validation_outputs/five_criterion_mca/risk_results.csv
+OK: validation_outputs/five_criterion_mca/uploaded_stock_mca_audit.csv
+OK: validation_outputs/forecast_accuracy/best_methods.csv
+OK: validation_outputs/forecast_accuracy/eligibility.csv
+OK: validation_outputs/forecast_accuracy/forecast_output.csv
+OK: validation_outputs/forecast_accuracy/frontend_accuracy.csv
+OK: validation_outputs/forecast_accuracy/methodology.csv
+OK: validation_outputs/forecast_accuracy/selection_status.csv
+OK: validation_outputs/forecast_accuracy/validation_detail.csv
+OK: validation_outputs/forecast_accuracy/validation_metrics.csv
+OK: validation_outputs/historical_variance/2025-12-31_equal_thirds.csv
+OK: validation_outputs/historical_variance/2025-12-31_readiness.csv
+OK: validation_outputs/historical_variance/2025-12-31_sensitivity.csv
+OK: validation_outputs/historical_variance/2025-12-31_volume_quality.csv
+OK: validation_outputs/historical_variance/2026-01-31_equal_thirds.csv
+OK: validation_outputs/historical_variance/2026-01-31_readiness.csv
+OK: validation_outputs/historical_variance/2026-01-31_sensitivity.csv
+OK: validation_outputs/historical_variance/2026-01-31_volume_quality.csv
+OK: validation_outputs/historical_variance/2026-02-28_equal_thirds.csv
+OK: validation_outputs/historical_variance/2026-02-28_readiness.csv
+OK: validation_outputs/historical_variance/2026-02-28_sensitivity.csv
+OK: validation_outputs/historical_variance/2026-02-28_volume_quality.csv
+OK: validation_outputs/historical_variance/2026-03-31_equal_thirds.csv
+OK: validation_outputs/historical_variance/2026-03-31_readiness.csv
+OK: validation_outputs/historical_variance/2026-03-31_sensitivity.csv
+OK: validation_outputs/historical_variance/2026-03-31_volume_quality.csv
+OK: validation_outputs/integration_readiness/independent_forecast_checks.csv
+OK: validation_outputs/integration_readiness/independently_checked_equal_thirds.csv
+OK: validation_outputs/integration_readiness/independently_checked_volume_quality.csv
+OK: validation_outputs/mca_investigation/current_catalog_history.csv
+OK: validation_outputs/mca_investigation/current_forecasts.csv
+OK: validation_outputs/mca_investigation/current_selected_methods.csv
+OK: validation_outputs/mca_investigation/forecast_eligibility_counts.csv
+OK: validation_outputs/mca_investigation/stock_exclusion_counts.csv
+OK: validation_outputs/mca_investigation/unique_historical_sku_history.csv
+OK: validation_outputs/sku_recovery/after_forecasts.csv
+OK: validation_outputs/sku_recovery/after_mca_audit.csv
+OK: validation_outputs/sku_recovery/after_mca_results.csv
+OK: validation_outputs/sku_recovery/after_mca_sensitivity.csv
+OK: validation_outputs/sku_recovery/before_forecasts.csv
+OK: validation_outputs/sku_recovery/before_mca_audit.csv
+OK: validation_outputs/sku_recovery/before_mca_results.csv
+OK: validation_outputs/sku_recovery/before_mca_sensitivity.csv
+OK: validation_outputs/sku_recovery/safe_existing_mapping_fill_counts.csv
+OK: validation_outputs/sku_recovery/source_exact_changes.csv
+OK: validation_outputs/synthetic_mca/synthetic_rankings.csv
+OK: validation_outputs/three_criterion_mca/equal_thirds.csv
+OK: validation_outputs/three_criterion_mca/mca_audit.csv
+OK: validation_outputs/three_criterion_mca/mca_results.csv
+OK: validation_outputs/three_criterion_mca/mca_sensitivity.csv
+OK: validation_outputs/three_criterion_mca/recommendation_results.csv
+OK: validation_outputs/three_criterion_mca/risk_results.csv
+OK: validation_outputs/three_criterion_mca/sensitivity.csv
+OK: validation_outputs/three_criterion_mca/volume_quality.csv
+OK: audit_reports/43_monthly_historical_coverage.csv
+OK: audit_reports/44_forecast_eligibility_report.csv
+
+===== BEFORE =====
+genuine sales loaded 226203 12.1
+stock stage=prepare_analytics start rss_mib=550 peak_rss_mib=744 dimensions={'transactions_shape': (226203, 76)}
+stock stage=prepare_analytics complete elapsed_s=7.43 rss_mib=629 peak_rss_mib=744 dimensions={'transactions_shape': (226203, 76)}
+stock stage=forecast start rss_mib=629 peak_rss_mib=744 dimensions={'transactions_shape': (226203, 76), 'crosswalk_rows': 1980}
+stock stage=forecast complete elapsed_s=25.11 rss_mib=604 peak_rss_mib=744 dimensions={'transactions_shape': (226203, 76), 'crosswalk_rows': 1980, 'forecast_rows': 3360, 'mapping_rows': 2116}
+stock stage=risk_mca_restock start rss_mib=604 peak_rss_mib=744 dimensions={'forecast_rows': 3360}
+stock stage=risk_mca_restock complete elapsed_s=2.05 rss_mib=604 peak_rss_mib=744 dimensions={'forecast_rows': 3360, 'risk_results': 480, 'mca_results': 462, 'recommendation_results': 480}
+stock stage=save_decision_bundle start rss_mib=604 peak_rss_mib=744 dimensions={}
+stock stage=save_decision_bundle complete elapsed_s=0.53 rss_mib=604 peak_rss_mib=744 dimensions={}
+all connected results 3360 480 480 462 seconds 37.99
+stock stage=restore_decision_bundle start rss_mib=604 peak_rss_mib=744 dimensions={'payload_bytes': 3242081}
+stock stage=restore_decision_bundle complete elapsed_s=1.41 rss_mib=664 peak_rss_mib=744 dimensions={'payload_bytes': 3242081}
+stock stage=prepare_analytics start rss_mib=664 peak_rss_mib=744 dimensions={'transactions_shape': (226203, 76)}
+stock stage=prepare_analytics complete elapsed_s=7.35 rss_mib=741 peak_rss_mib=744 dimensions={'transactions_shape': (226203, 76)}
+{
+  "streamlit_shim": true,
+  "sales_rows": 226203,
+  "stock_rows": 1980,
+  "refund_requests": 2839,
+  "counted_units": 7451.0,
+  "unresolved_lines": 48,
+  "refund_status": "Needs Review",
+  "forecast_rows": 3360,
+  "risk_rows": 480,
+  "recommendation_rows": 480,
+  "mca_rows": 462,
+  "stock_sellability": "pending_client_confirmation",
+  "sales_load_seconds": 12.099593843999997,
+  "connected_initialization_seconds": 37.992118043999994,
+  "rerun_seconds": 0.06764805499997806,
+  "new_session_seconds": 8.933020408999994,
+  "forecast_and_prescription_reused": true
+}
+PHASE2_COMPARISON {"elapsed_seconds": 59.50599485800001, "frames": {"decision.mca": {"rows": 462, "sha256": "39514bd1cde4ac7ebf4440f7837d7e6043ad90c758000b29c16206d9dd81fd60"}, "decision.mca_audit": {"rows": 480, "sha256": "1a3f29d2eb4bcd28c1a6a2a40039cf35acb5086aa6311b68e0c23a9eae9feebc"}, "decision.mca_sensitivity": {"rows": 462, "sha256": "ee613946b67fef4ccdcec98e3e3f4841513bc04bb57b9864e04ce8d09781cdee"}, "decision.recommendations": {"rows": 480, "sha256": "e34f6abc148939dc821c185d71c011f9b2869851f4296bf729fdb58b95f2b75d"}, "decision.risk": {"rows": 480, "sha256": "f03c2b061fc8b810ee2051682e2307567d8db610d13ab402c3ecda95ff091eed"}, "forecast.best_methods": {"rows": 480, "sha256": "4574b376c56e917822a666a3c1433fe0a807e4c305e049e7d4c2893f6505c152"}, "forecast.category_eligibility": {"rows": 20, "sha256": "8541b5793a79028c2fe981c8cf7c32dd9c4c870cca24378903e3c6bdc5ae91fb"}, "forecast.category_forecast": {"rows": 21, "sha256": "f70730bbe7e9932ddb84ee2c8447c444f0a7573b070ad158cd754b10147602b4"}, "forecast.category_validation_detail": {"rows": 180, "sha256": "a834012b2ee3fd540eb014e635eedbbd962100a2f7a841a58c5ac5818c8be22e"}, "forecast.eligibility": {"rows": 2116, "sha256": "592fe34a37aab698b9b3c8ce66b36515c6ac81725cd65ec6bfdb06848c466d70"}, "forecast.forecast_output": {"rows": 3360, "sha256": "710cc3e3b8c157d9e1f31de63a5869192ccd6750f2902b1767cdbc288456ef02"}, "forecast.inventory_review": {"rows": 1980, "sha256": "5e3826b1c49ddf4e309cd5f126b4066d2084dbf333ae2ae4173208ce46fb1bd0"}, "forecast.methodology": {"rows": 12, "sha256": "1c1f8e5591d2d0a4d86075cde069e5414d3155d734337983224ff25c8dfd1c15"}, "forecast.parameter_search": {"rows": 6240, "sha256": "f34074a09171f4e9045a9437b9941d55dce3614ea7c8366730de4915c28b67c5"}, "forecast.product_forecast": {"rows": 1071, "sha256": "6a4afde831a9e15b0622bbd20e54a311850b7666850ab58c4c143f0d7e254ed3"}, "forecast.selection_status": {"rows": 1, "sha256": "babac79f5d37b4b040389459a8d2532910b8ac50940ccb330e5c76dea18f7fa0"}, "forecast.sku_mapping": {"rows": 2116, "sha256": "4248b4e7c6ff8620a2dc6a1c7cfa8c79148b7cfb08c6802184e39497c28a1cb8"}, "forecast.validation_detail": {"rows": 140910, "sha256": "948ec7f20f60f8cedfa9c862ec465b81bd2b4e585c27f19177d0ce743f235e10"}, "forecast.validation_metrics": {"rows": 1440, "sha256": "0285b3cb8b88e4823048019ffd3912c2b94e1821649d7592b6b1601dc8c1c48e"}}, "peak_rss_mib": 744, "rss_mib": 741, "shim": true}
+
+===== AFTER =====
+genuine sales loaded 226203 12.89
+stock stage=prepare_analytics start rss_mib=551 peak_rss_mib=745 dimensions={'transactions_shape': (226203, 76)}
+stock stage=prepare_analytics complete elapsed_s=7.39 rss_mib=630 peak_rss_mib=745 dimensions={'transactions_shape': (226203, 76)}
+stock stage=forecast start rss_mib=631 peak_rss_mib=745 dimensions={'transactions_shape': (226203, 76), 'crosswalk_rows': 1980}
+stock stage=forecast complete elapsed_s=27.10 rss_mib=605 peak_rss_mib=745 dimensions={'transactions_shape': (226203, 76), 'crosswalk_rows': 1980, 'forecast_rows': 3360, 'mapping_rows': 2116}
+stock stage=risk_mca_restock start rss_mib=605 peak_rss_mib=745 dimensions={'forecast_rows': 3360}
+stock stage=risk_mca_restock complete elapsed_s=2.07 rss_mib=605 peak_rss_mib=745 dimensions={'forecast_rows': 3360, 'risk_results': 480, 'mca_results': 462, 'recommendation_results': 480}
+stock stage=save_decision_bundle start rss_mib=605 peak_rss_mib=745 dimensions={}
+stock stage=save_decision_bundle complete elapsed_s=0.51 rss_mib=605 peak_rss_mib=745 dimensions={}
+all connected results 3360 480 480 462 seconds 40.04
+stock stage=restore_decision_bundle start rss_mib=605 peak_rss_mib=745 dimensions={'payload_bytes': 3242081}
+stock stage=restore_decision_bundle complete elapsed_s=1.46 rss_mib=666 peak_rss_mib=745 dimensions={'payload_bytes': 3242081}
+stock stage=prepare_analytics start rss_mib=666 peak_rss_mib=745 dimensions={'transactions_shape': (226203, 76)}
+stock stage=prepare_analytics complete elapsed_s=7.64 rss_mib=739 peak_rss_mib=745 dimensions={'transactions_shape': (226203, 76)}
+{
+  "streamlit_shim": true,
+  "sales_rows": 226203,
+  "stock_rows": 1980,
+  "refund_requests": 2839,
+  "counted_units": 7451.0,
+  "unresolved_lines": 48,
+  "refund_status": "Needs Review",
+  "forecast_rows": 3360,
+  "risk_rows": 480,
+  "recommendation_rows": 480,
+  "mca_rows": 462,
+  "stock_sellability": "pending_client_confirmation",
+  "sales_load_seconds": 12.885172841999974,
+  "connected_initialization_seconds": 40.04496174500002,
+  "rerun_seconds": 0.053552881999962665,
+  "new_session_seconds": 9.28984126499995,
+  "forecast_and_prescription_reused": true
+}
+PHASE2_COMPARISON {"elapsed_seconds": 62.64440028900003, "frames": {"decision.mca": {"rows": 462, "sha256": "39514bd1cde4ac7ebf4440f7837d7e6043ad90c758000b29c16206d9dd81fd60"}, "decision.mca_audit": {"rows": 480, "sha256": "1a3f29d2eb4bcd28c1a6a2a40039cf35acb5086aa6311b68e0c23a9eae9feebc"}, "decision.mca_sensitivity": {"rows": 462, "sha256": "ee613946b67fef4ccdcec98e3e3f4841513bc04bb57b9864e04ce8d09781cdee"}, "decision.recommendations": {"rows": 480, "sha256": "e34f6abc148939dc821c185d71c011f9b2869851f4296bf729fdb58b95f2b75d"}, "decision.risk": {"rows": 480, "sha256": "f03c2b061fc8b810ee2051682e2307567d8db610d13ab402c3ecda95ff091eed"}, "forecast.best_methods": {"rows": 480, "sha256": "4574b376c56e917822a666a3c1433fe0a807e4c305e049e7d4c2893f6505c152"}, "forecast.category_eligibility": {"rows": 20, "sha256": "8541b5793a79028c2fe981c8cf7c32dd9c4c870cca24378903e3c6bdc5ae91fb"}, "forecast.category_forecast": {"rows": 21, "sha256": "f70730bbe7e9932ddb84ee2c8447c444f0a7573b070ad158cd754b10147602b4"}, "forecast.category_validation_detail": {"rows": 180, "sha256": "a834012b2ee3fd540eb014e635eedbbd962100a2f7a841a58c5ac5818c8be22e"}, "forecast.eligibility": {"rows": 2116, "sha256": "592fe34a37aab698b9b3c8ce66b36515c6ac81725cd65ec6bfdb06848c466d70"}, "forecast.forecast_output": {"rows": 3360, "sha256": "710cc3e3b8c157d9e1f31de63a5869192ccd6750f2902b1767cdbc288456ef02"}, "forecast.inventory_review": {"rows": 1980, "sha256": "5e3826b1c49ddf4e309cd5f126b4066d2084dbf333ae2ae4173208ce46fb1bd0"}, "forecast.methodology": {"rows": 12, "sha256": "1c1f8e5591d2d0a4d86075cde069e5414d3155d734337983224ff25c8dfd1c15"}, "forecast.parameter_search": {"rows": 6240, "sha256": "f34074a09171f4e9045a9437b9941d55dce3614ea7c8366730de4915c28b67c5"}, "forecast.product_forecast": {"rows": 1071, "sha256": "6a4afde831a9e15b0622bbd20e54a311850b7666850ab58c4c143f0d7e254ed3"}, "forecast.selection_status": {"rows": 1, "sha256": "babac79f5d37b4b040389459a8d2532910b8ac50940ccb330e5c76dea18f7fa0"}, "forecast.sku_mapping": {"rows": 2116, "sha256": "4248b4e7c6ff8620a2dc6a1c7cfa8c79148b7cfb08c6802184e39497c28a1cb8"}, "forecast.validation_detail": {"rows": 140910, "sha256": "948ec7f20f60f8cedfa9c862ec465b81bd2b4e585c27f19177d0ce743f235e10"}, "forecast.validation_metrics": {"rows": 1440, "sha256": "0285b3cb8b88e4823048019ffd3912c2b94e1821649d7592b6b1601dc8c1c48e"}}, "peak_rss_mib": 745, "rss_mib": 739, "shim": true}
+
+===== DESC =====
+DESCRIPTIVE 14 14 equal True diff []
+{"cancellations": {"rows": 21, "sha256": "1fa52af05baacae1c6a432c735d97753810b415b7a286419f639048d9f7afd33"}, "kpis": {"rows": 9, "sha256": "a4efb40f23e8befd3b7e4c319c1d14b9b3536d5f211f33f500a6bce57f4cd90b"}, "low_sales_thresholds": {"rows": 14, "sha256": "4a463eb5fb9b7d4e1717be8549ec5130d878bdb801f021fa933eadc47e7bfa6d"}, "movement_classified": {"rows": 2113, "sha256": "44490ca222ce434f1c7598d37b0a1b7e824352d501df6d1eab06ee53556bd3e7"}, "movement_metrics": {"rows": 2113, "sha256": "6c420f4cdeecf983a60a896fc6f40c8e64b41f9c888db6b719004ce29c8a09dd"}, "order_status": {"rows": 12, "sha256": "3055b05e94f119fa83d6e861439b92694ccf610537c065bb5e066eab139099bc"}, "product_performance": {"rows": 2116, "sha256": "2e3c4b7f1bc7f7de160722e2d4125cb6354f90be955b01fd4152cac1c59ba0d6"}, "products_for_review": {"rows": 2096, "sha256": "8c3901a7359582d7c7e673f221fadb3759d8bbe526ff5286d36df1d22ccc2ed8"}, "return_indicators": {"rows": 1, "sha256": "87aa358929e5bff921ea1cd3a2062afeebcd16f92e60e64f5b25006430dc44a9"}, "return_indicators_by_category": {"rows": 20, "sha256": "5ba3dbae6cbf46f7688468ccb3c0a04867194019e931d15f05b137420ec50292"}, "sales_summary": {"rows": 1, "sha256": "e021eb673935c3031dfeef8618090e217496c568e95c4c8b4da38d3225acdd16"}, "sales_trends": {"rows": 1094, "sha256": "b49407cb03d1e0e64fadf837186460cbf4fb63c9c7b4027f6a257d854133a03a"}, "sales_velocity": {"rows": 2113, "sha256": "f5f2bb0aa2d8e71c3f58c6be42a836865da932ec130ef51774dec4f0578847db"}, "yoy_growth": {"rows": 6, "sha256": "b966812363d4129e23ec533cf7a4aa338867ca2e44eb753c071c381fd01094d8"}}
+SALES_WINDOW 7 qualifying 0.0 ordered 59.0 rows 8
+SALES_WINDOW 30 qualifying 0.0 ordered 63.0 rows 12
+SALES_WINDOW 90 qualifying 28.0 ordered 103.0 rows 45
+TOP3 ['Electronics & Accessories', 'Kitchenware', 'Toys'] max 2026-04-24
+
+===== SEED_BEFORE =====
+RUNTIME {"python": "3.13.5 (main, Jul 15 2026, 20:25:40) [GCC 14.2.0]", "platform": "linux", "pandas": "2.2.3", "numpy": "2.3.5", "streamlit": null, "streamlit_shim": true}
+CATALOG ('2022-08-03', '2025-12-31', '2026-01-31', '2026-02-28', '2026-03-31', '2026-04-24') seconds 0.0762075359999983 RSS (555, 746)
+SAVED {"cutoff": "2022-08-03", "seconds": 0.11775214299998993, "forecast_rows": 4746, "units": 646.1214027806265, "eligible": 678, "ranked": 286, "missing_stock": 375, "rss_mib": 562, "peak_mib": 746}
+SAVED {"cutoff": "2025-12-31", "seconds": 0.15627077300001702, "forecast_rows": 6405, "units": 0.20328676086691364, "eligible": 915, "ranked": 453, "missing_stock": 436, "rss_mib": 570, "peak_mib": 746}
+SAVED {"cutoff": "2026-01-31", "seconds": 0.18499238900000137, "forecast_rows": 6405, "units": 0.4796375219576363, "eligible": 915, "ranked": 453, "missing_stock": 436, "rss_mib": 570, "peak_mib": 746}
+SAVED {"cutoff": "2026-02-28", "seconds": 0.20857912399998213, "forecast_rows": 6405, "units": 4.393748062983708, "eligible": 915, "ranked": 453, "missing_stock": 436, "rss_mib": 570, "peak_mib": 746}
+SAVED {"cutoff": "2026-03-31", "seconds": 0.206811732999995, "forecast_rows": 6405, "units": 0.0, "eligible": 915, "ranked": 453, "missing_stock": 436, "rss_mib": 571, "peak_mib": 746}
+SAVED {"cutoff": "2026-04-24", "seconds": 0.19069980900002292, "forecast_rows": 6412, "units": 0.0, "eligible": 916, "ranked": 454, "missing_stock": 436, "rss_mib": 571, "peak_mib": 746}
+INVALIDATION PASS: dataset, stock, refund content and authorization; saved-only mismatch never computes
+BENCHMARK {"period_selections": 30, "selection_median_s": 0.23384315699999547, "selection_max_s": 0.29693802400001346, "active_view_reuses": 60, "reuse_max_s": 6.388999992168465e-06, "rss_mib": 571, "peak_mib": 746}
+ALL SIX COMPATIBLE. No forecasting executed.
+
+===== SEED_AFTER =====
+RUNTIME {"python": "3.13.5 (main, Jul 15 2026, 20:25:40) [GCC 14.2.0]", "platform": "linux", "pandas": "2.2.3", "numpy": "2.3.5", "streamlit": null, "streamlit_shim": true}
+CATALOG ('2022-08-03', '2025-12-31', '2026-01-31', '2026-02-28', '2026-03-31', '2026-04-24') seconds 0.10966753500002824 RSS (554, 746)
+SAVED {"cutoff": "2022-08-03", "seconds": 0.17844770800002152, "forecast_rows": 4746, "units": 646.1214027806265, "eligible": 678, "ranked": 286, "missing_stock": 375, "rss_mib": 562, "peak_mib": 746}
+SAVED {"cutoff": "2025-12-31", "seconds": 0.15639444400000002, "forecast_rows": 6405, "units": 0.20328676086691364, "eligible": 915, "ranked": 453, "missing_stock": 436, "rss_mib": 570, "peak_mib": 746}
+SAVED {"cutoff": "2026-01-31", "seconds": 0.18797417500002211, "forecast_rows": 6405, "units": 0.4796375219576363, "eligible": 915, "ranked": 453, "missing_stock": 436, "rss_mib": 571, "peak_mib": 746}
+SAVED {"cutoff": "2026-02-28", "seconds": 0.19794874399997298, "forecast_rows": 6405, "units": 4.393748062983708, "eligible": 915, "ranked": 453, "missing_stock": 436, "rss_mib": 571, "peak_mib": 746}
+SAVED {"cutoff": "2026-03-31", "seconds": 0.1711677299999792, "forecast_rows": 6405, "units": 0.0, "eligible": 915, "ranked": 453, "missing_stock": 436, "rss_mib": 571, "peak_mib": 746}
+SAVED {"cutoff": "2026-04-24", "seconds": 0.18444347299998753, "forecast_rows": 6412, "units": 0.0, "eligible": 916, "ranked": 454, "missing_stock": 436, "rss_mib": 572, "peak_mib": 746}
+INVALIDATION PASS: dataset, stock, refund content and authorization; saved-only mismatch never computes
+BENCHMARK {"period_selections": 30, "selection_median_s": 0.22552627200002462, "selection_max_s": 0.2875086880000026, "active_view_reuses": 60, "reuse_max_s": 6.048999978247593e-06, "rss_mib": 572, "peak_mib": 746}
+ALL SIX COMPATIBLE. No forecasting executed.
+
+===== STRESS =====
+FORMULAS {"known_stock_rows": 2699, "periods": [{"cutoff": "2022-08-03", "known_stock": 303, "missing_stock": 375, "ranked": 286, "quantity": 669}, {"cutoff": "2025-12-31", "known_stock": 479, "missing_stock": 436, "ranked": 453, "quantity": 4}, {"cutoff": "2026-01-31", "known_stock": 479, "missing_stock": 436, "ranked": 453, "quantity": 2}, {"cutoff": "2026-02-28", "known_stock": 479, "missing_stock": 436, "ranked": 453, "quantity": 6}, {"cutoff": "2026-03-31", "known_stock": 479, "missing_stock": 436, "ranked": 453, "quantity": 0}, {"cutoff": "2026-04-24", "known_stock": 480, "missing_stock": 436, "ranked": 454, "quantity": 0}], "examples": [{"cutoff": "2022-08-03", "demand": 0.1885493028879263, "stock": 0.0, "lead": 7, "daily": 0.026935614698275184, "safety": 1, "target": 2, "qty": 2, "risk": "Critical"}, {"cutoff": "2022-08-03", "demand": 0.43315266485998183, "stock": 0.0, "lead": 7, "daily": 0.06187895212285455, "safety": 1, "target": 2, "qty": 2, "risk": "Critical"}]}
+STRESS {"before": {"operations": 100, "median_s": 0.021549083000024893, "max_s": 0.054234461999953965, "rss_mib": [148, 148, 148, 148, 148, 148, 148, 148, 148, 148], "peak_mib": 148}, "after": {"operations": 100, "median_s": 0.008040108500040333, "max_s": 0.05514284100001987, "rss_mib": [148, 148, 148, 148, 148, 148, 148, 148, 148, 148], "peak_mib": 148}}
+
+===== CUSTOM =====
+DATA 226203 (226203, 76) 1980 ['Electronics & Accessories', 'Kitchenware', 'Toys'] stock 2026-09-09 shim True
+Historical forecast cache miss: computing
+Historical forecast request completed: 43.785s; status=ready
+{"cutoff": "2026-02-28", "context": {"Assessment Mode": "Historical Assessment", "Forecast Origin": "2026-02-28", "Forecast Start": "2026-03-01", "Forecast End": "2026-03-07", "Stock Snapshot Date": "2026-09-09", "Assessment As Of": "2026-09-09", "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ", "Date Evidence Consistent": true, "Operational Date Candidate": false, "Historical Comparison Only": true, "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only", "Velocity Window Start": "2025-12-01", "Velocity Window End": "2026-02-28", "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.", "Return Coverage End": "2026-02-28", "Return Coverage Start": "2020-05-22", "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"}, "eligible": 915, "units": 4.393748062983708, "positive_demand": 7, "risk": {"No Forecast Demand": 472, "Insufficient Stock Data": 436, "Low": 4, "Critical": 3}, "ranked": 453, "excluded": 462, "priority": {"Medium": 226, "High": 114, "Low": 113}, "positive_qty": 3, "qty": 6.0, "missing_stock": 436, "cold_s": 47.46561431200007, "warm_s": 0.17756344700001137, "peak_mib": 839.34375}
+A-B-A reuse 0.1458306880000464
+RESULTS [{"cutoff": "2026-02-28", "context": {"Assessment Mode": "Historical Assessment", "Forecast Origin": "2026-02-28", "Forecast Start": "2026-03-01", "Forecast End": "2026-03-07", "Stock Snapshot Date": "2026-09-09", "Assessment As Of": "2026-09-09", "Date Alignment": "Historical comparison \u2014 stock and forecast dates differ", "Date Evidence Consistent": true, "Operational Date Candidate": false, "Historical Comparison Only": true, "Stock Sellability Status": "Unconfirmed \u2014 historical evidence only", "Velocity Window Start": "2025-12-01", "Velocity Window End": "2026-02-28", "Return Evidence Interpretation": "Retrospective request-date evidence from export 2026-10-15\u20132026-10-16; not a point-in-time backtest. Later/undated refund completions excluded from confirmed rates.", "Return Coverage End": "2026-02-28", "Return Coverage Start": "2020-05-22", "Category Scope": "Fixed official Top 3, retrospective; not a point-in-time backtest"}, "eligible": 915, "units": 4.393748062983708, "positive_demand": 7, "risk": {"No Forecast Demand": 472, "Insufficient Stock Data": 436, "Low": 4, "Critical": 3}, "ranked": 453, "excluded": 462, "priority": {"Medium": 226, "High": 114, "Low": 113}, "positive_qty": 3, "qty": 6.0, "missing_stock": 436, "cold_s": 47.46561431200007, "warm_s": 0.17756344700001137, "peak_mib": 839.34375}]
+
+===== TESTS =====
+.....................................................F..F............... [ 59%]
+F.................................................                       [100%]
+=================================== FAILURES ===================================
+_______ test_real_priority_page_renders_saved_table_after_fresh_session ________
+
+backend = (PosixPath('/tmp/pytest-of-root/pytest-0/test_real_priority_page_render0/operational.db'), {'crosswalk_rows': 1, 'data...nalytics_dataset_id': None, 'analytics_error_message': None, ...}, <function backend.<locals>.login at 0x7fe09eae72e0>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fe09eb48360>
+
+    def test_real_priority_page_renders_saved_table_after_fresh_session(backend, monkeypatch):
+>       from streamlit.testing.v1 import AppTest
+E       ModuleNotFoundError: No module named 'streamlit.testing'; 'streamlit' is not a package
+
+tests/test_recommendation_persistence.py:288: ModuleNotFoundError
+_ test_dashboard_restores_directly_across_refresh_login_and_stock_replacement __
+
+backend = (PosixPath('/tmp/pytest-of-root/pytest-0/test_dashboard_restores_direct0/operational.db'), {'crosswalk_rows': 1, 'data...nalytics_dataset_id': None, 'analytics_error_message': None, ...}, <function backend.<locals>.login at 0x7fe09ebc0cc0>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fe09eb8d9b0>
+
+    def test_dashboard_restores_directly_across_refresh_login_and_stock_replacement(backend, monkeypatch):
+        from functools import partial
+>       from streamlit.testing.v1 import AppTest
+E       ModuleNotFoundError: No module named 'streamlit.testing'; 'streamlit' is not a package
+
+tests/test_recommendation_persistence.py:355: ModuleNotFoundError
+_____________ test_three_criterion_connected_pipeline_and_frontend _____________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-0/test_three_criterion_connected0')
+
+    def test_three_criterion_connected_pipeline_and_frontend(tmp_path):
+        from pathlib import Path
+>       from streamlit.testing.v1 import AppTest
+E       ModuleNotFoundError: No module named 'streamlit.testing'; 'streamlit' is not a package
+
+tests/test_three_criterion_mca.py:143: ModuleNotFoundError
+=============================== warnings summary ===============================
+tests/test_three_criterion_mca.py::test_refresh_persistence_repeat_partial_resolution_and_rollback
+tests/test_three_criterion_mca.py::test_refund_evidence_saved_without_stock_or_forecasts_and_invalid_upload_rolls_back
+tests/test_three_criterion_mca.py::test_saved_refunds_are_used_when_stock_and_forecasts_become_available
+tests/test_phase2_optimization.py::test_committed_refund_revision_detects_status_quantity_coverage_and_rollback
+  /tmp/tesph_final/three_criterion_mca.py:66: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+    result = snapshot.copy().fillna("")
+
+tests/test_three_criterion_mca.py::test_refresh_persistence_repeat_partial_resolution_and_rollback
+tests/test_three_criterion_mca.py::test_refund_evidence_saved_without_stock_or_forecasts_and_invalid_upload_rolls_back
+tests/test_three_criterion_mca.py::test_saved_refunds_are_used_when_stock_and_forecasts_become_available
+tests/test_phase2_optimization.py::test_committed_refund_revision_detects_status_quantity_coverage_and_rollback
+  /tmp/tesph_final/three_criterion_mca.py:57: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+    canonical = frame.fillna("").astype(str)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_recommendation_persistence.py::test_real_priority_page_renders_saved_table_after_fresh_session - ModuleNotFoundError: No module named 'streamlit.testing'; 'streamlit' is not a package
+FAILED tests/test_recommendation_persistence.py::test_dashboard_restores_directly_across_refresh_login_and_stock_replacement - ModuleNotFoundError: No module named 'streamlit.testing'; 'streamlit' is not a package
+FAILED tests/test_three_criterion_mca.py::test_three_criterion_connected_pipeline_and_frontend - ModuleNotFoundError: No module named 'streamlit.testing'; 'streamlit' is not a package
+3 failed, 119 passed, 8 warnings in 31.32s
+
+===== FINAL_TARGETED =====
+.............                                                            [100%]
+13 passed in 1.37s
+
+===== DEP =====
+WARNING: The directory '/home/oai/.cache/pip' or its parent directory is not owned or is not writable by the current user. The cache has been disabled. Check the permissions and owner of that directory. If executing pip with sudo, you should use sudo's -H flag.
+ERROR: Could not find a version that satisfies the requirement streamlit<1.65,>=1.64 (from versions: none)
+ERROR: No matching distribution found for streamlit<1.65,>=1.64
+
+===== TEST SESSION SHIM USED =====
+import sys,types,os
+import pytest
+sys.path.insert(0,os.getcwd());sys.path.insert(0,os.path.join(os.getcwd(),'tests'))
+st=types.ModuleType('streamlit');st.session_state={};st.cache_data=st.cache_resource=lambda **kw:lambda f:f;st.fragment=lambda f:f;st.dialog=lambda *a,**kw:lambda f:f;sys.modules['streamlit']=st
+raise SystemExit(pytest.main(sys.argv[1:]))
+
+===== DESCRIPTIVE REPRODUCTION SCRIPT (original temporary paths) =====
+import sys,types,tempfile,json,hashlib
+from pathlib import Path
+sys.path.insert(0,'/tmp/tesph_final')
+st=types.ModuleType('streamlit');st.session_state={};st.cache_data=st.cache_resource=lambda **kw:lambda f:f;sys.modules['streamlit']=st
+import pandas as pd
+from runtime_data_store import load_active_state
+from analytics_pipeline import run_analytics_pipeline
+from sales_processing import completed_sales_quantity
+from category_scope import build_category_eligibility,selected_categories
+with tempfile.TemporaryDirectory() as d:
+ tx=load_active_state(db_path=Path(d)/'sales.db').transactions
+ results=run_analytics_pipeline(tx)
+ h={}
+ for k,f in results.items():
+  if isinstance(f,pd.DataFrame):
+   dig=hashlib.sha256(pd.util.hash_pandas_object(f,index=True).values.tobytes());dig.update(repr((tuple(f.columns),tuple(map(str,f.dtypes)),tuple(f.index.names))).encode());h[k]={'rows':len(f),'sha256':dig.hexdigest()}
+ orig=Path('/mnt/data/TESPH_Final_Acceptance_Verification.txt').read_text().split('===== PREVIOUS DESCRIPTIVE FINGERPRINTS =====\n')[1].splitlines()[0]; prior=json.loads(orig)
+ print('DESCRIPTIVE',len(h),len(prior),'equal',h==prior,'diff',[k for k in h if h[k]!=prior.get(k)],flush=True)
+ print(json.dumps(h,sort_keys=True),flush=True)
+ dates=pd.to_datetime(tx['order_date'],errors='coerce'); qty=pd.to_numeric(tx['Quantity'],errors='coerce'); sold=completed_sales_quantity(tx['Order Status'],qty,dates);cats=selected_categories(build_category_eligibility(tx));maxdate=dates.max().normalize();eligible=tx['final_category'].isin(cats)
+ for n in (7,30,90):
+  mask=eligible&dates.ge(maxdate-pd.Timedelta(days=n-1)); print('SALES_WINDOW',n,'qualifying',float(sold[mask].sum()),'ordered',float(qty[mask].sum()),'rows',int(mask.sum()),flush=True)
+ print('TOP3',sorted(cats),'max',str(maxdate.date()),flush=True)

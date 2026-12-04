@@ -15,9 +15,9 @@ def product_choices(frame, key_column, name_column, sku_column):
     if key_column not in frame:
         return {}
     variants = ('Variation', 'Variation Name', 'standardized_variation_name', 'Category', 'final_category')
-    fields = list(dict.fromkeys(c for c in (key_column, name_column, sku_column, *variants, "mapping_review_required", "match_status", "Product Reference") if c in frame))
+    fields = list(dict.fromkeys(c for c in (key_column, name_column, sku_column, *variants, "mapping_review_required", "Mapping Review Required", "match_status", "Mapping Status", "Product Reference") if c in frame))
     cache_key = None
-    if len(frame) >= 5000:
+    if not frame.empty:
         digest = sha256(pd.util.hash_pandas_object(frame[fields], index=False).values.tobytes()).hexdigest()
         cache_key = (tuple(fields), key_column, name_column, sku_column, digest)
         with _CHOICES_LOCK:

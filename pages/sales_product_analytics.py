@@ -172,7 +172,7 @@ def _sp_products_dialog_content(review: pd.DataFrame) -> None:
             if st.button("← Back to Products", key="sp_rec_back", type="primary", width="stretch",
                          help="Return to the product list without changing inventory data."):
                 st.session_state["sp_review_action"] = None
-                st.rerun(scope="fragment")
+                st.rerun(scope="app")
         return
 
     st.markdown('<div class="sp-drawer-marker"></div>', unsafe_allow_html=True)
@@ -225,7 +225,7 @@ def _sp_products_dialog_content(review: pd.DataFrame) -> None:
             if st.button(label + "  ›",key=f"sp_review_open_{ix}",width="stretch"):
                 st.session_state["sp_review_action"] = label
                 st.session_state["sp_review_selected_product"] = str(row["_sp_product"])
-                st.rerun(scope="fragment")
+                st.rerun(scope="app")
     # Numbered pagination; only five page buttons are rendered at a time.
     start = min(max(1, page - 2), max(1, pages - 4))
     visible_pages = list(range(start, min(pages, start + 4) + 1))
@@ -234,16 +234,16 @@ def _sp_products_dialog_content(review: pd.DataFrame) -> None:
         with pagination_cols[0]:
             if st.button("‹", disabled=page <= 1, key="sp_review_prev", width="stretch"):
                 st.session_state["sp_review_page"] = page - 1
-                st.rerun(scope="fragment")
+                st.rerun(scope="app")
         for col, page_number in zip(pagination_cols[1:-1], visible_pages):
             with col:
                 if st.button(str(page_number), key=f"sp_review_page_{page_number}", type="primary" if page_number == page else "secondary", width="stretch"):
                     st.session_state["sp_review_page"] = page_number
-                    st.rerun(scope="fragment")
+                    st.rerun(scope="app")
         with pagination_cols[-1]:
             if st.button("›", disabled=page >= pages, key="sp_review_next", width="stretch"):
                 st.session_state["sp_review_page"] = page + 1
-                st.rerun(scope="fragment")
+                st.rerun(scope="app")
 
 
 @st.fragment
@@ -252,7 +252,7 @@ def _render_review_products(review: pd.DataFrame) -> None:
     if st.button("View Products  ?",key="sp_view_products"):
         st.session_state["sp_show_review_products"] = True
         st.session_state["sp_review_action"] = None
-        _sp_products_dialog(review)
+        st.rerun(scope="app")
 
 
 def _movement_label(value: object) -> str:
