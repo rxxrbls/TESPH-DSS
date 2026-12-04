@@ -8,6 +8,7 @@ from urllib.parse import quote
 import numpy as np
 import pandas as pd
 import streamlit as st
+from utils.product_identity_display import identity_markup, IDENTITY_CSS, identity_parts
 from utils.display_export import cached_public_csv
 from utils.release_presentation import item_code_label, public_export, attach_verified_variation, display_product, record_code_verified
 from utils.restock_guidance import before_restock, decision_guidance
@@ -86,12 +87,7 @@ def _pf_badge_icon(name: str, size: int = 20) -> str:
 
 
 def _pf_item_badge(record: pd.Series) -> str:
-    label = identity_label(record)
-    if label.casefold() == "item code unavailable":
-        label = "Item Code N/A"
-    elif label.casefold() == "item code not verified":
-        label = "Item Code Not Verified"
-    return '<span class="pf-rank-code">' + _pf_badge_icon("tag", 13) + html.escape(label) + '</span>'
+    return identity_markup(record)
 
 
 def _pf_page_numbers(current: int, total: int) -> list[int]:
@@ -165,15 +161,17 @@ def _pf_identifier_value(value) -> str:
 
 
 def _pf_selected_product_html(selected, approved_ranked) -> str:
-    identity = identity_label(selected)
+    identity, reference = identity_parts(selected)
     label, separator, value = identity.partition(":")
     if not separator:
         label, value = "Product identifier", identity
-    identifiers = (
-        ("tag", label.strip(), value.strip(), "Verified item code or system product reference"),
+    identifiers = [("tag", label.strip(), value.strip(), "Recorded item code")]
+    if reference:
+        identifiers.append(("tag", "Product Reference", reference, "System product reference"))
+    identifiers.extend((
         ("bag", "Shopee Product ID", _pf_identifier_value(selected.get("Stock snapshot Shopee Product ID")), "From recorded stock"),
         ("layers", "Shopee Variation ID", _pf_identifier_value(selected.get("Stock snapshot Shopee Variation ID")), "From recorded stock"),
-    )
+    ))
     id_cards = ''.join(
         '<div class="pf-id-card" title="' + html.escape(provenance, quote=True) + '">'
         '<span class="pf-id-icon">' + _pf_detail_icon(icon, 24) + '</span>'
@@ -190,7 +188,7 @@ def _pf_selected_product_html(selected, approved_ranked) -> str:
         '<div class="pf-selected-content">'
         '<div class="pf-selected-name"><span class="pf-selected-name-icon">' + _pf_detail_icon("box", 34)
         + '</span><strong>' + html.escape(display_product(selected)) + '</strong></div>'
-        '<div class="pf-id-grid">' + id_cards + '</div>'
+        '<div class="pf-id-grid' + (' pf-id-grid-four' if reference else '') + '">' + id_cards + '</div>'
         '<div class="pf-rating-card"><span class="pf-rating-icon">' + _pf_detail_icon("trophy", 44)
         + '</span><div class="pf-rating-copy"><small>Overall Priority Rating '
         '<span class="pf-rating-info" title="Weighted priority score, not a customer rating">'
@@ -647,6 +645,11 @@ def _inject_priority_styles() -> None:
 .stApp .st-key-pf_factors_panel .pf-factor strong{font-weight:600!important;}
 .stApp .st-key-pf_factors_panel .pf-factor small{font-weight:400!important;}
 
+
+.pf-id-grid.pf-id-grid-four{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.pf-id-grid-four .pf-id-card::before{display:none!important;}
+.pf-id-grid-four .pf-id-card{min-width:0;}
+@container(max-width:280px){.pf-id-grid.pf-id-grid-four{grid-template-columns:1fr;}}
 </style>
         """,
         unsafe_allow_html=True,
@@ -951,6 +954,7 @@ with st.spinner("Preparing product priorities..."):
     ensure_derived_outputs_for_active_dataset(include_prescriptive=True)
 render_page_shell("Product Priorities", "Action Planning · Prescriptive")
 _inject_priority_styles()
+st.html(IDENTITY_CSS)
 compact_filter_styles("pf")
 
 forecast_results = get_forecast_results() or {}
