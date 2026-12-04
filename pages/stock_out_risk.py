@@ -1686,6 +1686,78 @@ def _inject_reference_design() -> None:
         min-height: 0 !important;
         flex: 0 0 auto !important;
     }
+
+    /* Product Risk Overview footer — match Product Rankings reference. */
+    .stApp .st-key-ir_product_panel {container-type:inline-size;min-width:0!important;}
+    .stApp .st-key-ir_product_panel .st-key-ir_risk_footer {
+        width:100%!important;min-width:0!important;box-sizing:border-box;
+        border-top:1px solid #e8e2dc!important;margin-top:8px!important;padding-top:24px!important;
+        gap:10px!important;
+    }
+    .stApp .st-key-ir_product_panel .st-key-ir_risk_footer > [data-testid="stVerticalBlock"]{gap:10px!important;}
+    .stApp .st-key-ir_risk_footer [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-ir_risk_pagination){
+        display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center!important;
+        gap:12px!important;width:100%!important;
+    }
+    .stApp .st-key-ir_risk_footer [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-ir_risk_pagination) > [data-testid="stColumn"]{
+        width:auto!important;min-width:0!important;max-width:none!important;flex:none!important;align-self:center!important;
+    }
+    .stApp .st-key-ir_product_panel .st-key-ir_risk_footer [data-testid="stDownloadButton"]{margin:0!important;max-width:100%!important;}
+    .stApp .st-key-ir_product_panel .st-key-ir_risk_footer [data-testid="stDownloadButton"] button{
+        background:linear-gradient(180deg,#f0b844 0%,#dc9a1c 46%,#bf7908 100%)!important;
+        border:1px solid #d39727!important;border-radius:9px!important;min-height:38px!important;
+        margin:0!important;padding:6px 13px!important;box-shadow:0 2px 5px rgba(172,113,28,.15)!important;
+        color:#fff!important;font-size:12px!important;font-weight:750!important;white-space:normal!important;max-width:100%!important;
+    }
+    .stApp .st-key-ir_product_panel .st-key-ir_risk_footer [data-testid="stDownloadButton"] button:is(:hover,:active,:focus-visible){
+        background:linear-gradient(180deg,#f0b844 0%,#dc9a1c 46%,#bf7908 100%)!important;
+    }
+    .stApp .st-key-ir_product_panel .st-key-ir_risk_footer [data-testid="stDownloadButton"] button *{
+        color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:none!important;filter:none!important;
+        -webkit-text-stroke:0!important;font-size:inherit!important;font-weight:750!important;
+    }
+    .stApp .st-key-ir_risk_footer .st-key-ir_risk_pagination{
+        box-sizing:border-box;border:0!important;background:transparent!important;padding:0!important;margin:0!important;
+        min-width:0!important;width:auto!important;overflow:visible!important;
+    }
+    .stApp .st-key-ir_risk_footer .st-key-ir_risk_pagination [data-testid="stHorizontalBlock"]{
+        display:grid!important;grid-auto-flow:column;grid-auto-columns:36px;justify-content:end!important;align-items:center!important;
+        gap:6px!important;min-width:0!important;width:max-content!important;margin-left:auto!important;
+    }
+    .stApp .st-key-ir_risk_footer .st-key-ir_risk_pagination [data-testid="stColumn"]{
+        width:36px!important;min-width:36px!important;max-width:36px!important;flex:none!important;padding:0!important;margin:0!important;
+    }
+    .stApp .st-key-ir_risk_footer .st-key-ir_risk_pagination button{
+        width:36px!important;height:36px!important;min-height:36px!important;padding:0!important;border:1px solid #e6dfd8!important;
+        border-radius:9px!important;background:#fffdfb!important;color:#24334b!important;box-shadow:0 1px 2px #48301108!important;
+        font-size:12px!important;font-weight:500!important;
+    }
+    .stApp .st-key-ir_risk_footer .st-key-ir_risk_pagination button *{
+        color:inherit!important;-webkit-text-fill-color:currentColor!important;text-shadow:none!important;filter:none!important;font-size:inherit!important;
+    }
+    .stApp .st-key-ir_risk_footer .st-key-ir_risk_pagination button:is([kind="primary"],[data-testid="stBaseButton-primary"]):not(:disabled){
+        background:linear-gradient(180deg,#efa92c,#c98208)!important;color:#fff!important;border-color:#de991c!important;
+    }
+    .stApp .st-key-ir_risk_footer .st-key-ir_risk_pagination button:disabled{
+        background:#efe9e2!important;color:#7c8797!important;border-color:#e6ddd3!important;opacity:1!important;
+    }
+    .stApp .st-key-ir_risk_footer .st-key-ir_risk_pagination button:not(:disabled):hover{border-color:#d39727!important;}
+    .stApp .st-key-ir_risk_footer .st-key-ir_risk_pagination :is(.st-key-ir_prev_page,.st-key-ir_next_page) button{
+        font-size:23px!important;line-height:1!important;
+    }
+    .stApp .st-key-ir_risk_footer button:focus-visible{outline:2px solid #a66a0a!important;outline-offset:2px!important;}
+    .stApp .st-key-ir_risk_footer .ir-footer-count{font-size:11px;line-height:1.35;color:#8591a5;margin:2px 0 0;}
+    @container (max-width:460px){
+        .stApp .st-key-ir_risk_footer [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-ir_risk_pagination){
+            grid-template-columns:1fr!important;justify-items:start!important;gap:10px!important;
+        }
+        .stApp .st-key-ir_risk_footer .st-key-ir_risk_pagination [data-testid="stHorizontalBlock"]{margin-left:0!important;justify-content:start!important;}
+    }
+    @container (max-width:220px){
+        .stApp .st-key-ir_risk_footer .st-key-ir_risk_pagination [data-testid="stHorizontalBlock"]{grid-auto-columns:30px;gap:4px!important;}
+        .stApp .st-key-ir_risk_footer .st-key-ir_risk_pagination [data-testid="stColumn"],
+        .stApp .st-key-ir_risk_footer .st-key-ir_risk_pagination button{width:30px!important;min-width:30px!important;max-width:30px!important;}
+    }
     </style>
     """, unsafe_allow_html=True)
 
@@ -1748,6 +1820,33 @@ def _ir_attach_category(base: pd.DataFrame, mca: pd.DataFrame) -> pd.DataFrame:
 # --------------------------------------------------
 # PAGE INITIALIZATION AND EXISTING DATA PIPELINE
 # --------------------------------------------------
+def _ir_page_numbers(current: int, total: int) -> list[int]:
+    """Three adjacent page buttons, with arrows for every remaining page."""
+    first = max(1, min(current - 1, total - 2))
+    return list(range(first, min(first + 3, total + 1)))
+
+
+def _ir_set_page(page: int, total: int) -> None:
+    st.session_state["ir_page"] = max(1, min(page, total))
+
+
+def _ir_render_navigation(page: int, page_count: int) -> None:
+    numbers = _ir_page_numbers(page, page_count)
+    with st.container(key="ir_risk_pagination"):
+        nav = st.columns(len(numbers) + 2, gap="small", vertical_alignment="center")
+        with nav[0]:
+            st.button("‹", key="ir_prev_page", type="secondary", help="Previous page",
+                      disabled=page <= 1, width="stretch", on_click=_ir_set_page, args=(page - 1, page_count))
+        for col, number in zip(nav[1:-1], numbers):
+            with col:
+                st.button(str(number), key=f"ir_page_num_{number}", type="primary" if number == page else "secondary",
+                          help=f"Go to page {number} of {page_count}", width="stretch",
+                          on_click=_ir_set_page, args=(number, page_count))
+        with nav[-1]:
+            st.button("›", key="ir_next_page", type="secondary", help="Next page",
+                      disabled=page >= page_count, width="stretch", on_click=_ir_set_page, args=(page + 1, page_count))
+
+
 def _render_product_table(compact_df: pd.DataFrame) -> None:
     """Render styled HTML table matching the reference screenshot typography & pills."""
     rows_html: list[str] = []
@@ -2027,24 +2126,21 @@ def _render_risk_interactions() -> None:
                 st.session_state["ir_page"] = page
                 start = (page - 1) * page_size
                 _render_product_table(compact.iloc[start:start + page_size])
-                def move_risk_page(delta):
-                    st.session_state["ir_page"] = max(1, min(page + delta, page_count))
-                previous, progress, following = st.columns((1, 2, 1), vertical_alignment="center")
-                with previous:
-                    st.button("Previous", key="ir_prev_page", icon=":material/chevron_left:", disabled=page<=1, on_click=move_risk_page, args=(-1,), width="stretch")
-                with progress:
-                    st.caption(f"Page {page} of {page_count} · {len(compact):,} products")
-                with following:
-                    st.button("Next", key="ir_next_page", disabled=page>=page_count, on_click=move_risk_page, args=(1,), width="stretch")
-
-                # All original fields remain available without a redundant expandable section.
-                st.download_button(
-                    "Download full product details",
-                    icon=":material/download:",
-                    data=cached_public_csv(st.session_state,"ir",table.assign(**risk_context)),
-                    file_name=("historical_inventory_risk_comparison.csv" if _historical is not None else "inventory_risk_details.csv"), mime="text/csv",
-                    key="ir_download_details", width="stretch",
-                 on_click="ignore")
+                # Keep the full filtered CSV, regardless of the current visible page.
+                with st.container(key="ir_risk_footer"):
+                    download_col, nav_col = st.columns((1.2, 1), gap="small", vertical_alignment="center")
+                    with download_col:
+                        st.download_button(
+                            "Download Product Risk Details",
+                            icon=":material/download:",
+                            data=cached_public_csv(st.session_state,"ir",table.assign(**risk_context)),
+                            file_name=("historical_inventory_risk_comparison.csv" if _historical is not None else "inventory_risk_details.csv"), mime="text/csv",
+                            key="ir_download_details", type="primary", width="content", on_click="ignore")
+                    with nav_col:
+                        _ir_render_navigation(page, page_count)
+                    count_text = (f"Showing {start + 1:,}–{min(start + page_size, len(compact)):,} of {len(compact):,} products"
+                                  if len(compact) else "Showing 0 products")
+                    st.html('<div class="ir-footer-count">' + html.escape(count_text) + '</div>')
         with right:
             with st.container(key="ir_legend_panel"):
                 _ir_section(_ir_icon("book", 30), "How to Read the Risk Level", "A quick guide to each status.")
