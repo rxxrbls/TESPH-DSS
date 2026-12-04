@@ -3,6 +3,7 @@
 
 import pandas as pd
 import streamlit as st
+from utils.product_identity_display import identity_markup, IDENTITY_CSS
 from utils.display_export import cached_public_csv
 from utils.release_presentation import item_code_label, public_export, attach_verified_variation, display_product, record_code_verified
 from utils.restock_guidance import before_restock, decision_guidance
@@ -625,7 +626,7 @@ def _rr_detail_markup(record, detail_context):
         '<div class="rr-detail-intro"><div class="rr-detail-icon">' + _rr_svg("eye", 32) + '</div>'
         '<div><h3>Product Details</h3><p>See the stock status, expected need, and restock recommendation for this product in simple terms.</p></div></div>'
         '<div class="rr-detail-product"><h3>' + product + '</h3><div class="rr-detail-tags">'
-        '<span class="rr-detail-item-code">' + escape(identity_label(record)) + '</span>'
+        + identity_markup(record)
         + (('<span class="rr-detail-category">' + escape(category) + '</span>') if category != "Unavailable" else '')
         + '</div></div>'
         '<div class="rr-detail-metrics">'
@@ -672,15 +673,11 @@ def _rr_table(frame: pd.DataFrame, page: int, page_size: int = 5) -> None:
             label = _rr_group(record)
             kind = _rr_status_class(label)
             with cols[0]:
-                code = identity_label(record)
-                code = {"Item code unavailable": "Item Code N/A",
-                        "Item code not verified": "Item Code Not Verified"}.get(code, code)
                 st.markdown(
                     '<div class="rr-native-product"><span class="rr-product-box">'
                     + _rr_svg("box", 26) + '</span><div class="rr-product-copy">'
                     + '<span class="rr-product-name">' + product + '</span>'
-                    + '<span class="rr-item-code">' + _rr_svg("tag", 16)
-                    + '<span>' + html.escape(code) + '</span></span></div></div>',
+                    + identity_markup(record) + '</div></div>',
                     unsafe_allow_html=True,
                 )
             with cols[1]:
@@ -1148,6 +1145,22 @@ div[data-testid="stDialog"] .rr-detail-content .rr-detail-evidence{grid-template
  .rr-detail-step{min-height:44px;}
  .rr-detail-content .rr-detail-intro h3,.rr-detail-content .rr-detail-product h3{font-size:21px!important;}
 }
+
+/* Final spacing and product identity layout. */
+.stApp .st-key-rr_panels{margin-top:20px!important;--tesph-panel-padding:18px;--rr-card-gap:12px;}
+.stApp .st-key-rr_panels .st-key-rr_product_panel{padding:18px!important;}
+.stApp .st-key-rr_panels .st-key-rr_how_panel,.stApp .st-key-rr_panels .st-key-rr_guide_panel{padding:18px 18px 24px!important;}
+.stApp .st-key-rr_panels .st-key-rr_guide_panel{margin-top:8px!important;}
+.stApp .st-key-rr_product_panel .rr-small-note{margin:0 0 10px!important;line-height:1.4;}
+.stApp .st-key-rr_product_panel .rr-native-head,.stApp .st-key-rr_product_panel [class*="st-key-rr_product_row_"]{min-width:640px!important;}
+.stApp .st-key-rr_panels .st-key-rr_product_panel{--rr-table-columns:minmax(0,2.55fr) minmax(0,1fr) minmax(0,1.15fr) minmax(0,.85fr) minmax(0,1.55fr) minmax(0,1.35fr);}
+.stApp .st-key-rr_product_panel .rr-native-product{align-items:flex-start!important;}
+.stApp .st-key-rr_product_panel .rr-product-box{margin-top:2px;}
+.stApp .st-key-rr_product_panel .rr-product-copy{gap:4px;flex:1;min-width:0;}
+.stApp .st-key-rr_product_panel .st-key-rr_recommendation_table{scroll-padding-left:0;}
+.rr-detail-content .rr-detail-tags{align-items:flex-start;}
+.rr-detail-content .tesph-id-stack{margin-top:0;}
+@media(max-width:760px){.stApp .st-key-rr_panels{margin-top:16px!important;}.stApp .st-key-rr_panels .st-key-rr_product_panel{padding:12px!important;}}
 </style>
 """, unsafe_allow_html=True)
 
@@ -1158,6 +1171,7 @@ with st.spinner("Preparing restock recommendations..."):
 prescriptive_status = ensure_prescriptive_results_loaded()
 render_page_shell("Restock Recommendations", "Action Planning · Prescriptive")
 _rr_styles()
+st.html(IDENTITY_CSS)
 compact_filter_styles("rr")
 
 with st.container(key="rr_page_layout"):
