@@ -1913,7 +1913,7 @@ st.html(
           {page_eyebrow(__file__)}
           <h1 class="tesph-sf-hero-title">{coverage_title("Sales Forecast", "This page focuses on products from the 3 categories included in your sales forecast.", eligible_cats)}</h1>
           <p class="tesph-sf-hero-sub">
-            Review saved estimates of product demand and sales before planning inventory.
+            Explore data-driven future demand projections and review saved inventory forecasts.
           </p>
         </div>
       </div>
@@ -2564,6 +2564,13 @@ def _render_forecast_interactions():
                 '<span><span class="tesph-sf-legend-dot" style="background:#F4CB72;"></span>Sales from the Previous 7 Days</span>'
                 if not past_sales_df.empty else ''
             )
+            _is_past_horizon = pd.Timestamp(display_horizon[1]).normalize() < pd.Timestamp.today().normalize()
+            _chart_title_prefix = "Historical Cutoff Forecast" if _is_past_horizon else "Expected Demand Forecast"
+            _chart_sub_text = (
+                "View the estimated daily demand for the selected historical cutoff dates."
+                if _is_past_horizon
+                else "View the estimated daily demand for the selected forecast dates."
+            )
             st.html(
                 f"""
                 <div class="tesph-sf-chart-left-marker"></div>
@@ -2571,8 +2578,8 @@ def _render_forecast_interactions():
                   <div class="tesph-sf-card-title-group">
                     <span class="tesph-sf-card-title-icon">{icon_svg("bar_chart", size=27, color="#D99612")}</span>
                     <div>
-                      <h3 class="tesph-sf-card-title" title="{escape(guidance_details.strip(), quote=True)}">Past Demand Forecast ({horizon_display})</h3>
-                      <p class="tesph-sf-card-sub">View the estimated daily demand for the selected past dates.</p>
+                      <h3 class="tesph-sf-card-title" title="{escape(guidance_details.strip(), quote=True)}">{_chart_title_prefix} ({horizon_display})</h3>
+                      <p class="tesph-sf-card-sub">{_chart_sub_text}</p>
                     </div>
                   </div>
                   <div class="tesph-sf-inline-legend">
@@ -2767,7 +2774,834 @@ def _render_forecast_interactions():
         st.caption("No sales are expected for the selected dates. These products may still sell in the future.")
 
 
-_render_forecast_interactions()
+@st.cache_data(show_spinner=False, max_entries=12)
+def _cached_future_projection(
+    cache_key: tuple,
+    _transactions: pd.DataFrame,
+    eligible_categories: tuple[str, ...],
+    horizon_key: str,
+    selected_model: str,
+    anchor_mode: str,
+    category_filter: str,
+    search_query: str,
+    today_iso: str,
+):
+    from utils.future_forecast_projection import build_future_forecast_projection
+
+    return build_future_forecast_projection(
+        _transactions,
+        eligible_categories,
+        horizon_key=horizon_key,
+        selected_model=selected_model,
+        anchor_mode=anchor_mode,
+        category_filter=category_filter,
+        search_query=search_query,
+        today=date.fromisoformat(today_iso),
+    )
+
+
+def _format_future_units(val: float) -> str:
+    if pd.isna(val):
+        return "0"
+    val = float(val)
+    if 0 < val < 0.005:
+        return display_quantity(val)
+    if val >= 10:
+        return f"{val:,.0f}"
+    return f"{val:,.2f}"
+
+
+def _trend_pill_html(trend: str, trend_pct: float) -> str:
+    if trend == "Growing":
+        cls = "tesph-sf-rel-high"
+        arrow = "↗"
+    elif trend in ("Declining", "Slowing"):
+        cls = "tesph-sf-rel-med"
+        arrow = "↘"
+    else:
+        cls = "tesph-sf-rel-na"
+        arrow = "→"
+    pct_txt = f" ({trend_pct:+.0f}%)" if pd.notna(trend_pct) and abs(float(trend_pct)) < 999 else ""
+    return f'<span class="tesph-sf-rel-pill {cls}">{arrow} {escape(trend)}{escape(pct_txt)}</span>'
+
+
+def _render_future_continuity_chart(
+    bundle,
+    *,
+    overlay_models: bool = False,
+) -> None:
+    """Render continuous Historical -> Gap Bridge -> Future Forecast chart with 80% band."""
+    df = bundle.chart_series.copy()
+    if df.empty:
+        info_message("No historical or projected time-series observations available to chart.")
+        return
+
+    df["Time"] = pd.to_datetime(df["Time"]).dt.strftime("%Y-%m-%d")
+    df["RangeLabel"] = [
+        f"{_format_future_units(lo)} – {_format_future_units(hi)} units"
+        for lo, hi in zip(df["Low"], df["High"])
+    ]
+    x_order = list(dict.fromkeys(df["PeriodLabel"].tolist()))
+
+    hist_df = df.loc[df["Segment"].eq("Historical Actual")].copy()
+    bridge_df = df.loc[df["Segment"].eq("Unobserved Gap Bridge")].copy()
+    future_df = df.loc[df["Segment"].eq("Future Forecast")].copy()
+
+    # Connect segment transitions cleanly so there are no broken visual gaps on the line.
+    bridge_line_df = bridge_df.copy()
+    if not bridge_line_df.empty and not hist_df.empty:
+        anchor = hist_df.iloc[[-1]].copy()
+        anchor["Segment"] = "Unobserved Gap Bridge"
+        bridge_line_df = pd.concat([anchor, bridge_line_df], ignore_index=True)
+
+    future_line_df = future_df.copy()
+    if not future_line_df.empty:
+        if not bridge_df.empty:
+            anchor = bridge_df.iloc[[-1]].copy()
+            anchor["Segment"] = "Future Forecast"
+            future_line_df = pd.concat([anchor, future_line_df], ignore_index=True)
+        elif not hist_df.empty and not bundle.metadata.get("daily_calendar_shifted", False):
+            anchor = hist_df.iloc[[-1]].copy()
+            anchor["Segment"] = "Future Forecast"
+            future_line_df = pd.concat([anchor, future_line_df], ignore_index=True)
+
+    band_df = pd.concat(
+        [d for d in (bridge_df, future_df) if not d.empty],
+        ignore_index=True,
+    )
+
+    x_axis_cfg = {
+        "labelAngle": -28 if len(x_order) > 10 else 0,
+        "labelColor": "#475569",
+        "labelFontSize": 10.5,
+        "labelFontWeight": 600,
+        "labelOverlap": "greedy",
+        "ticks": False,
+        "domainColor": "#E2E8F0",
+        "grid": False,
+    }
+    y_axis_cfg = {
+        "grid": True,
+        "gridColor": "#F1ECE1",
+        "labelColor": "#475569",
+        "labelFontSize": 11,
+        "format": ",.0f",
+        "tickMinStep": 1,
+        "domain": False,
+        "ticks": False,
+    }
+
+    layers: list[dict[str, object]] = []
+
+    # Layer 1: Shaded 80% empirical prediction interval band
+    if not band_df.empty:
+        layers.append(
+            {
+                "data": {"values": band_df.to_dict("records")},
+                "mark": {"type": "area", "color": "#F4C44E", "opacity": 0.24},
+                "encoding": {
+                    "x": {"field": "PeriodLabel", "type": "ordinal", "sort": x_order, "title": None, "axis": x_axis_cfg},
+                    "y": {"field": "Low", "type": "quantitative", "title": None, "scale": {"zero": True}, "axis": y_axis_cfg},
+                    "y2": {"field": "High"},
+                    "tooltip": [
+                        {"field": "PeriodLabel", "type": "ordinal", "title": "Period"},
+                        {"field": "Segment", "type": "nominal", "title": "Stage"},
+                        {"field": "Demand", "type": "quantitative", "title": "Expected Units", "format": ",.1f"},
+                        {"field": "RangeLabel", "type": "nominal", "title": "80% Prediction Range"},
+                    ],
+                },
+            }
+        )
+
+    # Layer 2: Vertical forecast boundary rules
+    if not hist_df.empty:
+        last_hist_label = str(hist_df["PeriodLabel"].iloc[-1])
+        layers.append(
+            {
+                "data": {"values": [{"PeriodLabel": last_hist_label, "Note": "Last Observed Data"}]},
+                "mark": {"type": "rule", "color": "#64748B", "strokeDash": [4, 4], "strokeWidth": 1.4},
+                "encoding": {
+                    "x": {"field": "PeriodLabel", "type": "ordinal", "sort": x_order},
+                },
+            }
+        )
+    if not future_df.empty and not bridge_df.empty:
+        first_fut_label = str(future_df["PeriodLabel"].iloc[0])
+        layers.append(
+            {
+                "data": {"values": [{"PeriodLabel": first_fut_label, "Note": "Future Forecast Start"}]},
+                "mark": {"type": "rule", "color": "#D48E0C", "strokeDash": [3, 3], "strokeWidth": 1.6},
+                "encoding": {
+                    "x": {"field": "PeriodLabel", "type": "ordinal", "sort": x_order},
+                },
+            }
+        )
+
+    # Layer 3: Historical actual line & points
+    if not hist_df.empty:
+        layers.append(
+            {
+                "data": {"values": hist_df.to_dict("records")},
+                "mark": {
+                    "type": "line",
+                    "color": "#1E3A5F",
+                    "strokeWidth": 2.4,
+                    "point": {"filled": True, "size": 46, "color": "#1E3A5F"},
+                },
+                "encoding": {
+                    "x": {"field": "PeriodLabel", "type": "ordinal", "sort": x_order, "title": None, "axis": x_axis_cfg},
+                    "y": {"field": "Demand", "type": "quantitative", "title": None, "scale": {"zero": True}, "axis": y_axis_cfg},
+                    "tooltip": [
+                        {"field": "PeriodLabel", "type": "ordinal", "title": "Period"},
+                        {"field": "Segment", "type": "nominal", "title": "Series"},
+                        {"field": "Demand", "type": "quantitative", "title": "Actual Units", "format": ",.1f"},
+                        {"field": "ProjectedSales", "type": "quantitative", "title": "Est. Sales (₱)", "format": ",.2f"},
+                    ],
+                },
+            }
+        )
+
+    # Layer 4: Unobserved gap bridge line (muted dotted slate)
+    if not bridge_line_df.empty:
+        layers.append(
+            {
+                "data": {"values": bridge_line_df.to_dict("records")},
+                "mark": {
+                    "type": "line",
+                    "color": "#94A3B8",
+                    "strokeWidth": 2.0,
+                    "strokeDash": [4, 4],
+                    "point": {"filled": True, "size": 36, "color": "#94A3B8"},
+                },
+                "encoding": {
+                    "x": {"field": "PeriodLabel", "type": "ordinal", "sort": x_order},
+                    "y": {"field": "Demand", "type": "quantitative"},
+                    "tooltip": [
+                        {"field": "PeriodLabel", "type": "ordinal", "title": "Period"},
+                        {"field": "Segment", "type": "nominal", "title": "Stage"},
+                        {"field": "Model", "type": "nominal", "title": "Model"},
+                        {"field": "Demand", "type": "quantitative", "title": "Bridged Units", "format": ",.1f"},
+                        {"field": "RangeLabel", "type": "nominal", "title": "80% Range"},
+                    ],
+                },
+            }
+        )
+
+    # Layer 5: Optional comparison overlay across all TA-approved models
+    if overlay_models and isinstance(bundle.all_model_series, pd.DataFrame) and not bundle.all_model_series.empty:
+        comp_df = bundle.all_model_series.copy()
+        comp_df["Time"] = pd.to_datetime(comp_df["Time"]).dt.strftime("%Y-%m-%d")
+        layers.append(
+            {
+                "data": {"values": comp_df.to_dict("records")},
+                "mark": {"type": "line", "strokeWidth": 1.6, "strokeDash": [2, 2], "opacity": 0.72},
+                "encoding": {
+                    "x": {"field": "PeriodLabel", "type": "ordinal", "sort": x_order},
+                    "y": {"field": "Demand", "type": "quantitative"},
+                    "color": {
+                        "field": "Model",
+                        "type": "nominal",
+                        "scale": {"range": ["#0EA5E9", "#10B981", "#8B5CF6", "#F97316", "#EC4899"]},
+                        "legend": {"orient": "bottom", "title": "Candidate Models", "labelFontSize": 10},
+                    },
+                    "tooltip": [
+                        {"field": "PeriodLabel", "type": "ordinal", "title": "Period"},
+                        {"field": "Model", "type": "nominal", "title": "Candidate Model"},
+                        {"field": "Demand", "type": "quantitative", "title": "Predicted Units", "format": ",.1f"},
+                    ],
+                },
+            }
+        )
+
+    # Layer 6: Active future forecast line & highlighted points (bold dashed gold)
+    if not future_line_df.empty:
+        layers.append(
+            {
+                "data": {"values": future_line_df.to_dict("records")},
+                "mark": {
+                    "type": "line",
+                    "color": "#D48E0C",
+                    "strokeWidth": 3.0,
+                    "strokeDash": [7, 4],
+                },
+                "encoding": {
+                    "x": {"field": "PeriodLabel", "type": "ordinal", "sort": x_order},
+                    "y": {"field": "Demand", "type": "quantitative"},
+                },
+            }
+        )
+        layers.append(
+            {
+                "data": {"values": future_df.to_dict("records")},
+                "mark": {
+                    "type": "point",
+                    "filled": True,
+                    "size": 82,
+                    "color": "#D48E0C",
+                    "stroke": "#FFFFFF",
+                    "strokeWidth": 1.8,
+                },
+                "encoding": {
+                    "x": {"field": "PeriodLabel", "type": "ordinal", "sort": x_order},
+                    "y": {"field": "Demand", "type": "quantitative"},
+                    "tooltip": [
+                        {"field": "PeriodLabel", "type": "ordinal", "title": "Future Period"},
+                        {"field": "Model", "type": "nominal", "title": "Model"},
+                        {"field": "Demand", "type": "quantitative", "title": "Predicted Units", "format": ",.1f"},
+                        {"field": "RangeLabel", "type": "nominal", "title": "80% Prediction Range"},
+                        {"field": "ProjectedSales", "type": "quantitative", "title": "Projected Sales (₱)", "format": ",.2f"},
+                    ],
+                },
+            }
+        )
+
+    chart_spec = {
+        "layer": layers,
+        "height": 290,
+        "padding": {"top": 12, "left": 6, "right": 12, "bottom": 6},
+        "background": "transparent",
+        "config": {"view": {"stroke": None}},
+    }
+    st.vega_lite_chart(df, chart_spec, width="stretch")
+
+
+@st.fragment
+def _render_future_forecast_tab(
+    results: dict[str, object],
+    transactions: pd.DataFrame | None,
+    eligible_categories: list[str],
+) -> None:
+    """Interactive Future Demand Forecast view built on TA-approved models."""
+    from utils.future_forecast_projection import (
+        AUTO_MODEL_LABEL,
+        HORIZON_CONFIG,
+        MODEL_CHOICES,
+    )
+
+    if not eligible_categories:
+        st.info("Approved forecast categories are unavailable for future projections.")
+        return
+    if not isinstance(transactions, pd.DataFrame) or transactions.empty or not {"order_date", "final_category", "Quantity"}.issubset(transactions.columns):
+        st.info("Upload or restore complete transaction history to generate multi-period future demand projections.")
+        return
+
+    st.html("""
+    <style>
+    .st-key-sf_future_controls {
+        background: linear-gradient(125deg, #FFFDFB, #FCF8F4) !important;
+        border: 1px solid #E9DDC5 !important;
+        border-radius: 15px !important;
+        padding: 0.95rem 1.15rem 1.05rem !important;
+        margin-bottom: 0.95rem !important;
+    }
+    .tesph-sf-future-banner {
+        display: flex; align-items: flex-start; gap: 14px;
+        padding: 13px 18px; margin: 0 0 14px;
+        border: 1px solid #E8D5B5; border-radius: 14px;
+        background: linear-gradient(105deg, #FFF9EE 0%, #FFFDF9 68%, #FFF1D6 100%);
+        color: #1A2234; font-size: 0.85rem; line-height: 1.48;
+    }
+    .tesph-sf-future-banner strong { color: #162033; }
+    .tesph-sf-future-pill {
+        display: inline-flex; align-items: center; padding: 2px 9px;
+        border-radius: 999px; background: #FEF3C7; color: #92400E;
+        font-weight: 750; font-size: 0.74rem; margin-right: 6px;
+        vertical-align: middle;
+    }
+    .tesph-sf-legend-band {
+        display: inline-block; width: 14px; height: 9px; border-radius: 2px;
+        background: rgba(244, 196, 78, 0.36); border: 1px solid #E4A938;
+        margin-right: 5px; vertical-align: middle;
+    }
+    </style>
+    """)
+
+    horizon_keys = list(HORIZON_CONFIG.keys())
+    horizon_labels = {k: str(v["label"]) for k, v in HORIZON_CONFIG.items()}
+    anchor_choices = ("upcoming", "post_export")
+    anchor_labels = {
+        "upcoming": "Upcoming Future Dates",
+        "post_export": "Immediately After Export",
+    }
+    category_choices = ["All Eligible Categories", *eligible_categories]
+
+    with st.container(border=True, key="sf_future_controls"):
+        st.markdown("**:material/auto_graph: Future Forecast Controls**")
+        c1, c2, c3, c4, c5 = st.columns([1.05, 1.45, 1.2, 1.25, 1.25], gap="small")
+        with c1:
+            horizon_key = st.selectbox(
+                "Forecast Horizon",
+                horizon_keys,
+                index=1,  # Default: Next 6 Months
+                format_func=lambda k: horizon_labels[k],
+                key="sf_future_horizon",
+            )
+        with c2:
+            model_choice = st.selectbox(
+                "Forecasting Model",
+                list(MODEL_CHOICES),
+                index=0,
+                key="sf_future_model",
+            )
+        with c3:
+            cat_choice = st.selectbox(
+                "Forecast Category",
+                category_choices,
+                index=0,
+                key="sf_future_category",
+            )
+        with c4:
+            anchor_mode = st.selectbox(
+                "Projection Anchor",
+                list(anchor_choices),
+                index=0,
+                format_func=lambda k: anchor_labels[k],
+                key="sf_future_anchor",
+            )
+        with c5:
+            future_search = st.text_input(
+                "Search Future Products",
+                key="sf_future_search",
+                placeholder="Product name or item code",
+            )
+
+    today_iso = date.today().isoformat()
+    cache_key = (
+        str(st.session_state.get("active_dataset_id") or ""),
+        _forecast_data_revision(transactions),
+        tuple(eligible_categories),
+        horizon_key,
+        model_choice,
+        anchor_mode,
+        cat_choice,
+        future_search.strip().casefold(),
+        today_iso,
+    )
+    bundle = _cached_future_projection(
+        cache_key,
+        transactions,
+        tuple(eligible_categories),
+        horizon_key,
+        model_choice,
+        anchor_mode,
+        cat_choice,
+        future_search,
+        today_iso,
+    )
+
+    if bundle.status != "ready":
+        st.info(bundle.reason or "Future demand forecast is unavailable for the active dataset.")
+        return
+
+    meta = bundle.metadata
+    cat_df = bundle.category_summary
+    prod_df = bundle.product_projections
+
+    if bundle.frequency == "M":
+        future_window_txt = f"{meta['future_start']:%b %Y} – {meta['future_end']:%b %Y}"
+        hist_window_txt = f"{meta['history_start']:%b %Y} – {meta['history_end']:%b %Y} ({meta['history_periods']} complete months)"
+    else:
+        future_window_txt = f"{meta['future_start']:%b %d, %Y} – {meta['future_end']:%b %d, %Y}"
+        hist_window_txt = f"{meta['history_start']:%b %d, %Y} – {meta['history_end']:%b %d, %Y}"
+
+    win_models_unique = list(dict.fromkeys(meta.get("winning_models", {}).values()))
+    active_model_txt = (
+        win_models_unique[0]
+        if len(win_models_unique) == 1
+        else ", ".join(win_models_unique)
+    )
+    notes = []
+    if meta.get("excluded_partial_month"):
+        notes.append(f"Incomplete month ({meta['excluded_partial_month']}) excluded from monthly training.")
+    if meta.get("has_gap_bridge"):
+        notes.append(
+            f"Unobserved export gap ({meta['gap_steps']} {'months' if bundle.frequency == 'M' else 'days'}) "
+            "bridged continuously (dotted gray) to project upcoming future dates."
+        )
+    elif meta.get("daily_calendar_shifted"):
+        notes.append(
+            f"Latest recorded sales ended {meta['export_end_date']:%b %d, %Y}; upcoming daily projections "
+            "carry forward the active-period daily baseline with day-of-week seasonality."
+        )
+    extra_note_html = (" " + escape(" ".join(notes))) if notes else ""
+
+    st.html(
+        f"""
+        <div class="tesph-sf-future-banner">
+          <div>
+            <span class="tesph-sf-future-pill">PREDICTIVE OUTLOOK</span>
+            <strong>Future Forecast Window: {escape(future_window_txt)} ({escape(bundle.horizon_label)})</strong>
+            &nbsp;·&nbsp; Trained on historical qualifying sales <strong>{escape(hist_window_txt)}</strong>
+            &nbsp;·&nbsp; Active Model: <strong>{escape(active_model_txt)}</strong>.{extra_note_html}
+          </div>
+        </div>
+        """
+    )
+
+    # KPI values (reflect product search if applied, else full active category scope)
+    search_active = bool(future_search.strip())
+    if search_active and not prod_df.empty:
+        total_units = float(prod_df["ProjectedUnits"].sum())
+        total_low = float(prod_df["LowUnits"].sum())
+        total_high = float(prod_df["HighUnits"].sum())
+        total_sales = float(prod_df["ProjectedSales"].sum())
+        prior_units = float(prod_df["HistoricalAvgUnits"].sum())
+    elif search_active and prod_df.empty:
+        total_units = total_low = total_high = total_sales = prior_units = 0.0
+    else:
+        total_units = float(cat_df["FutureUnits"].sum())
+        total_low = float(cat_df["LowUnits"].sum())
+        total_high = float(cat_df["HighUnits"].sum())
+        total_sales = float(cat_df["FutureSales"].sum())
+        prior_units = float(cat_df["PriorUnits"].sum())
+
+    delta_pct = ((total_units - prior_units) / prior_units) * 100.0 if prior_units > 0 else float("nan")
+    if pd.notna(delta_pct):
+        delta_cls = "tesph-sf-badge-good" if delta_pct >= 0 else "tesph-sf-badge-warn"
+        delta_arrow = "↗" if delta_pct >= 0 else "↘"
+        units_sub = (
+            f'<span class="{delta_cls}">{delta_arrow} {delta_pct:+.1f}% vs. prior {escape(bundle.horizon_label.lower().replace("next ", ""))}</span>'
+            f'<span>· 80% range: {_format_future_units(total_low)}–{_format_future_units(total_high)}</span>'
+        )
+    else:
+        units_sub = f'<span>80% range: {_format_future_units(total_low)} – {_format_future_units(total_high)} units</span>'
+
+    if not prod_df.empty:
+        top_p = prod_df.iloc[0]
+        top_label = str(top_p["Product"]) + (f" ({top_p['Variation']})" if str(top_p["Variation"]).strip() else "")
+        top_html = (
+            f'<div class="tesph-sf-kpi-value-product" title="{escape(top_label)}">{escape(top_label)}</div>'
+            f'<div class="tesph-sf-kpi-value" style="font-size:1.35rem;">{_format_future_units(float(top_p["ProjectedUnits"]))} units</div>'
+            f'<div class="tesph-sf-kpi-sub"><span>{escape(str(top_p["Category"]))} · ₱{float(top_p["ProjectedSales"]):,.2f}</span></div>'
+        )
+    else:
+        top_html = '<div class="tesph-sf-kpi-value">No matches</div><div class="tesph-sf-kpi-sub">Adjust search filters.</div>'
+
+    rel_series = pd.to_numeric(cat_df["ReliabilityPct"], errors="coerce").dropna()
+    mape_series = pd.to_numeric(cat_df["MAPE"], errors="coerce").dropna()
+    if not rel_series.empty:
+        rel_disp = f"{float(rel_series.mean()):.0f}%"
+        mape_txt = f"Avg MAPE: {float(mape_series.mean()):.1f}%" if not mape_series.empty else "Rolling validation"
+        rel_sub = f'<span class="tesph-sf-badge-good">{escape(active_model_txt)}</span><span>· {escape(mape_txt)}</span>'
+    else:
+        rel_disp = "N/A"
+        rel_sub = "<span>Validation accuracy unavailable</span>"
+
+    st.html(
+        f"""
+        <div class="tesph-sf-root">
+          <div class="tesph-sf-kpi-grid">
+            <div class="tesph-sf-kpi-card">
+              <div class="tesph-sf-kpi-icon-circle" aria-hidden="true">
+                {icon_svg("shopping_cart", size=20, color="#ED6007")}
+              </div>
+              <div class="tesph-sf-kpi-body">
+                <div class="tesph-sf-kpi-label">Projected Future Demand</div>
+                <div class="tesph-sf-kpi-value">{_format_future_units(total_units)} units</div>
+                <div class="tesph-sf-kpi-sub">{units_sub}</div>
+              </div>
+            </div>
+
+            <div class="tesph-sf-kpi-card">
+              <div class="tesph-sf-kpi-icon-circle" aria-hidden="true">
+                {icon_svg("wallet", size=20, color="#D48E0C")}
+              </div>
+              <div class="tesph-sf-kpi-body">
+                <div class="tesph-sf-kpi-label">Projected Future Sales</div>
+                <div class="tesph-sf-kpi-value">₱{total_sales:,.2f}</div>
+                <div class="tesph-sf-kpi-sub"><span class="tesph-sf-badge-good">Based on verified qualifying revenue/unit</span></div>
+              </div>
+            </div>
+
+            <div class="tesph-sf-kpi-card">
+              <div class="tesph-sf-kpi-icon-circle" aria-hidden="true">
+                {icon_svg("package", size=20, color="#D48E0C")}
+              </div>
+              <div class="tesph-sf-kpi-body">
+                <div class="tesph-sf-kpi-label">Top Projected Product</div>
+                {top_html}
+              </div>
+            </div>
+
+            <div class="tesph-sf-kpi-card">
+              <div class="tesph-sf-kpi-icon-circle" aria-hidden="true">
+                {icon_svg("target", size=20, color="#0878CC")}
+              </div>
+              <div class="tesph-sf-kpi-body">
+                <div class="tesph-sf-kpi-label">Model Validation Accuracy</div>
+                <div class="tesph-sf-kpi-value">{escape(rel_disp)}</div>
+                <div class="tesph-sf-kpi-sub">{rel_sub}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        """
+    )
+
+    # Charts Row: Left 62% Continuity Trajectory | Right 38% Category Future Share Donut
+    f_left, f_right = st.columns([1.62, 1.0], gap="medium")
+    with f_left:
+        with st.container(border=True, key="sf_future_chart_left"):
+            bridge_legend = (
+                '<span><span class="tesph-sf-legend-dot" style="background:#94A3B8;"></span>Gap Bridge</span>'
+                if meta.get("has_gap_bridge")
+                else ""
+            )
+            st.html(
+                f"""
+                <div class="tesph-sf-chart-left-marker"></div>
+                <div class="tesph-sf-card-header-row">
+                  <div class="tesph-sf-card-title-group">
+                    <span class="tesph-sf-card-title-icon">{icon_svg("bar_chart", size=27, color="#D99612")}</span>
+                    <div>
+                      <h3 class="tesph-sf-card-title">Future Demand Forecast ({escape(future_window_txt)})</h3>
+                      <p class="tesph-sf-card-sub">Historical sales trajectory transitioning into predicted future demand with 80% uncertainty range.</p>
+                    </div>
+                  </div>
+                  <div class="tesph-sf-inline-legend">
+                    <span><span class="tesph-sf-legend-dot" style="background:#1E3A5F;"></span>Historical Actual</span>
+                    {bridge_legend}
+                    <span><span class="tesph-sf-legend-dot" style="background:#D48E0C;"></span>Future Forecast</span>
+                    <span><span class="tesph-sf-legend-band"></span>80% Range</span>
+                  </div>
+                </div>
+                """
+            )
+            overlay_all = st.checkbox(
+                "Compare all TA-approved models on chart",
+                value=False,
+                key="sf_future_compare_models",
+            )
+            _render_future_continuity_chart(bundle, overlay_models=overlay_all)
+
+    with f_right:
+        with st.container(border=True, key="sf_future_chart_right"):
+            st.html(
+                f"""
+                <div class="tesph-sf-chart-right-marker"></div>
+                <div class="tesph-sf-card-header-row">
+                  <div class="tesph-sf-card-title-group">
+                    <span class="tesph-sf-card-title-icon">{icon_svg("pie_chart", size=27, color="#D99612")}</span>
+                    <div>
+                      <h3 class="tesph-sf-card-title">Projected Future Demand by Category</h3>
+                      <p class="tesph-sf-card-sub">Expected share of predicted future units across eligible categories ({escape(bundle.horizon_label)}).</p>
+                    </div>
+                  </div>
+                </div>
+                """
+            )
+            donut_src = cat_df.rename(columns={"FutureUnits": "Units"})[["Category", "Units", "SharePct"]]
+            cat_total_u = float(donut_src["Units"].sum()) if not donut_src.empty else 0.0
+            if not donut_src.empty and cat_total_u > 0:
+                _render_category_donut(donut_src, cat_total_u)
+            else:
+                _render_category_demand_empty_state()
+
+    # Model Validation & Accuracy Comparison (Transparent HTML Table — avoids colliding with Tab 2 st.dataframe tests)
+    with st.expander("Model Validation & Accuracy Comparison (Rolling Out-of-Sample Backtest)", expanded=False):
+        val_df = bundle.model_validation
+        if val_df.empty:
+            st.info("Validation metrics are unavailable for this selection.")
+        else:
+            val_rows_html = [
+                '<div class="tesph-sf-table-wrap"><table class="tesph-sf-table"><thead><tr>',
+                "<th>Category</th><th>Forecasting Model</th><th>Parameters</th>",
+                '<th class="num">MAE</th><th class="num">RMSE</th><th class="num">Adj. MAPE</th>',
+                '<th class="num">R²</th><th class="center">Reliability</th><th class="center">Status</th>',
+                "</tr></thead><tbody>",
+            ]
+            for _, vrow in val_df.iterrows():
+                r2_txt = f"{float(vrow['R2']):.3f}" if pd.notna(vrow["R2"]) else "N/A"
+                mape_txt = f"{float(vrow['MAPE']):.1f}%" if pd.notna(vrow["MAPE"]) else "N/A"
+                rel_pill = _forecast_reliability_badge(vrow["ReliabilityPct"])
+                status_pill = (
+                    '<span class="tesph-sf-rel-pill tesph-sf-rel-high">Selected Best</span>'
+                    if bool(vrow["Selected"])
+                    else '<span class="tesph-sf-rel-pill tesph-sf-rel-na">Candidate</span>'
+                )
+                val_rows_html.append(
+                    f"<tr>"
+                    f'<td class="tesph-sf-cat-text">{escape(str(vrow["Category"]))}</td>'
+                    f'<td class="tesph-sf-prod-name">{escape(str(vrow["Model"]))}</td>'
+                    f'<td class="tesph-sf-cat-text">{escape(str(vrow["ParamSummary"]))}</td>'
+                    f'<td class="num">{float(vrow["MAE"]):,.2f}</td>'
+                    f'<td class="num">{float(vrow["RMSE"]):,.2f}</td>'
+                    f'<td class="num">{mape_txt}</td>'
+                    f'<td class="num">{r2_txt}</td>'
+                    f'<td class="center">{rel_pill}</td>'
+                    f'<td class="center">{status_pill}</td>'
+                    f"</tr>"
+                )
+            val_rows_html.append("</tbody></table></div>")
+            st.html("".join(val_rows_html))
+            st.caption(
+                "Each candidate model is evaluated on rolling out-of-sample historical periods using prior data only. "
+                "Lower MAE, RMSE, and Adjusted MAPE indicate stronger historical fit; the 80% prediction band scales empirically from validation RMSE."
+            )
+
+    # Product-Level Future Forecast Table & Export
+    with st.container(border=True, key="sf_future_product_table"):
+        st.markdown('<div class="tesph-sf-table-marker"></div>', unsafe_allow_html=True)
+        fh_col, fb_col = st.columns([3, 1.25], gap="small", vertical_alignment="center")
+        with fh_col:
+            st.html(
+                f"""
+                <div class="tesph-sf-product-heading">
+                  <span class="tesph-sf-product-heading-icon" aria-hidden="true"></span>
+                  <div class="tesph-sf-product-heading-copy">
+                    <h3>Product Future Forecast ({escape(future_window_txt)})</h3>
+                    <p>Predicted future units, 80% expected range, projected revenue, and momentum trend for each active product.</p>
+                  </div>
+                </div>
+                """
+            )
+        with fb_col:
+            if not prod_df.empty:
+                fut_export = pd.DataFrame(
+                    {
+                        "Rank": range(1, len(prod_df) + 1),
+                        "Item Code": prod_df["ItemCode"],
+                        "Product": prod_df["Product"],
+                        "Variation": prod_df["Variation"],
+                        "Category": prod_df["Category"],
+                        "Forecast Start": meta["future_start"].isoformat(),
+                        "Forecast End": meta["future_end"].isoformat(),
+                        "Horizon": bundle.horizon_label,
+                        "Historical Pace (Units)": prod_df["HistoricalAvgUnits"].round(2),
+                        "Projected Future Units": prod_df["ProjectedUnits"].round(2),
+                        "80% Low Units": prod_df["LowUnits"].round(2),
+                        "80% High Units": prod_df["HighUnits"].round(2),
+                        "Projected Sales (PHP)": prod_df["ProjectedSales"].round(2),
+                        "Trend": prod_df["Trend"],
+                        "Model": prod_df["Model"],
+                    }
+                )
+                st.download_button(
+                    label="Download Future Forecast",
+                    icon=":material/download:",
+                    data=fut_export.to_csv(index=False).encode("utf-8-sig"),
+                    file_name=f"tesph_future_forecast_{bundle.horizon_key}_{datetime.now().strftime('%Y%m%d')}.csv",
+                    mime="text/csv",
+                    key="sf_future_export_btn",
+                    width="stretch",
+                    on_click="ignore",
+                )
+            else:
+                st.button(
+                    "Download Future Forecast",
+                    icon=":material/download:",
+                    disabled=True,
+                    key="sf_future_export_btn",
+                    width="stretch",
+                )
+
+        if prod_df.empty:
+            info_message("No future product projections match your current category or search filters.")
+        else:
+            f_page_size = 50
+            f_page_count = max(1, (len(prod_df) + f_page_size - 1) // f_page_size)
+            if not 1 <= st.session_state.get("sf_future_page", 1) <= f_page_count:
+                st.session_state["sf_future_page"] = 1
+            f_page = st.session_state.get("sf_future_page", 1)
+
+            def _move_future_page(delta: int) -> None:
+                st.session_state["sf_future_page"] = max(
+                    1, min(f_page_count, st.session_state.get("sf_future_page", 1) + delta)
+                )
+
+            with st.container(
+                key="sf_future_pagination",
+                horizontal=True,
+                horizontal_alignment="distribute",
+                vertical_alignment="center",
+                gap="small",
+            ):
+                st.button(
+                    "Previous",
+                    icon=":material/chevron_left:",
+                    key="sf_future_prev_page",
+                    disabled=f_page <= 1,
+                    on_click=_move_future_page,
+                    args=(-1,),
+                    width="content",
+                )
+                st.html(
+                    f'<div class="tesph-product-page-summary"><span class="tesph-sf-pagination-box" aria-hidden="true"></span>'
+                    f'<strong>Page {f_page} of {f_page_count}</strong><span aria-hidden="true">•</span>'
+                    f'<span>{len(prod_df):,} projected products</span></div>'
+                )
+                st.button(
+                    "Next ›",
+                    key="sf_future_next_page",
+                    disabled=f_page >= f_page_count,
+                    on_click=_move_future_page,
+                    args=(1,),
+                    width="content",
+                )
+
+            package_icon = '<span class="tesph-sf-product-package-symbol"></span>'
+            f_html = [
+                '<div class="tesph-sf-table-wrap" role="region" aria-label="Product future forecast results" tabindex="0">',
+                '<table class="tesph-sf-table"><thead><tr>',
+                '<th class="center">Rank</th>',
+                "<th>Product</th>",
+                "<th>Category</th>",
+                '<th class="num">Historical Pace</th>',
+                '<th class="num">Projected Units</th>',
+                '<th class="num">80% Range</th>',
+                '<th class="num">Projected Sales (₱)</th>',
+                '<th class="center">Momentum</th>',
+                "</tr></thead><tbody>",
+            ]
+            f_start = (f_page - 1) * f_page_size
+            for row_idx, prow in prod_df.iloc[f_start : f_start + f_page_size].iterrows():
+                rank_n = row_idx + 1
+                p_title = str(prow["Product"]) + (
+                    f" — {prow['Variation']}" if str(prow["Variation"]).strip() else ""
+                )
+                code_lbl = str(prow["ItemCode"])
+                code_badge = f'<span class="tesph-sf-item-code-badge"><span>{escape(code_lbl)}</span></span>'
+                hist_txt = _format_future_units(float(prow["HistoricalAvgUnits"]))
+                proj_txt = _format_future_units(float(prow["ProjectedUnits"]))
+                range_txt = f"{_format_future_units(float(prow['LowUnits']))} – {_format_future_units(float(prow['HighUnits']))}"
+                sales_txt = f"₱{float(prow['ProjectedSales']):,.2f}"
+                trend_html = _trend_pill_html(str(prow["Trend"]), prow["TrendPct"])
+                f_html.append(
+                    f"<tr>"
+                    f'  <td class="center tesph-sf-rank">{rank_n}</td>'
+                    f"  <td>"
+                    f'    <div class="tesph-sf-prod-cell">'
+                    f'      <div class="tesph-sf-prod-thumb" aria-hidden="true">{package_icon}</div>'
+                    f"      <div>"
+                    f'        <div class="tesph-sf-prod-name">{escape(p_title)}</div>'
+                    f"        {code_badge}"
+                    f"      </div>"
+                    f"    </div>"
+                    f"  </td>"
+                    f'  <td class="tesph-sf-cat-text">{escape(str(prow["Category"]))}</td>'
+                    f'  <td class="num">{hist_txt}</td>'
+                    f'  <td class="num tesph-sf-num-strong">{proj_txt}</td>'
+                    f'  <td class="num">{range_txt}</td>'
+                    f'  <td class="num tesph-sf-num-strong">{sales_txt}</td>'
+                    f'  <td class="center">{trend_html}</td>'
+                    f"</tr>"
+                )
+            f_html.append("</tbody></table></div>")
+            st.html(
+                "<style>.tesph-sf-table-wrap{max-height:540px;overflow:auto!important}"
+                ".tesph-sf-table thead th{position:sticky;top:0;z-index:2;background:#faf2e4}</style>"
+                + "".join(f_html)
+            )
+
+
+_tab_future, _tab_saved = st.tabs([
+    ":material/auto_graph: Future Demand Forecast",
+    ":material/history: Saved 7-Day Baseline & Historical Cutoff",
+])
+with _tab_future:
+    _render_future_forecast_tab(forecast_results, tx_data, eligible_cats)
+with _tab_saved:
+    _render_forecast_interactions()
 
 if os.getenv("TESPH_LOCAL_REVIEW_MODE") == "synthetic":
     local_scenario_id = os.getenv("TESPH_LOCAL_SCENARIO_ID", "")
